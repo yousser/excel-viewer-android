@@ -120,6 +120,8 @@ public final class Workbook {
         // Read-only text of notes (legacy comments) and hyperlinks, keyed by Workbook.key. Nothing here is opened or written.
         public final Map<Long, String> notes = new HashMap<>();
         public final Map<Long, String> links = new HashMap<>();
+        // Pictures the file already has on this sheet, read for display only. Nothing is drawn or written back.
+        public final List<SheetPictures.Picture> pictures = new ArrayList<>();
         public final Set<Integer> hiddenCols = new HashSet<>(); // marked hidden in the file (0-based)
         public final Set<Integer> hiddenRows = new HashSet<>();
         // Rows the file lists in its row list; with zeroHeight set, every other row is hidden by default.
@@ -254,6 +256,7 @@ public final class Workbook {
             } catch (Exception ignored) {
                 // A damaged notes or links part leaves those lists empty; the sheet still opens.
             }
+            sh.pictures.addAll(SheetPictures.read(entries, path)); // a damaged picture is skipped, the sheet opens
             if (hidden) hiddenSheets.add(sh);
             else sheets.add(sh);
         }
@@ -392,7 +395,7 @@ public final class Workbook {
         return String.join("/", out);
     }
 
-    private static Document parseXml(byte[] b) throws Exception {
+    static Document parseXml(byte[] b) throws Exception {
         String text = new String(b, StandardCharsets.UTF_8);
         // No part may declare a DTD: entity tricks are the usual way to blow a small file up, and none are needed.
         if (text.contains("<!DOCTYPE")) throw new IOException("doctype refused");
