@@ -1388,7 +1388,7 @@ public class MainActivity extends Activity implements GridView.Listener {
     private void toolTap(final Dialog sheet, ToolsPanel.Control c, Runnable act) {
         if (ToolsPanel.closesOnPick(toolsTab, c)) sheet.dismiss();
         if (!ToolsPanel.supported(c)) {
-            Toast.makeText(this, ToolsPanel.NOT_YET, Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, ToolsPanel.reason(c), Toast.LENGTH_SHORT).show();
             return;
         }
         act.run();
@@ -1404,7 +1404,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         v.setImageDrawable(glyph(res, on ? colour : PANEL_GREYED));
         v.setScaleType(ImageView.ScaleType.FIT_CENTER);
         v.setPadding(dp(9), dp(9), dp(9), dp(9));
-        v.setContentDescription(on ? desc : desc + ", " + ToolsPanel.NOT_YET);
+        v.setContentDescription(on ? desc : desc + ", " + ToolsPanel.reason(c));
         v.setOnClickListener(x -> toolTap(sheet, c, act));
         return v;
     }
@@ -1504,6 +1504,22 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolShownSet("تم تغيير حجم الخط: " + next, l -> l.fontSize = (float) next);
     }
 
+    /** The indent of the selected cell moves one step, from 0 to 15. A step up on a cell with no left or right alignment left-aligns it, as Excel does. */
+    private void toolIndent(int step) {
+        Workbook.Style s = shownStyle(grid.selRow(), grid.selCol());
+        int cur = s.indent;
+        final int next = Math.max(0, Math.min(15, cur + step));
+        if (next == cur) {
+            Toast.makeText(this, step > 0 ? "المسافة وصلت للحد الأقصى (15)" : "ما فيهاش مسافة تتقلص", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final boolean leftIt = step > 0 && !"left".equals(s.halign) && !"right".equals(s.halign);
+        toolShownSet((step > 0 ? "تم زيادة المسافة إلى " : "تم تقليل المسافة إلى ") + next, l -> {
+            l.indent = next;
+            if (leftIt) l.halign = "left";
+        });
+    }
+
     /** The font colour for the range. */
     private void toolFontColor(int argb, String name) {
         toolShownSet("تم تغيير لون الخط إلى " + name, l -> l.fontColor = argb);
@@ -1589,7 +1605,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         tl.setMargins(0, dp(6), 0, 0);
         tile.addView(t, tl);
-        tile.setContentDescription(on ? label : label + ", " + ToolsPanel.NOT_YET);
+        tile.setContentDescription(on ? label : label + ", " + ToolsPanel.reason(c));
         tile.setOnClickListener(x -> toolTap(sheet, c, act));
         return tile;
     }
@@ -1637,7 +1653,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolFixed(row, toolDecor(res, works ? PANEL_INK : PANEL_GREYED, label), dp(44));
         row.setOnClickListener(x -> {
             if (!works) {
-                Toast.makeText(this, ToolsPanel.NOT_YET, Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, ToolsPanel.reason(c), Toast.LENGTH_SHORT).show();
             } else if (sw != null) {
                 act.run();
                 sw.setChecked(!sw.isChecked());
@@ -1665,7 +1681,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         t.setTextColor(colour);
         t.setPadding(dp(6), 0, 0, 0);
         box.addView(t, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        box.setContentDescription(on ? label : label + ", " + ToolsPanel.NOT_YET);
+        box.setContentDescription(on ? label : label + ", " + ToolsPanel.reason(c));
         box.setOnClickListener(x -> toolTap(sheet, c, act));
         return box;
     }
@@ -1975,8 +1991,8 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout a2 = toolRow(align);
         toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.ALIGN_MIDDLE, R.drawable.tb_layout_align_middle, PANEL_INK, () -> toolVAlign("center", "وسط"), "محاذاة وسط"));
         toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.ALIGN_BOTTOM, R.drawable.tb_layout_align_bottom, PANEL_INK, () -> toolVAlign("bottom", "تحت"), "محاذاة تحت"));
-        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.INDENT_LESS, R.drawable.tb_indent_decrease, PANEL_INK, () -> { }, "تقليل المسافة"));
-        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.INDENT_MORE, R.drawable.tb_indent_increase, PANEL_INK, () -> { }, "زيادة المسافة"));
+        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.INDENT_LESS, R.drawable.tb_indent_decrease, PANEL_INK, () -> toolIndent(-1), "تقليل المسافة"));
+        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.INDENT_MORE, R.drawable.tb_indent_increase, PANEL_INK, () -> toolIndent(1), "زيادة المسافة"));
 
         // Borders
         toolHeading(body, ToolsPanel.SECTIONS[4]);

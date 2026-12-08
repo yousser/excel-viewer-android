@@ -49,6 +49,7 @@ public final class ToolsPanelTest {
                 Control.NUMBER_CURRENCY, Control.NUMBER_PERCENT, Control.NUMBER_COMMA, Control.DECIMAL_LESS,
                 Control.DECIMAL_MORE, Control.NUMBER_MORE, Control.WRAP, Control.MERGE,
                 Control.FILL_COLOUR, Control.ALIGN_LEFT, Control.ALIGN_CENTER, Control.ALIGN_RIGHT, Control.CELL_CLEAR,
+                Control.INDENT_LESS, Control.INDENT_MORE,
                 Control.KEYBOARD, Control.CLOSE, Control.TAB_HOME, Control.RANGE_MARK, Control.RANGE_CLEAR,
                 Control.VIEW_FULL_SCREEN, Control.VIEW_ROTATE, Control.VIEW_SEARCH, Control.VIEW_GO_TO,
                 Control.VIEW_HIGHLIGHT, Control.VIEW_HIDE_GRID, Control.SORT_ASC, Control.SORT_DESC,
@@ -60,8 +61,7 @@ public final class ToolsPanelTest {
 
         // Controls the app cannot do yet are greyed.
         Control[] greyed = {Control.SUBSCRIPT, Control.SUPERSCRIPT, Control.FONT_NAME,
-                Control.INDENT_LESS,
-                Control.INDENT_MORE, Control.CELL_FORMAT_MORE, Control.ROW_ADD, Control.ROW_DELETE,
+                Control.CELL_FORMAT_MORE, Control.ROW_ADD, Control.ROW_DELETE,
                 Control.COLUMN_ADD, Control.COLUMN_DELETE,
                 Control.DELETE_CELL, Control.CELL_STYLE, Control.CELL_PROTECT,
                 Control.INSERT_CELL, Control.INSERT_SCAN, Control.INSERT_PICTURE_CELL, Control.INSERT_PICTURE_OVER,
@@ -71,6 +71,20 @@ public final class ToolsPanelTest {
                 Control.INSERT_NOTE, Control.INSERT_FUNCTION, Control.INSERT_PIVOT, Control.INSERT_SIGNATURE, Control.INSERT_HYPERLINK,
                 Control.DATA_RECALC};
         for (Control c : greyed) check(!ToolsPanel.supported(c), c + " is greyed");
+
+        // Every greyed control says why, in its own line; a working control has no reason.
+        for (Control c : Control.values()) {
+            if (ToolsPanel.supported(c)) {
+                check(ToolsPanel.reason(c).isEmpty(), c + " works, so no reason");
+            } else {
+                String r = ToolsPanel.reason(c);
+                check(r != null && !r.trim().isEmpty(), c + " greyed has a reason");
+                check(!ToolsPanel.NOT_YET.equals(r), c + " greyed has its own reason, not the generic one");
+                check(!r.matches(".*(parser|workflow|model|overlay|ToolsPanel|test|Toolspanel).*"), c + " reason has no internal word");
+            }
+        }
+        check(ToolsPanel.reason(Control.SUBSCRIPT).equals("الخط ما يتبدلش هنا"), "subscript reason");
+        check(ToolsPanel.reason(Control.INSERT_SHAPE).equals("هاد الخيار يحتاج رسم كامل للأشكال، ماشي دابا"), "shape reason");
 
         // A pick never closes the panel on the Home tab, a working or a greyed control; other tabs keep it open when greyed.
         check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.BOLD), "Home pick that works stays open");

@@ -54,6 +54,37 @@ public final class ToolsPanel {
         return screenHeightPx * MAX_PERCENT / 100;
     }
 
+    /**
+     * The one plain line shown when a greyed control is tapped: why it does not work here yet.
+     * Every control that is not supported has a reason; a supported control has none.
+     */
+    public static String reason(Control c) {
+        if (supported(c)) return "";
+        switch (c) {
+            case SUBSCRIPT: case SUPERSCRIPT: return "الخط ما يتبدلش هنا";
+            case FONT_NAME: return "نوع الخط ما يتبدلش هنا، الخطوط متاحة في الجهاز بس";
+            case CELL_FORMAT_MORE: return "خيارات تنسيق الخلية الكاملة ما تتفتحش هنا بعد";
+            case ROW_ADD: case ROW_DELETE: case COLUMN_ADD: case COLUMN_DELETE: case DELETE_CELL: case INSERT_CELL:
+                return "تغيير الصفوف والأعمدة يكتب في الملف، والتطبيق ما يكتبش فيه";
+            case CELL_STYLE: return "الأنماط الجاهزة تحتاج تعديل الملف، ماشي دابا";
+            case CELL_PROTECT: return "حماية الخلايا تحتاج تعديل الملف، ماشي دابا";
+            case INSERT_SCAN: return "المسح بالكاميرا ما هوش متاح هنا";
+            case INSERT_PICTURE_CELL: case INSERT_PICTURE_OVER: return "الصور ما تتزادش هنا، التطبيق ما يرسمش الصور";
+            case INSERT_SHAPE: case INSERT_TEXTBOX: return "هاد الخيار يحتاج رسم كامل للأشكال، ماشي دابا";
+            case INSERT_CHART: return "الرسوم البيانية تحتاج رسم كامل، ماشي دابا";
+            case INSERT_NOTE: return "الملاحظات ما تتكتبش في الملف، وقراءتها ما تتعرضش هنا بعد";
+            case INSERT_FUNCTION: return "الدوال ما تتحسبش هنا، التطبيق ما عندوش محرك حساب كامل";
+            case INSERT_PIVOT: return "الجدول المحوري كامل يحتاج عمل كبير، ماشي دابا";
+            case INSERT_SIGNATURE: return "التوقيع يحتاج إضافة صورة للملف، ماشي دابا";
+            case INSERT_HYPERLINK: return "الارتباطات ما تتزادش هنا، وقراءتها ما تتعرضش بعد";
+            case CONDITIONAL_FORMAT: return "التنسيق الشرطي يحتاج تعديل الملف، ماشي دابا";
+            case TEXT_TO_COLUMNS: return "تقسيم النص لأعمدة يكتب في الملف، ماشي دابا";
+            case VALIDATION: return "قواعد إدخال البيانات ما تتغيرش هنا بعد";
+            case DATA_RECALC: return "إعادة الحساب تحتاج محرك حساب، ماشي دابا";
+            default: return NOT_YET;
+        }
+    }
+
     /** True when the app can do the control now. */
     public static boolean supported(Control c) {
         switch (c) {
@@ -64,7 +95,7 @@ public final class ToolsPanel {
             case BORDER_NONE: case BORDER_ALL: case BORDER_OUTER: case BORDER_MORE:
             case NUMBER_CURRENCY: case NUMBER_PERCENT: case NUMBER_COMMA: case DECIMAL_LESS: case DECIMAL_MORE: case NUMBER_MORE:
             case WRAP: case MERGE:
-            case FILL_COLOUR: case ALIGN_LEFT: case ALIGN_CENTER: case ALIGN_RIGHT: case CELL_CLEAR:
+            case FILL_COLOUR: case ALIGN_LEFT: case ALIGN_CENTER: case ALIGN_RIGHT: case CELL_CLEAR: case INDENT_LESS: case INDENT_MORE:
             case KEYBOARD: case CLOSE: case TAB_HOME: case RANGE_MARK: case RANGE_CLEAR:
             case VIEW_FULL_SCREEN: case VIEW_ROTATE: case VIEW_SEARCH: case VIEW_GO_TO: case VIEW_HIGHLIGHT: case VIEW_HIDE_GRID:
             case SORT_ASC: case SORT_DESC:
