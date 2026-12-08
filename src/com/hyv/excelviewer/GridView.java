@@ -13,6 +13,7 @@ import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.widget.OverScroller;
 
@@ -36,6 +37,13 @@ public class GridView extends View {
 
     public interface Listener {
         void onSelectionChanged(int row, int col);
+        /**
+         * A range picked by a long press and drag, or by a row or column heading. The range runs from the anchor
+         * corner to the active cell (selRow, selCol). on is false when the range is cleared by a tap.
+         */
+        void onRangeChanged(boolean on, int anchorRow, int anchorCol);
+        /** The fill handle was released: sel is the selected rectangle {r1, c1, r2, c2}; the rows below it fill down to targetRow. */
+        void onFillDown(int[] sel, int targetRow);
     }
 
     private static final int GRID_COLOR = 0xFFD9D9D9;
@@ -46,9 +54,24 @@ public class GridView extends View {
     private static final int BAND_TINT = 0x1A1A73E8;
     private static final int PICK_TINT = 0x331A73E8;
     private static final int MARK_TINT = 0x66F9A825;
+    private static final int RANGE_TINT = 0x331A73E8;
+    private static final int FILL_TINT = 0x221A73E8;
+    private static final int MODE_NONE = 0, MODE_SELECT = 1, MODE_FILL = 2;
+    // The drag or heading range: anchor corner plus the active cell (selRow, selCol) as the other corner.
+    private boolean gestureOn;
+    private int anchorR = -1, anchorC = -1;
+    // What the current touch does: pick cells by dragging after a long press, or drag the fill handle.
+    private int mode = MODE_NONE;
+    // The row the fill handle reached (-1 when the fill would add nothing).
+    private int fillTarget = -1;
 
     private final float density;
-    private final float zoom;
+    // The pinch zoom as a multiple of the normal size (kept within GridZoom.MIN and MAX); zoom is the pixel scale.
+    private float userZoom = GridZoom.START;
+    private float zoom;
+    private final ScaleGestureDetector scaler;
+    // Set once a second finger touches; the rest of that touch is not a scroll, tap or selection.
+    private boolean pinched;
     // The header sizes when the headings show; headerW and headerH drop to 0 when they are hidden.
     private final float fullHeaderW, fullHeaderH, pad;
     private float headerW, headerH;
@@ -97,7 +120,7 @@ public class GridView extends View {
     public GridView(Context ctx) {
         super(ctx);
         density = ctx.getResources().getDisplayMetrics().density;
-        zoom = density * 0.9f;
+        zoom = density * 0.9f * userZoom;
         fullHeaderW = 40 * density;
         fullHeaderH = 24 * density;
         headerW = fullHeaderW;
@@ -116,6 +139,19 @@ public class GridView extends View {
         hdrTextP.setTextSize(12 * density);
         hdrTextP.setTextAlign(Paint.Align.CENTER);
         scroller = new OverScroller(ctx);
+        scaler = new ScaleGestureDetector(ctx, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override
+            public boolean onScale(ScaleGestureDetector d) {
+                if (sheet == null) return false;
+                float next = GridZoom.clamp(userZoom * d.getScaleFactor());
+                if (next == userZoom) return true;
+                // The grid point under the pinch point stays put: fx and fy measure it from the scrolling area.
+                float fx = sheetRtl() ? getWidth() - headerW - d.getFocusX() : d.getFocusX() - headerW;
+                float fy = d.getFocusY() - headerH;
+                applyZoom(next, fx, fy);
+                return true;
+            }
+        });
         gestures = new GestureDetector(ctx, new GestureDetector.SimpleOnGestureListener() {
             @Override
             public boolean onDown(MotionEvent e) {
@@ -125,12 +161,46 @@ public class GridView extends View {
 
             @Override
             public boolean onSingleTapUp(MotionEvent e) {
-                int[] rc = hitTest(e.getX(), e.getY());
+                if (sheet == null) return true;
+                float x = e.getX(), y = e.getY();
+                boolean inHeaderCol = sheetRtl() ? x > getWidth() - headerW : x < headerW;
+                // A tap on a column heading selects that whole column; on a row heading, that whole row.
+                if (y < headerH && !inHeaderCol) {
+                    int[] rc = hitTest(x, headerH + 1);
+                    if (rc != null) {
+                        applyGestureRange(rows - 1, rc[1], 0, rc[1]);
+                        performClick();
+                    }
+                    return true;
+                }
+                if (inHeaderCol && y >= headerH && headerW > 0) {
+                    float px = sheetRtl() ? getWidth() - headerW - 1 : headerW + 1;
+                    int[] rc = hitTest(px, y);
+                    if (rc != null) {
+                        applyGestureRange(rc[0], cols - 1, rc[0], 0);
+                        performClick();
+                    }
+                    return true;
+                }
+                int[] rc = hitTest(x, y);
                 if (rc != null) {
+                    // A tap on a cell ends a drag or heading selection.
+                    clearGestureRange();
                     setSelection(rc[0], rc[1]);
                     performClick();
                 }
                 return true;
+            }
+
+            @Override
+            public void onLongPress(MotionEvent e) {
+                if (sheet == null) return;
+                int[] rc = hitTest(e.getX(), e.getY());
+                if (rc == null) return;
+                // A long press on a cell starts a range; the finger then drags it (a plain drag still scrolls).
+                mode = MODE_SELECT;
+                askParentKeepTouch();
+                applyGestureRange(rc[0], rc[1], rc[0], rc[1]);
             }
 
             @Override
@@ -161,6 +231,9 @@ public class GridView extends View {
     }
 
     public void setSheet(Workbook wb, Workbook.Sheet sh) {
+        clearGestureRange();
+        mode = MODE_NONE;
+        fillTarget = -1;
         this.wb = wb;
         this.sheet = sh;
         filterCol = -1;
@@ -313,6 +386,7 @@ public class GridView extends View {
     }
 
     public void setSelection(int r, int c) {
+        clearGestureRange();
         selRow = shownNear(rowHidden, clamp(r, 0, rows - 1), r >= selRow ? 1 : -1);
         selCol = shownNear(colHidden, clamp(c, 0, cols - 1), c >= selCol ? 1 : -1);
         ensureVisible();
@@ -415,22 +489,28 @@ public class GridView extends View {
     private float rowBottom(int r) { return headerH + rowY[r + 1] - scrollY; }
 
     private int colAt(float cx) {
-        int lo = 0, hi = cols - 1;
-        while (lo < hi) {
-            int mid = (lo + hi + 1) >>> 1;
-            if (colX[mid] <= cx) lo = mid; else hi = mid - 1;
-        }
-        return shownNear(colHidden, lo, -1);
+        return shownNear(colHidden, GridZoom.indexAt(colX, cols, cx), -1);
     }
 
     private int rowAt(float cy) {
-        int lo = 0, hi = rows - 1;
-        while (lo < hi) {
-            int mid = (lo + hi + 1) >>> 1;
-            if (rowY[mid] <= cy) lo = mid; else hi = mid - 1;
-        }
-        return shownNear(rowHidden, lo, -1);
+        return shownNear(rowHidden, GridZoom.indexAt(rowY, rows, cy), -1);
     }
+
+    /** Sets the zoom and keeps the grid point at (fx, fy) under the pinch. The cells are laid out again. */
+    private void applyZoom(float next, float fx, float fy) {
+        float ratio = next / userZoom;
+        userZoom = next;
+        zoom = density * 0.9f * userZoom;
+        scrollX = GridZoom.scrollFor(scrollX, fx, ratio);
+        scrollY = GridZoom.scrollFor(scrollY, fy, ratio);
+        layout();
+        cache.clear();
+        clampScroll();
+        invalidate();
+    }
+
+    /** The zoom as a multiple of the normal size, for the screen and for tests. */
+    public float zoomLevel() { return userZoom; }
 
     /** The shown index nearest to i, searching in direction step first. i itself when none is shown. */
     private static int shownNear(boolean[] hidden, int i, int step) {
@@ -481,8 +561,156 @@ public class GridView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (sheet != null) scaler.onTouchEvent(e);
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            mode = MODE_NONE;
+            fillTarget = -1;
+            pinched = false;
+            if (onHandle(e.getX(), e.getY())) {
+                mode = MODE_FILL;
+                scroller.forceFinished(true);
+                askParentKeepTouch();
+                invalidate();
+                return true;
+            }
+        }
+        // Two fingers zoom. From the second finger on, this touch is not a scroll, tap, selection or fill.
+        if (e.getPointerCount() > 1 && !pinched) {
+            pinched = true;
+            mode = MODE_NONE;
+            MotionEvent cancel = MotionEvent.obtain(e);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            gestures.onTouchEvent(cancel);
+            cancel.recycle();
+        }
+        if (pinched) {
+            if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) pinched = false;
+            return true;
+        }
+        // While a range is being dragged or the fill handle is held, the touch is not a scroll or a tap.
+        if (mode == MODE_FILL) return fillTouch(e);
+        if (mode == MODE_SELECT) return selectTouch(e);
         gestures.onTouchEvent(e);
         return true;
+    }
+
+    private void askParentKeepTouch() {
+        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+    }
+
+    private boolean selectTouch(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_MOVE: {
+                edgeScroll(e.getY());
+                int[] rc = cellNear(e.getX(), e.getY());
+                if (rc != null && (rc[0] != selRow || rc[1] != selCol)) applyGestureRange(anchorR, anchorC, rc[0], rc[1]);
+                break;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                mode = MODE_NONE;
+                break;
+            default:
+                break;
+        }
+        return true;
+    }
+
+    private boolean fillTouch(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_MOVE: {
+                edgeScroll(e.getY());
+                int[] rc = cellNear(e.getX(), e.getY());
+                int[] sel = selectedRect();
+                int next = rc != null && rc[0] > sel[2] ? rc[0] : -1;
+                if (next != fillTarget) {
+                    fillTarget = next;
+                    invalidate();
+                }
+                break;
+            }
+            case MotionEvent.ACTION_UP: {
+                int[] sel = selectedRect();
+                int target = fillTarget;
+                mode = MODE_NONE;
+                fillTarget = -1;
+                invalidate();
+                if (target >= 0 && listener != null) listener.onFillDown(sel, target);
+                break;
+            }
+            case MotionEvent.ACTION_CANCEL:
+                mode = MODE_NONE;
+                fillTarget = -1;
+                invalidate();
+                break;
+            default:
+                break;
+        }
+        return true;
+    }
+
+    /** The cell under a point, with the point first moved inside the cells, so a finger off the grid still picks a cell. */
+    private int[] cellNear(float x, float y) {
+        if (sheet == null) return null;
+        float lo = sheetRtl() ? 0 : headerW + 1;
+        float hi = sheetRtl() ? getWidth() - headerW - 1 : getWidth() - 1;
+        float low = headerH + 1, high = getHeight() - 1;
+        return hitTest(clamp(x, lo, Math.max(lo, hi)), clamp(y, low, Math.max(low, high)));
+    }
+
+    /** Scrolls while the finger is held in the top or bottom band of the grid, so a drag can reach rows off the screen. */
+    private void edgeScroll(float y) {
+        float band = PhoneFit.TOUCH_DP * density, step = 16 * density;
+        float before = scrollY;
+        if (y > getHeight() - band) scrollY = clamp(scrollY + step, 0, maxScrollY());
+        else if (y < headerH + band) scrollY = clamp(scrollY - step, 0, maxScrollY());
+        if (scrollY != before) invalidate();
+    }
+
+    /** True when a touch point lands on the fill handle at the bottom-end corner of the selection. */
+    private boolean onHandle(float x, float y) {
+        if (sheet == null || y < headerH) return false;
+        if (sheetRtl() ? x > getWidth() - headerW : x < headerW) return false;
+        int[] sel = selectedRect();
+        Rect b = bounds(sel[2], sel[3], sel[2], sel[3]);
+        float hx = sheetRtl() ? b.left : b.right, hy = b.bottom;
+        float half = PhoneFit.TOUCH_DP * density / 2f;
+        return Math.abs(x - hx) <= half && Math.abs(y - hy) <= half;
+    }
+
+    /** The selected rectangle {r1, c1, r2, c2}: the range when one is on, otherwise the active cell. */
+    public int[] selectedRect() {
+        if (!gestureOn) return new int[]{selRow, selCol, selRow, selCol};
+        return SelectionEdit.rect(anchorR, anchorC, selRow, selCol);
+    }
+
+    /** True while a drag or heading range is on. */
+    public boolean rangeOn() { return gestureOn; }
+
+    /** Selects a rectangle with the top-left corner first; the active cell is the bottom-right one. */
+    public void selectRect(int r1, int c1, int r2, int c2) {
+        if (sheet == null) return;
+        applyGestureRange(r1, c1, r2, c2);
+    }
+
+    private void applyGestureRange(int ar, int ac, int fr, int fc) {
+        gestureOn = true;
+        anchorR = clamp(ar, 0, rows - 1);
+        anchorC = clamp(ac, 0, cols - 1);
+        selRow = shownNear(rowHidden, clamp(fr, 0, rows - 1), fr >= anchorR ? 1 : -1);
+        selCol = shownNear(colHidden, clamp(fc, 0, cols - 1), fc >= anchorC ? 1 : -1);
+        if (listener != null) {
+            listener.onSelectionChanged(selRow, selCol);
+            listener.onRangeChanged(true, anchorR, anchorC);
+        }
+        invalidate();
+    }
+
+    private void clearGestureRange() {
+        if (!gestureOn) return;
+        gestureOn = false;
+        if (listener != null) listener.onRangeChanged(false, selRow, selCol);
+        invalidate();
     }
 
     @Override
@@ -562,7 +790,25 @@ public class GridView extends View {
             }
             if (fh > 0) canvas.drawRect(bodyL, topB - 1, bodyR, topB + 1, fillP);
         }
+        drawFillHandle(canvas, w, h);
         selP.setStrokeWidth(2 * density);
+    }
+
+    /** The fill handle at the bottom-end corner of the selection, and the rows a fill would add while it is held. */
+    private void drawFillHandle(Canvas canvas, int w, int h) {
+        int[] sel = selectedRect();
+        canvas.save();
+        canvas.clipRect(0, headerH, w, h);
+        if (mode == MODE_FILL && fillTarget > sel[2]) {
+            fillP.setColor(FILL_TINT);
+            canvas.drawRect(bounds(sel[2] + 1, sel[1], fillTarget, sel[3]), fillP);
+        }
+        Rect b = bounds(sel[2], sel[3], sel[2], sel[3]);
+        float hx = sheetRtl() ? b.left : b.right, hy = b.bottom;
+        float half = 5 * density;
+        fillP.setColor(SEL_COLOR);
+        canvas.drawRect(hx - half, hy - half, hx + half, hy + half, fillP);
+        canvas.restore();
     }
 
     /** Draws cells and the selection in a range of rows and columns, clipped to one area and moved by (dx, dy). */
@@ -574,6 +820,11 @@ public class GridView extends View {
         drawPicked(canvas);
         drawMarked(canvas, r0, r1, c0, c1);
         if (highlightSelection) drawSelectionBands(canvas, r0, r1, c0, c1);
+        if (gestureOn) {
+            int[] g = selectedRect();
+            fillP.setColor(RANGE_TINT);
+            canvas.drawRect(bounds(g[0], g[1], g[2], g[3]), fillP);
+        }
         drawCellText(canvas, r0, r1, c0, c1);
         drawSelection(canvas);
         canvas.restore();
