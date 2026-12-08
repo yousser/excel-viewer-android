@@ -46,6 +46,8 @@ public final class Workbook {
         public int readingOrder = 0;
         /** Indent level from the file, 0 to 15; it moves left- and right-aligned text in. */
         public int indent = 0;
+        /** "sub", "super" or "none". The file never sets it; only a screen look does. */
+        public String script = "none";
         public int borders = 0; // bit 1 left, 2 right, 4 top, 8 bottom
 
         public boolean isDate() { return CellFormat.isDateCode(numFmtCode); }
@@ -66,6 +68,7 @@ public final class Workbook {
             s.valign = valign;
             s.readingOrder = readingOrder;
             s.indent = indent;
+            s.script = script;
             s.borders = borders;
             return s;
         }

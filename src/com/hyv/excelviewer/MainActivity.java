@@ -1478,6 +1478,13 @@ public class MainActivity extends Activity implements GridView.Listener {
     }
 
     /** Bold, italic, underline or strike-through for the range: the opposite of the selected cell's state. */
+    /** Turns the subscript or superscript of the selected cell on, or back off. Shown on screen only; the file is not changed. */
+    private void toolScript(final String kind, final String name) {
+        Workbook.Style s = shownStyle(grid.selRow(), grid.selCol());
+        final String next = kind.equals(s.script) ? "none" : kind;
+        toolShownSet("none".equals(next) ? "تم إيقاف " + name : "تم تفعيل " + name, l -> l.script = next);
+    }
+
     private void toolFontFlag(Workbook.FontFlag flag, String name) {
         Workbook.Style s = shownStyle(grid.selRow(), grid.selCol());
         boolean cur = flag == Workbook.FontFlag.BOLD ? s.bold : flag == Workbook.FontFlag.ITALIC ? s.italic
@@ -1909,8 +1916,8 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolHeading(body, ToolsPanel.SECTIONS[0]);
         LinearLayout font = toolCard(body);
         LinearLayout r1 = toolRow(font);
-        toolAdd(r1, toolIcon(sheet, ToolsPanel.Control.SUBSCRIPT, R.drawable.tb_subscript, PANEL_INK, () -> { }, "أسفل السطر"));
-        toolAdd(r1, toolIcon(sheet, ToolsPanel.Control.SUPERSCRIPT, R.drawable.tb_superscript, PANEL_INK, () -> { }, "أعلى السطر"));
+        toolAdd(r1, toolIcon(sheet, ToolsPanel.Control.SUBSCRIPT, R.drawable.tb_subscript, PANEL_INK, () -> toolScript("sub", "أسفل السطر"), "أسفل السطر"));
+        toolAdd(r1, toolIcon(sheet, ToolsPanel.Control.SUPERSCRIPT, R.drawable.tb_superscript, PANEL_INK, () -> toolScript("super", "أعلى السطر"), "أعلى السطر"));
         toolAdd(r1, toolIcon(sheet, ToolsPanel.Control.STRIKE, R.drawable.tb_strikethrough, PANEL_INK,
                 () -> toolFontFlag(Workbook.FontFlag.STRIKE, "الشطب"), "مشطوب"));
         toolAdd(r1, toolIcon(sheet, ToolsPanel.Control.UNDERLINE, R.drawable.tb_underline, PANEL_INK,

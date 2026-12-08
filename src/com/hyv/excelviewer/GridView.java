@@ -748,7 +748,7 @@ public class GridView extends View {
         // Fill: the content is repeated across the cell width before it is laid out.
         if ("fill".equals(st.halign)) s = CellFormat.fillText(s, t -> tp.measureText(t), avail);
         // The colour and weight are part of the key too: a look change must never reuse a layout drawn in another colour.
-        String key = CellFormat.layoutKey(cell.row, cell.col, s, b.width(), st.wrap) + "|" + st.fontColor + "|" + st.bold + "|" + st.fontSize + "|" + st.halign + "|" + st.italic + "|" + indentPx;
+        String key = CellFormat.layoutKey(cell.row, cell.col, s, b.width(), st.wrap) + "|" + st.fontColor + "|" + st.bold + "|" + st.fontSize + "|" + st.halign + "|" + st.italic + "|" + st.script + "|" + indentPx;
         int side = CellFormat.alignSideFor(st.halign, sheetRtl(), cell.type, textRtl);
         StaticLayout lay = cache.get(key);
         if (lay == null || lay.getWidth() < 1) {
@@ -771,6 +771,12 @@ public class GridView extends View {
         if (st.valign.equals("center")) y = b.top + (b.height() - textH) / 2f;
         else if (st.valign.equals("top")) y = b.top + 2 * density;
         else y = b.bottom - textH - 2 * density;
+        // A subscript sits lower and a superscript higher, by a share of the full size, and stays inside the cell.
+        if ("sub".equals(st.script) || "super".equals(st.script)) {
+            float shift = st.fontSize * 4f / 3f * zoom * 0.3f;
+            y += "sub".equals(st.script) ? shift : -shift;
+            y = Math.max(b.top, Math.min(y, b.bottom - textH));
+        }
         canvas.save();
         canvas.clipRect(b);
         canvas.translate(x, y);
@@ -784,10 +790,16 @@ public class GridView extends View {
         return looks == null ? st : ScreenLooks.apply(st, looks.get(sheetIdx, r, c));
     }
 
+    /** Size factor of a subscript or superscript; 1 for normal text. */
+    static float scriptScale(Workbook.Style st) {
+        return "sub".equals(st.script) || "super".equals(st.script) ? 0.65f : 1f;
+    }
+
     private TextPaint textPaint(Workbook.Style st) {
         TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         tp.setColor(st.fontColor);
-        tp.setTextSize(st.fontSize * 4f / 3f * zoom);
+        // A subscript or superscript is drawn smaller; the baseline shift is in drawText.
+        tp.setTextSize(st.fontSize * 4f / 3f * zoom * scriptScale(st));
         int style = (st.bold ? Typeface.BOLD : 0) | (st.italic ? Typeface.ITALIC : 0);
         tp.setTypeface(Typeface.create(Typeface.DEFAULT, style));
         tp.setUnderlineText(st.underline);

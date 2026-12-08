@@ -57,11 +57,11 @@ public final class ToolsPanelTest {
                 Control.VIEW_FILTER, Control.TABLE_FILTER, Control.DATA_NAME,
                 Control.VIEW_SHOW_SHEET, Control.DUPLICATES,
                 Control.ALIGN_TOP, Control.ALIGN_MIDDLE, Control.ALIGN_BOTTOM, Control.FORMAT_PAINTER,
-                Control.INSERT_NOTE, Control.INSERT_HYPERLINK};
+                Control.INSERT_NOTE, Control.INSERT_HYPERLINK, Control.SUBSCRIPT, Control.SUPERSCRIPT};
         for (Control c : working) check(ToolsPanel.supported(c), c + " works");
 
         // Controls the app cannot do yet are greyed.
-        Control[] greyed = {Control.SUBSCRIPT, Control.SUPERSCRIPT, Control.FONT_NAME,
+        Control[] greyed = {Control.FONT_NAME,
                 Control.CELL_FORMAT_MORE, Control.ROW_ADD, Control.ROW_DELETE,
                 Control.COLUMN_ADD, Control.COLUMN_DELETE,
                 Control.DELETE_CELL, Control.CELL_STYLE, Control.CELL_PROTECT,
@@ -84,14 +84,13 @@ public final class ToolsPanelTest {
                 check(!r.matches(".*(parser|workflow|model|overlay|ToolsPanel|test|Toolspanel).*"), c + " reason has no internal word");
             }
         }
-        check(ToolsPanel.reason(Control.SUBSCRIPT).equals("لا يمكن تغيير الخط هنا"), "subscript reason");
         check(ToolsPanel.reason(Control.INSERT_SHAPE).equals("هذا الخيار يحتاج رسم كامل للأشكال، وهو غير مدعوم الآن"), "shape reason");
 
         // A pick never closes the panel on the Home tab, a working or a greyed control; other tabs keep it open when greyed.
         check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.BOLD), "Home pick that works stays open");
         check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.UNDERLINE), "Home underline stays open");
         check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.BORDER_ALL), "Home borders stay open");
-        check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.SUBSCRIPT), "Home greyed pick stays open");
+        check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.FONT_NAME), "Home greyed pick stays open");
         check(ToolsPanel.closesOnPick(ToolsPanel.VIEW_TAB, Control.VIEW_SEARCH), "View search tile closes");
         check(ToolsPanel.closesOnPick(ToolsPanel.VIEW_TAB, Control.VIEW_SHOW_SHEET), "View show-sheet tile closes");
         check(!ToolsPanel.closesOnPick(ToolsPanel.INSERT_TAB, Control.INSERT_CELL), "Insert greyed pick stays open");

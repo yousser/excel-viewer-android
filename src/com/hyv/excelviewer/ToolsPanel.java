@@ -61,7 +61,6 @@ public final class ToolsPanel {
     public static String reason(Control c) {
         if (supported(c)) return "";
         switch (c) {
-            case SUBSCRIPT: case SUPERSCRIPT: return "لا يمكن تغيير الخط هنا";
             case FONT_NAME: return "لا يمكن تغيير نوع الخط هنا، والخطوط متاحة في الجهاز فقط";
             case CELL_FORMAT_MORE: return "خيارات تنسيق الخلية الكاملة غير متاحة هنا بعد";
             case ROW_ADD: case ROW_DELETE: case COLUMN_ADD: case COLUMN_DELETE: case DELETE_CELL: case INSERT_CELL:
@@ -99,6 +98,7 @@ public final class ToolsPanel {
             case SORT_ASC: case SORT_DESC:
             case VIEW_TOTALS: case VIEW_HIDE_HEADINGS: case AUTO_SUM: case VIEW_FREEZE:
             case VIEW_FILTER: case TABLE_FILTER: case DATA_NAME: case VIEW_SHOW_SHEET: case DUPLICATES:
+            case SUBSCRIPT: case SUPERSCRIPT:
             case INSERT_NOTE: case INSERT_HYPERLINK:
                 return true;
             default:
