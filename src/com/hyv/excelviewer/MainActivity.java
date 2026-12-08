@@ -59,6 +59,7 @@ import com.hyv.excelviewer.xlsx.Duplicates;
 import com.hyv.excelviewer.xlsx.EntryKeyboard;
 import com.hyv.excelviewer.xlsx.ScreenLooks;
 import com.hyv.excelviewer.xlsx.SheetPictures;
+import com.hyv.excelviewer.xlsx.SheetText;
 import com.hyv.excelviewer.xlsx.Workbook;
 
 import java.io.ByteArrayOutputStream;
@@ -2330,6 +2331,46 @@ public class MainActivity extends Activity implements GridView.Listener {
         new AlertDialog.Builder(this).setTitle("صورة").setView(box).setPositiveButton("إغلاق", null).show();
     }
 
+    /**
+     * Shows the text boxes, or the shapes with text, that the file already has on this sheet: each one numbered, with its
+     * text under a one-line caption. A sheet with none says so. Nothing is drawn on the sheet and nothing is written to the file.
+     */
+    private void toolTexts(final SheetText.Kind kind) {
+        if (wb == null || currentSheet() == null) return;
+        List<SheetText.Item> items = SheetText.ofKind(currentSheet().texts, kind);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(12);
+        box.setPadding(pad, pad, pad, pad);
+        if (items.isEmpty()) {
+            TextView none = new TextView(this);
+            none.setGravity(Gravity.CENTER);
+            none.setTextSize(15);
+            none.setText(SheetText.none(kind));
+            box.addView(none, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        } else {
+            for (int i = 0; i < items.size(); i++) {
+                TextView cap = new TextView(this);
+                cap.setGravity(Gravity.START);
+                cap.setTextSize(14);
+                cap.setText(SheetText.caption(kind, i, items.size()));
+                box.addView(cap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                TextView body = new TextView(this);
+                body.setGravity(Gravity.START);
+                body.setTextSize(15);
+                body.setTextIsSelectable(true);
+                body.setText(items.get(i).text);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.bottomMargin = dp(12);
+                box.addView(body, lp);
+            }
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        String title = kind == SheetText.Kind.TEXT_BOX ? "مربع نص" : "شكل";
+        new AlertDialog.Builder(this).setTitle(title).setView(scroll).setPositiveButton("إغلاق", null).show();
+    }
+
     /** Decodes a stored picture for display, scaled down when it is very large. Null when it cannot be shown. */
     private static Bitmap decodePicture(byte[] bytes) {
         try {
@@ -2356,7 +2397,7 @@ public class MainActivity extends Activity implements GridView.Listener {
                 .setPositiveButton("إغلاق", null).show();
     }
 
-    /** The Insert tab: four tiles, then the rows of the things that can go into a sheet. Notes, links and pictures are read-only. */
+    /** The Insert tab: four tiles, then the rows of the things that can go into a sheet. Notes, links, pictures, text boxes and shapes are read-only. */
     private void toolsInsert(final Dialog sheet, LinearLayout body) {
         toolTiles(body,
                 toolTile(sheet, ToolsPanel.Control.INSERT_SCAN, R.drawable.tb_scan, "مسح ضوئي للإدخال", () -> { }),
@@ -2367,8 +2408,8 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout card = toolCard(body);
         toolListRow(sheet, card, ToolsPanel.Control.INSERT_PICTURE_CELL, "صورة في الخلية", R.drawable.tb_photo, () -> toolPictures(), KIND_CHEVRON, false);
         toolListRow(sheet, card, ToolsPanel.Control.INSERT_PICTURE_OVER, "صورة فوق الخلايا", R.drawable.tb_photo_up, () -> toolPictures(), KIND_CHEVRON, false);
-        toolListRow(sheet, card, ToolsPanel.Control.INSERT_SHAPE, "شكل", R.drawable.tb_circle_square, () -> { }, KIND_CHEVRON, false);
-        toolListRow(sheet, card, ToolsPanel.Control.INSERT_TEXTBOX, "مربع نص", R.drawable.tb_text_box, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, card, ToolsPanel.Control.INSERT_SHAPE, "شكل", R.drawable.tb_circle_square, () -> toolTexts(SheetText.Kind.SHAPE), KIND_CHEVRON, false);
+        toolListRow(sheet, card, ToolsPanel.Control.INSERT_TEXTBOX, "مربع نص", R.drawable.tb_text_box, () -> toolTexts(SheetText.Kind.TEXT_BOX), KIND_CHEVRON, false);
         toolListRow(sheet, card, ToolsPanel.Control.INSERT_CHART, "مخطط", R.drawable.tb_chart_bar, () -> { }, KIND_CHEVRON, false);
 
         LinearLayout noteCard = toolCard(body);
