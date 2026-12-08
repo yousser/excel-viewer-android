@@ -53,6 +53,7 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/test/com/hyv/excelviewer/ToolsPanelTest.java" \
     "$HERE/test/com/hyv/excelviewer/FushaScanTest.java" \
     "$HERE/test/com/hyv/excelviewer/FileKindTest.java" \
+    "$HERE/test/com/hyv/excelviewer/ManifestPermissionsTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/FitViewTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/ViewPathTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/ViewScaleTest.java" \
@@ -116,3 +117,4 @@ trap 'rm -rf "$OUT"' EXIT
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.ScreenLooksMoreTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.NotesLinksTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.ScriptLookTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.ManifestPermissionsTest "$HERE"
