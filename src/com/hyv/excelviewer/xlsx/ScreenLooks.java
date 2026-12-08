@@ -22,7 +22,13 @@ public final class ScreenLooks {
         public Boolean bold;
         public Integer fontColor;
         public Integer fillColor;
+        public Boolean wrap;
+        /** "left", "center" or "right"; null keeps the file's alignment. */
+        public String halign;
     }
+
+    /** The most cells one range change may touch. Bigger ranges are refused, as the workbook refuses them. */
+    public static final int MAX_RANGE_CELLS = 20000;
 
     private final Map<Long, Look> looks = new HashMap<>();
 
@@ -66,6 +72,27 @@ public final class ScreenLooks {
         make(sheet, r, c).fillColor = colour;
     }
 
+    /**
+     * Applies one change to every cell of a rectangle (corners in any order). Returns false, and changes nothing,
+     * when the rectangle is larger than MAX_RANGE_CELLS.
+     */
+    public boolean setRange(int sheet, int ra, int ca, int rb, int cb, java.util.function.Consumer<Look> change) {
+        int r1 = Math.min(ra, rb), r2 = Math.max(ra, rb), c1 = Math.min(ca, cb), c2 = Math.max(ca, cb);
+        if ((long) (r2 - r1 + 1) * (c2 - c1 + 1) > MAX_RANGE_CELLS) return false;
+        for (int r = r1; r <= r2; r++)
+            for (int c = c1; c <= c2; c++) change.accept(make(sheet, r, c));
+        return true;
+    }
+
+    /** Drops every screen change in a rectangle, so the file's own look shows again. False when the range is too big. */
+    public boolean clearRange(int sheet, int ra, int ca, int rb, int cb) {
+        int r1 = Math.min(ra, rb), r2 = Math.max(ra, rb), c1 = Math.min(ca, cb), c2 = Math.max(ca, cb);
+        if ((long) (r2 - r1 + 1) * (c2 - c1 + 1) > MAX_RANGE_CELLS) return false;
+        for (int r = r1; r <= r2; r++)
+            for (int c = c1; c <= c2; c++) looks.remove(key(sheet, r, c));
+        return true;
+    }
+
     /** The style as shown on screen: the file's style with the changes for this cell applied. Never changes the original. */
     public static Workbook.Style apply(Workbook.Style base, Look look) {
         if (look == null) return base;
@@ -73,6 +100,8 @@ public final class ScreenLooks {
         if (look.bold != null) s.bold = look.bold;
         if (look.fontColor != null) s.fontColor = look.fontColor;
         if (look.fillColor != null) s.fillColor = look.fillColor;
+        if (look.wrap != null) s.wrap = look.wrap;
+        if (look.halign != null) s.halign = look.halign;
         return s;
     }
 }

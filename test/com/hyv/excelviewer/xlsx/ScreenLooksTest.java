@@ -62,6 +62,45 @@ public final class ScreenLooksTest {
         check("font palette size", ScreenLooks.FONT_COLOURS.length, ScreenLooks.FONT_NAMES.length);
         check("first fill is no fill", 0, ScreenLooks.FILL_COLOURS[0]);
 
+        // Alignment, wrap and fill over a range: every cell in it, none outside, the file untouched.
+        ScreenLooks rs = new ScreenLooks();
+        Workbook.Style plain = new Workbook.Style();
+        plain.halign = "general";
+        plain.wrap = false;
+        plain.fillColor = 0;
+        check("range align set", true, rs.setRange(2, 5, 3, 4, 2, l -> l.halign = "center"));
+        check("range align top-left", "center", ScreenLooks.apply(plain, rs.get(2, 4, 2)).halign);
+        check("range align bottom-right", "center", ScreenLooks.apply(plain, rs.get(2, 5, 3)).halign);
+        check("range align outside", null, rs.get(2, 6, 3));
+        check("range align other sheet", null, rs.get(3, 4, 2));
+        check("file align unchanged", "general", plain.halign);
+        check("align kept on shown copy only", "general", ScreenLooks.apply(plain, null).halign);
+
+        check("range wrap set", true, rs.setRange(2, 1, 1, 1, 1, l -> l.wrap = true));
+        check("wrap shows", true, ScreenLooks.apply(plain, rs.get(2, 1, 1)).wrap);
+        check("wrap file unchanged", false, plain.wrap);
+
+        // Fill over a range; 0 is a real no-fill on screen that overrides a file fill.
+        Workbook.Style filled = new Workbook.Style();
+        filled.halign = "general";
+        filled.fillColor = 0xFFFFFF00;
+        rs.setRange(2, 10, 1, 11, 1, l -> l.fillColor = ScreenLooks.FILL_COLOURS[4]);
+        check("range fill shows", ScreenLooks.FILL_COLOURS[4], ScreenLooks.apply(filled, rs.get(2, 11, 1)).fillColor);
+        rs.setRange(2, 10, 1, 10, 1, l -> l.fillColor = 0);
+        check("no fill overrides file fill", 0, ScreenLooks.apply(filled, rs.get(2, 10, 1)).fillColor);
+        check("file fill still there", 0xFFFFFF00, filled.fillColor);
+
+        // Clear drops the screen changes in the range only, and gives the file's look back.
+        check("clear range", true, rs.clearRange(2, 10, 1, 11, 1));
+        check("cleared cell has no look", null, rs.get(2, 10, 1));
+        check("cleared cell shows file fill", 0xFFFFFF00, ScreenLooks.apply(filled, rs.get(2, 10, 1)).fillColor);
+        check("cell outside clear kept", "center", ScreenLooks.apply(plain, rs.get(2, 4, 2)).halign);
+
+        // Ranges over the limit are refused and change nothing.
+        check("huge range refused", false, rs.setRange(2, 0, 0, 1000, 1000, l -> l.wrap = true));
+        check("huge range left alone", null, rs.get(2, 500, 500));
+        check("huge clear refused", false, rs.clearRange(2, 0, 0, 1000, 1000));
+
         System.out.println("screen looks passed " + passes + ", failed " + failures);
         if (failures > 0) System.exit(1);
     }
