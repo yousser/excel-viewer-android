@@ -24,6 +24,10 @@ public final class ShareFileTest {
         check("share name slash", "a-b.xlsx", ShareFile.shareName("a/b.xlsx"));
         check("share name bad chars", "x-y--.xlsx", ShareFile.shareName("x:y*?.xlsx"));
         // No usable name: the default name, still with the ending.
+        check("copy name keeps name and adds the date", "Budget-نسخة-2026-12-08.xlsx", ShareFile.copyName("Budget.xlsx", "2026-12-08"));
+        check("copy name of Arabic file", "ميزانية 2026-نسخة-2026-12-08.xlsx", ShareFile.copyName("ميزانية 2026.xlsx", "2026-12-08"));
+        check("copy name without ending", "notes-نسخة-2026-12-08.xlsx", ShareFile.copyName("notes", "2026-12-08"));
+        check("copy name null", ShareFile.DEFAULT_BASE + "-نسخة-2026-12-08.xlsx", ShareFile.copyName(null, "2026-12-08"));
         check("share name null", ShareFile.DEFAULT_BASE + ".xlsx", ShareFile.shareName(null));
         check("share name blank", ShareFile.DEFAULT_BASE + ".xlsx", ShareFile.shareName("   "));
         check("share name dots", ShareFile.DEFAULT_BASE + ".xlsx", ShareFile.shareName(".."));

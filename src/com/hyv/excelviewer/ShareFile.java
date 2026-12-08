@@ -32,6 +32,15 @@ public final class ShareFile {
         return clean + EXT;
     }
 
+    /**
+     * The default name offered when a copy is saved somewhere else: the file's own name, then the copy word and the date,
+     * as in Budget-نسخة-2026-12-08.xlsx. The date is given as yyyy-MM-dd.
+     */
+    public static String copyName(String openedName, String isoDate) {
+        String full = shareName(openedName);
+        return full.substring(0, full.length() - EXT.length()) + "-نسخة-" + isoDate + EXT;
+    }
+
     /** The MIME type for a file name: the spreadsheet type for .xlsx (any letter case), otherwise a generic one. */
     public static String mimeFor(String fileName) {
         if (fileName != null && fileName.toLowerCase(Locale.ROOT).endsWith(EXT)) return XLSX_MIME;
