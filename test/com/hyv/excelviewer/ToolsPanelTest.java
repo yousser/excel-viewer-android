@@ -88,20 +88,43 @@ public final class ToolsPanelTest {
                 check(!r.matches(".*(parser|workflow|model|overlay|ToolsPanel|test|Toolspanel).*"), c + " reason has no internal word");
             }
         }
-        check(ToolsPanel.closesOnPick(ToolsPanel.INSERT_TAB, Control.INSERT_CHART), "chart closes the Insert panel as other working picks do");
-        check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.CELL_STYLE), "a style pick on Home keeps the panel open");
         check(ToolsPanel.supported(Control.INSERT_SHAPE) && ToolsPanel.supported(Control.INSERT_TEXTBOX), "shape and text box work");
 
-        // A pick never closes the panel on the Home tab, a working or a greyed control; other tabs keep it open when greyed.
-        check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.BOLD), "Home pick that works stays open");
-        check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.UNDERLINE), "Home underline stays open");
-        check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.BORDER_ALL), "Home borders stay open");
-        check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.FONT_NAME), "Home greyed pick stays open");
-        check(ToolsPanel.closesOnPick(ToolsPanel.VIEW_TAB, Control.VIEW_SEARCH), "View search tile closes");
-        check(ToolsPanel.closesOnPick(ToolsPanel.VIEW_TAB, Control.VIEW_SHOW_SHEET), "View show-sheet tile closes");
-        check(!ToolsPanel.closesOnPick(ToolsPanel.INSERT_TAB, Control.INSERT_CELL), "Insert greyed pick stays open");
-        check(ToolsPanel.closesOnPick(ToolsPanel.VIEW_TAB, Control.VIEW_FILTER), "View filter tile closes");
-        check(ToolsPanel.closesOnPick(ToolsPanel.DATA_TAB, Control.TABLE_FILTER), "Data filter tile closes");
+        // A pick keeps the panel open on every tab. Only the keyboard and the screen rotation close it, and only when they work.
+        Control[] homeTab = {Control.BOLD, Control.UNDERLINE, Control.BORDER_ALL, Control.FONT_NAME, Control.CELL_STYLE,
+                Control.COLOUR_MORE, Control.BORDER_MORE, Control.NUMBER_MORE, Control.CELL_FORMAT_MORE};
+        Control[] viewTab = {Control.VIEW_FULL_SCREEN, Control.VIEW_ROTATE, Control.VIEW_FILTER, Control.VIEW_SEARCH,
+                Control.VIEW_TOTALS, Control.VIEW_GO_TO, Control.VIEW_HIGHLIGHT, Control.VIEW_FREEZE,
+                Control.VIEW_HIDE_GRID, Control.VIEW_HIDE_HEADINGS, Control.VIEW_SHOW_SHEET};
+        Control[] insertTab = {Control.INSERT_CELL, Control.INSERT_SCAN, Control.COLUMN_ADD, Control.ROW_ADD,
+                Control.INSERT_PICTURE_CELL, Control.INSERT_PICTURE_OVER, Control.INSERT_SHAPE, Control.INSERT_TEXTBOX,
+                Control.INSERT_CHART, Control.INSERT_NOTE, Control.INSERT_FUNCTION, Control.INSERT_PIVOT,
+                Control.INSERT_SIGNATURE, Control.INSERT_HYPERLINK};
+        Control[] dataTab = {Control.SORT_ASC, Control.SORT_DESC, Control.TABLE_FILTER, Control.DUPLICATES,
+                Control.CONDITIONAL_FORMAT, Control.TEXT_TO_COLUMNS, Control.VALIDATION, Control.AUTO_SUM,
+                Control.DATA_RECALC, Control.DATA_NAME};
+        for (Control c : homeTab) check(!ToolsPanel.closesOnPick(c), "Home " + c + " keeps the panel open");
+        for (Control c : viewTab) {
+            boolean closes = c == Control.VIEW_ROTATE;
+            check(ToolsPanel.closesOnPick(c) == closes, "View " + c + (closes ? " closes the panel" : " keeps the panel open"));
+        }
+        for (Control c : insertTab) check(!ToolsPanel.closesOnPick(c), "Insert " + c + " keeps the panel open");
+        for (Control c : dataTab) check(!ToolsPanel.closesOnPick(c), "Data " + c + " keeps the panel open");
+        check(ToolsPanel.closesOnPick(Control.VIEW_ROTATE), "rotate closes the panel: its height is set for the old screen");
+        check(ToolsPanel.closesOnPick(Control.KEYBOARD), "keyboard closes the panel: the typing box would sit under it");
+        check(!ToolsPanel.closesOnPick(Control.VIEW_SEARCH), "View search keeps the panel open");
+        check(!ToolsPanel.closesOnPick(Control.VIEW_FILTER) && !ToolsPanel.closesOnPick(Control.TABLE_FILTER),
+                "filter keeps the panel open on View and Data");
+        // Across the whole panel, exactly these two controls close it on a pick.
+        for (Control c : Control.values()) {
+            boolean closes = c == Control.KEYBOARD || c == Control.VIEW_ROTATE;
+            check(ToolsPanel.closesOnPick(c) == closes, c + " closes the panel only when it is one of the two deliberate closes");
+        }
+        // A greyed control on any tab keeps the panel open, and says why.
+        for (Control c : new Control[]{Control.INSERT_SCAN, Control.INSERT_CELL, Control.DATA_RECALC, Control.VALIDATION}) {
+            check(!ToolsPanel.supported(c) && !ToolsPanel.closesOnPick(c) && !ToolsPanel.reason(c).isEmpty(),
+                    c + " greyed: panel stays open and the reason is shown");
+        }
 
         System.out.println("ToolsPanelTest: " + failed + " failed");
         if (failed > 0) System.exit(1);
