@@ -40,9 +40,9 @@ public final class MenuTest {
         check("pdf disabled", false, list.get(1).enabled);
         check("image disabled", false, list.get(2).enabled);
         check("merge disabled", false, list.get(3).enabled);
-        check("pdf note", "لاحقا", list.get(1).note);
-        check("image note", "لاحقا", list.get(2).note);
-        check("merge note", "لاحقا", list.get(3).note);
+        check("pdf note", "لاحقًا", list.get(1).note);
+        check("image note", "لاحقًا", list.get(2).note);
+        check("merge note", "لاحقًا", list.get(3).note);
         check("open other enabled", true, list.get(4).enabled);
         check("export copy enabled", true, list.get(5).enabled);
         check("enabled rows have no note", "", list.get(0).note);

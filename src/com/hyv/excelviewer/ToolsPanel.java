@@ -10,7 +10,7 @@ public final class ToolsPanel {
     private ToolsPanel() {}
 
     /** The text shown when a greyed control is tapped. */
-    public static final String NOT_YET = "ما مدعومش بعد";
+    public static final String NOT_YET = "غير مدعوم بعد";
 
     /** The panel is never taller than this share of the screen height, so the sheet stays visible above it. */
     public static final int MAX_PERCENT = 45;
@@ -61,26 +61,26 @@ public final class ToolsPanel {
     public static String reason(Control c) {
         if (supported(c)) return "";
         switch (c) {
-            case SUBSCRIPT: case SUPERSCRIPT: return "الخط ما يتبدلش هنا";
-            case FONT_NAME: return "نوع الخط ما يتبدلش هنا، الخطوط متاحة في الجهاز بس";
-            case CELL_FORMAT_MORE: return "خيارات تنسيق الخلية الكاملة ما تتفتحش هنا بعد";
+            case SUBSCRIPT: case SUPERSCRIPT: return "لا يمكن تغيير الخط هنا";
+            case FONT_NAME: return "لا يمكن تغيير نوع الخط هنا، والخطوط متاحة في الجهاز فقط";
+            case CELL_FORMAT_MORE: return "خيارات تنسيق الخلية الكاملة غير متاحة هنا بعد";
             case ROW_ADD: case ROW_DELETE: case COLUMN_ADD: case COLUMN_DELETE: case DELETE_CELL: case INSERT_CELL:
-                return "تغيير الصفوف والأعمدة يكتب في الملف، والتطبيق ما يكتبش فيه";
-            case CELL_STYLE: return "الأنماط الجاهزة تحتاج تعديل الملف، ماشي دابا";
-            case CELL_PROTECT: return "حماية الخلايا تحتاج تعديل الملف، ماشي دابا";
+                return "تغيير الصفوف والأعمدة يُكتب في الملف، والتطبيق لا يكتب فيه";
+            case CELL_STYLE: return "الأنماط الجاهزة تحتاج تعديل الملف، وهي غير مدعومة الآن";
+            case CELL_PROTECT: return "حماية الخلايا تحتاج تعديل الملف، وهي غير مدعومة الآن";
             case INSERT_SCAN: return "المسح بالكاميرا ما هوش متاح هنا";
-            case INSERT_PICTURE_CELL: case INSERT_PICTURE_OVER: return "الصور ما تتزادش هنا، التطبيق ما يرسمش الصور";
-            case INSERT_SHAPE: case INSERT_TEXTBOX: return "هاد الخيار يحتاج رسم كامل للأشكال، ماشي دابا";
-            case INSERT_CHART: return "الرسوم البيانية تحتاج رسم كامل، ماشي دابا";
-            case INSERT_NOTE: return "الملاحظات ما تتكتبش في الملف، وقراءتها ما تتعرضش هنا بعد";
-            case INSERT_FUNCTION: return "الدوال ما تتحسبش هنا، التطبيق ما عندوش محرك حساب كامل";
-            case INSERT_PIVOT: return "الجدول المحوري كامل يحتاج عمل كبير، ماشي دابا";
-            case INSERT_SIGNATURE: return "التوقيع يحتاج إضافة صورة للملف، ماشي دابا";
-            case INSERT_HYPERLINK: return "الارتباطات ما تتزادش هنا، وقراءتها ما تتعرضش بعد";
-            case CONDITIONAL_FORMAT: return "التنسيق الشرطي يحتاج تعديل الملف، ماشي دابا";
-            case TEXT_TO_COLUMNS: return "تقسيم النص لأعمدة يكتب في الملف، ماشي دابا";
-            case VALIDATION: return "قواعد إدخال البيانات ما تتغيرش هنا بعد";
-            case DATA_RECALC: return "إعادة الحساب تحتاج محرك حساب، ماشي دابا";
+            case INSERT_PICTURE_CELL: case INSERT_PICTURE_OVER: return "لا يمكن إضافة الصور هنا، فالتطبيق لا يرسم الصور";
+            case INSERT_SHAPE: case INSERT_TEXTBOX: return "هذا الخيار يحتاج رسم كامل للأشكال، وهو غير مدعوم الآن";
+            case INSERT_CHART: return "الرسوم البيانية تحتاج رسماً كاملاً، وهي غير مدعومة الآن";
+            case INSERT_NOTE: return "الملاحظات لا تُكتب في الملف، وعرض قراءتها غير متاح هنا بعد";
+            case INSERT_FUNCTION: return "لا تُحسب الدوال هنا، فالتطبيق لا يملك محرك حساب كاملا";
+            case INSERT_PIVOT: return "الجدول المحوري الكامل يحتاج عملا كبيرا، وهو غير مدعوم الآن";
+            case INSERT_SIGNATURE: return "التوقيع يحتاج إضافة صورة للملف، وهو غير مدعوم الآن";
+            case INSERT_HYPERLINK: return "لا يمكن إضافة الارتباطات هنا، وعرضها غير متاح بعد";
+            case CONDITIONAL_FORMAT: return "التنسيق الشرطي يحتاج تعديل الملف، وهو غير مدعوم الآن";
+            case TEXT_TO_COLUMNS: return "تقسيم النص لأعمدة يُكتب في الملف، وهو غير مدعوم الآن";
+            case VALIDATION: return "قواعد إدخال البيانات غير قابلة للتغيير هنا بعد";
+            case DATA_RECALC: return "إعادة الحساب تحتاج محرك حساب، وهي غير مدعومة الآن";
             default: return NOT_YET;
         }
     }

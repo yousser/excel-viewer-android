@@ -83,8 +83,8 @@ public final class ToolsPanelTest {
                 check(!r.matches(".*(parser|workflow|model|overlay|ToolsPanel|test|Toolspanel).*"), c + " reason has no internal word");
             }
         }
-        check(ToolsPanel.reason(Control.SUBSCRIPT).equals("الخط ما يتبدلش هنا"), "subscript reason");
-        check(ToolsPanel.reason(Control.INSERT_SHAPE).equals("هاد الخيار يحتاج رسم كامل للأشكال، ماشي دابا"), "shape reason");
+        check(ToolsPanel.reason(Control.SUBSCRIPT).equals("لا يمكن تغيير الخط هنا"), "subscript reason");
+        check(ToolsPanel.reason(Control.INSERT_SHAPE).equals("هذا الخيار يحتاج رسم كامل للأشكال، وهو غير مدعوم الآن"), "shape reason");
 
         // A pick never closes the panel on the Home tab, a working or a greyed control; other tabs keep it open when greyed.
         check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.BOLD), "Home pick that works stays open");

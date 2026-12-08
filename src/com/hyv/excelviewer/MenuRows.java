@@ -30,7 +30,7 @@ public final class MenuRows {
     }
 
     /** The note shown on rows that are not built yet. */
-    public static final String LATER = "لاحقا";
+    public static final String LATER = "لاحقًا";
 
     private static final String COPY_EXT = ".xlsx";
 
