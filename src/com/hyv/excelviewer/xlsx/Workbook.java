@@ -5,6 +5,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -1358,6 +1359,61 @@ public final class Workbook {
             e.wrap = on ? 1 : 0;
             return restyle(base, e);
         });
+    }
+
+    /**
+     * Sorts the rows of a rectangle by the column keyCol (inside the rectangle), ascending or descending. Blank key
+     * cells always go last; numbers come before text and text before booleans (as in Excel). The sort is stable.
+     * Returns true when the order changed. A block with formulas or error values is left as it is.
+     */
+    public boolean sortRows(Sheet sh, int ra, int ca, int rb, int cb, int keyCol, boolean ascending) {
+        final int r1 = Math.min(ra, rb), r2 = Math.max(ra, rb), c1 = Math.min(ca, cb), c2 = Math.max(ca, cb);
+        if (sh == null || r1 < 0 || c1 < 0 || keyCol < c1 || keyCol > c2) return false;
+        if ((long) (r2 - r1 + 1) * (c2 - c1 + 1) > MAX_RANGE_CELLS) return false;
+        final int rows = r2 - r1 + 1, cols = c2 - c1 + 1;
+        final Cell[][] block = new Cell[rows][cols];
+        for (int i = 0; i < rows; i++) {
+            for (int j = 0; j < cols; j++) {
+                Cell cell = sh.cell(r1 + i, c1 + j);
+                if (cell != null && (cell.formula != null || cell.type == T_ERR)) return false;
+                block[i][j] = cell;
+            }
+        }
+        final int kc = keyCol - c1;
+        Integer[] order = new Integer[rows];
+        for (int i = 0; i < rows; i++) order[i] = i;
+        Arrays.sort(order, (x, y) -> sortKeys(block[x][kc], block[y][kc], ascending));
+        boolean same = true;
+        for (int i = 0; i < rows; i++) if (order[i] != i) { same = false; break; }
+        if (same) return false;
+        for (int i = 0; i < rows; i++) {
+            int src = order[i];
+            for (int j = 0; j < cols; j++) {
+                Cell from = block[src][j];
+                int r = r1 + i, c = c1 + j;
+                if (from == null) writeCell(sh, r, c, 0, T_EMPTY, 0, null);
+                else writeCell(sh, r, c, from.styleIdx, from.type, from.num, from.text);
+            }
+        }
+        return true;
+    }
+
+    /** Orders two sort keys: blanks last always, otherwise numbers, then text, then booleans. */
+    private static int sortKeys(Cell a, Cell b, boolean ascending) {
+        int ra = sortRank(a), rb = sortRank(b);
+        if (ra == 3 || rb == 3) return Integer.compare(ra, rb);
+        int cmp;
+        if (ra != rb) cmp = Integer.compare(ra, rb);
+        else if (ra == 1) cmp = String.CASE_INSENSITIVE_ORDER.compare(a.text == null ? "" : a.text, b.text == null ? "" : b.text);
+        else cmp = Double.compare(a.num, b.num);
+        return ascending ? cmp : -cmp;
+    }
+
+    private static int sortRank(Cell c) {
+        if (c == null || c.type == T_EMPTY) return 3;
+        if (c.type == T_NUM) return 0;
+        if (c.type == T_STR) return 1;
+        return 2; // T_BOOL
     }
 
     /** The merged area that holds the cell (r, c), as r1, c1, r2, c2, or null. */

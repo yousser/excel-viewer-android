@@ -15,12 +15,14 @@ public final class ToolsPanel {
     /** The panel is never taller than this share of the screen height, so the sheet stays visible above it. */
     public static final int MAX_PERCENT = 45;
 
-    /** The tabs from left to right; the last one is the Home tab, which is the open one. */
+    /** The tabs from left to right, as in the reference; the Home tab is the last one, at the right end. */
     public static final String[] TABS = {"البيانات", "إدراج", "عرض", "الصفحة الرئيسية"};
-    public static final int HOME_TAB = TABS.length - 1;
+    public static final int DATA_TAB = 0, INSERT_TAB = 1, VIEW_TAB = 2, HOME_TAB = 3;
 
     /** The sections of the Home tab, top to bottom, as in the reference. */
-    public static final String[] SECTIONS = {"تنسيق الخط", "نسخ التنسيق"};
+    public static final String[] SECTIONS = {
+            "تنسيق الخط", "نسخ التنسيق", "لون التعبئة", "محاذاة النص", "حدود",
+            "تنسيقات الأرقام", "تنسيق الخلايا", "ضبط الصف والعمود"};
 
     /** Every control on the panel. */
     public enum Control {
@@ -32,9 +34,17 @@ public final class ToolsPanel {
         BORDER_NONE, BORDER_ALL, BORDER_OUTER, BORDER_MORE,
         NUMBER_CURRENCY, NUMBER_PERCENT, NUMBER_COMMA, DECIMAL_LESS, DECIMAL_MORE, NUMBER_MORE,
         CELL_FORMAT_MORE, WRAP, MERGE,
+        DELETE_CELL, CELL_STYLE, CELL_CLEAR, CELL_PROTECT,
         ROW_ADD, ROW_DELETE, COLUMN_ADD, COLUMN_DELETE,
-        TABLE_FILTER, TABLE_SORT,
-        KEYBOARD, CLOSE, TAB_HOME, RANGE_MARK, RANGE_CLEAR
+        TABLE_FILTER,
+        KEYBOARD, CLOSE, TAB_HOME, RANGE_MARK, RANGE_CLEAR,
+        // View tab
+        VIEW_FULL_SCREEN, VIEW_ROTATE, VIEW_FILTER, VIEW_SEARCH, VIEW_TOTALS, VIEW_GO_TO, VIEW_HIGHLIGHT,
+        VIEW_FREEZE, VIEW_HIDE_GRID,
+        // Insert tab
+        INSERT_CELL, INSERT_SCAN, INSERT_PICTURE_CELL, INSERT_PICTURE_OVER, INSERT_SHAPE, INSERT_TEXTBOX, INSERT_CHART,
+        // Data tab
+        SORT_ASC, SORT_DESC, DUPLICATES, CONDITIONAL_FORMAT, TEXT_TO_COLUMNS, VALIDATION, AUTO_SUM
     }
 
     /** The panel height for a screen: the share allowed by the rule, never more. */
@@ -53,14 +63,16 @@ public final class ToolsPanel {
             case NUMBER_CURRENCY: case NUMBER_PERCENT: case NUMBER_COMMA: case DECIMAL_LESS: case DECIMAL_MORE: case NUMBER_MORE:
             case WRAP: case MERGE:
             case KEYBOARD: case CLOSE: case TAB_HOME: case RANGE_MARK: case RANGE_CLEAR:
+            case VIEW_FULL_SCREEN: case VIEW_ROTATE: case VIEW_SEARCH: case VIEW_GO_TO: case VIEW_HIGHLIGHT: case VIEW_HIDE_GRID:
+            case SORT_ASC: case SORT_DESC:
                 return true;
             default:
                 return false;
         }
     }
 
-    /** True when a tab can be opened: only the Home tab for now. */
+    /** True when a tab can be opened: all four tabs open, the Home tab first. */
     public static boolean tabSupported(int index) {
-        return index == HOME_TAB;
+        return index >= 0 && index < TABS.length;
     }
 }

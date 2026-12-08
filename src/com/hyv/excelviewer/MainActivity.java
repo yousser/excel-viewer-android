@@ -3,6 +3,8 @@ package com.hyv.excelviewer;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
@@ -879,7 +881,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             case SEARCH:
                 return barItem(label, res, 0xFF222222, v -> toggleSearch());
             case TOOLS:
-                return barItem(label, res, 0xFF222222, v -> showTools());
+                return barItem(label, res, 0xFF222222, v -> showTools(ToolsPanel.HOME_TAB));
             default:
                 return barItem(label, res, 0xFF222222, v -> showMenu());
         }
@@ -1458,8 +1460,8 @@ public class MainActivity extends Activity implements GridView.Listener {
         else startEdit();
     }
 
-    /** The top strip of the tools panel: close, keyboard, then the tabs; only the Home tab opens. */
-    private View toolStrip(final Dialog sheet) {
+    /** The top strip of the tools panel: close, keyboard, then the four tabs; the open tab is green with a bar. */
+    private View toolStrip(final Dialog sheet, final int current) {
         // The strip runs left to right whatever the language: the close and keyboard icons stay on the left,
         // and the tabs follow in the order of the reference, with the Home tab at the right end.
         LinearLayout strip = new LinearLayout(this);
@@ -1479,23 +1481,26 @@ public class MainActivity extends Activity implements GridView.Listener {
         row.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < ToolsPanel.TABS.length; i++) {
             final int index = i;
-            boolean home = i == ToolsPanel.HOME_TAB;
+            boolean open = i == current;
             TextView t = new TextView(this);
             t.setText(ToolsPanel.TABS[i]);
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             t.setGravity(Gravity.CENTER);
             t.setPadding(dp(10), dp(12), dp(10), dp(8));
-            t.setTextColor(home ? PANEL_GREEN : ToolsPanel.tabSupported(i) ? PANEL_INK : PANEL_GREYED);
-            t.setTypeface(home ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            t.setTextColor(open ? PANEL_GREEN : PANEL_INK);
+            t.setTypeface(open ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             t.setContentDescription(ToolsPanel.TABS[i]);
             t.setOnClickListener(v -> {
-                if (!ToolsPanel.tabSupported(index)) Toast.makeText(this, ToolsPanel.NOT_YET, Toast.LENGTH_SHORT).show();
+                if (!open && ToolsPanel.tabSupported(index)) {
+                    sheet.dismiss();
+                    showTools(index);
+                }
             });
             LinearLayout tab = new LinearLayout(this);
             tab.setOrientation(LinearLayout.VERTICAL);
             tab.addView(t, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             View bar = new View(this);
-            bar.setBackgroundColor(home ? PANEL_GREEN : Color.TRANSPARENT);
+            bar.setBackgroundColor(open ? PANEL_GREEN : Color.TRANSPARENT);
             tab.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(3)));
             row.addView(tab, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
@@ -1506,24 +1511,197 @@ public class MainActivity extends Activity implements GridView.Listener {
         return strip;
     }
 
-    /** The Home tab of the tools panel, as in the reference: the font section, then the format painter section. */
-    private void showTools() {
-        if (wb == null || grid == null || !grid.hasSheet()) return;
-        final Dialog sheet = new Dialog(this);
-        sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    /** A tile of a tab: a white rounded card with an icon above its label, greyed when the app cannot do it yet. */
+    private LinearLayout toolTile(final Dialog sheet, final ToolsPanel.Control c, int res, String label, final Runnable act) {
+        boolean on = ToolsPanel.supported(c);
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.WHITE);
+        bg.setCornerRadius(dp(12));
+        tile.setBackground(bg);
+        tile.setPadding(dp(4), dp(12), dp(4), dp(10));
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(glyph(res, on ? PANEL_INK : PANEL_GREYED));
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        tile.addView(icon, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setTextColor(on ? PANEL_INK : PANEL_GREYED);
+        t.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tl.setMargins(0, dp(6), 0, 0);
+        tile.addView(t, tl);
+        tile.setContentDescription(on ? label : label + ", " + ToolsPanel.NOT_YET);
+        tile.setOnClickListener(x -> toolTap(sheet, c, act));
+        return tile;
+    }
+
+    /** A line of tiles, sharing the width equally. */
+    private void toolTiles(LinearLayout body, View... tiles) {
+        LinearLayout line = new LinearLayout(this);
+        line.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        for (View t : tiles) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+            line.addView(t, lp);
+        }
+        body.addView(line, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+    }
+
+    /** The kinds of the left end of a list row: nothing, a switch, or a chevron. */
+    private static final int KIND_PLAIN = 0, KIND_SWITCH = 1, KIND_CHEVRON = 2;
+
+    /**
+     * A row of a card: at the left a switch, a chevron or nothing; then the label, right-aligned; then the icon.
+     * A switch row flips in place and keeps the panel open; the other rows close the panel, then run.
+     */
+    private void toolListRow(final Dialog sheet, LinearLayout card, final ToolsPanel.Control c, String label, int res,
+                             final Runnable act, int kind, boolean on) {
+        final boolean works = ToolsPanel.supported(c);
+        LinearLayout row = toolRow(card);
+        final android.widget.Switch sw = kind == KIND_SWITCH ? new android.widget.Switch(this) : null;
+        if (sw != null) {
+            sw.setChecked(on);
+            sw.setEnabled(works);
+            sw.setClickable(false);
+            sw.setFocusable(false);
+            row.addView(sw, new LinearLayout.LayoutParams(dp(60), LinearLayout.LayoutParams.WRAP_CONTENT));
+        } else if (kind == KIND_CHEVRON) {
+            ImageView chev = toolDecor(R.drawable.tb_chevron_right, works ? PANEL_INK : PANEL_GREYED, label);
+            toolFixed(row, chev, dp(44));
+        } else {
+            toolFixed(row, new View(this), dp(44));
+        }
+        TextView t = toolLabel(label);
+        t.setTextColor(works ? PANEL_INK : PANEL_GREYED);
+        toolAdd(row, t);
+        toolFixed(row, toolDecor(res, works ? PANEL_INK : PANEL_GREYED, label), dp(44));
+        row.setOnClickListener(x -> {
+            if (!works) {
+                Toast.makeText(this, ToolsPanel.NOT_YET, Toast.LENGTH_SHORT).show();
+            } else if (sw != null) {
+                act.run();
+                sw.setChecked(!sw.isChecked());
+            } else {
+                toolTap(sheet, c, act);
+            }
+        });
+    }
+
+    /** A text with an icon before it, for a button inside a row; greyed when the app cannot do it yet. */
+    private LinearLayout toolIconText(final Dialog sheet, final ToolsPanel.Control c, String label, int res, final Runnable act) {
+        boolean on = ToolsPanel.supported(c);
+        int colour = on ? PANEL_INK : PANEL_GREYED;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER);
+        box.setPadding(dp(4), 0, dp(4), 0);
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(glyph(res, colour));
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        box.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t.setTextColor(colour);
+        t.setPadding(dp(6), 0, 0, 0);
+        box.addView(t, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        box.setContentDescription(on ? label : label + ", " + ToolsPanel.NOT_YET);
+        box.setOnClickListener(x -> toolTap(sheet, c, act));
+        return box;
+    }
+
+    private void toolBorders(Workbook.BorderMode mode) {
+        int[] g = toolRange();
+        toolDone(wb.setBorders(currentSheet(), g[0], g[1], g[2], g[3], mode), "تم وضع الحدود",
+                "ما تبدلش شي في الحدود، الخانات فيها حدود بحال هذا");
+    }
+
+    private void toolFormat(String code) {
+        int[] g = toolRange();
+        toolDone(wb.setNumberFormat(currentSheet(), g[0], g[1], g[2], g[3], code), "تم تغيير شكل الرقم",
+                "ما تبدلش شي، الخانات كاينة بهاد الشكل أصلا");
+    }
+
+    private void toolDecimal(boolean more) {
+        int[] g = toolRange();
+        toolDone(wb.changeDecimals(currentSheet(), g[0], g[1], g[2], g[3], more), "تم تغيير الأرقام العشرية",
+                "ما يمكن تغيير الأرقام العشرية في هذه الخانات");
+    }
+
+    private void toolWrap(boolean on) {
+        int[] g = toolRange();
+        toolDone(wb.setWrap(currentSheet(), g[0], g[1], g[2], g[3], on), on ? "تم تفعيل التفاف النص" : "تم إيقاف التفاف النص",
+                "ما تبدلش شي في التفاف النص");
+    }
+
+    private void toolMerge() {
+        int[] g = toolRange();
+        if (wb.mergeRange(currentSheet(), g[0], g[1], g[2], g[3])) {
+            rangeR = -1;
+            rangeC = -1;
+            toolDone(true, "تم دمج الخلايا", "");
+        } else {
+            Toast.makeText(this, "ما يمكن الدمج هنا: اختار أكثر من خانة، وخلي غير الخانة الأولى فيها قيمة", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void toolUnmerge() {
+        toolDone(wb.unmergeAt(currentSheet(), grid.selRow(), grid.selCol()), "تم فك الدمج", "هذه الخانة ما فيها دمج");
+    }
+
+    /** Sorts the marked range by the column of the selected cell (or its first column when the cell is outside). */
+    private void toolSort(boolean ascending) {
+        if (rangeR < 0) {
+            Toast.makeText(this, "علّم المنطقة أولا من الصفحة الرئيسية: خانة البداية ثم الأخيرة", Toast.LENGTH_LONG).show();
+            return;
+        }
+        int[] g = toolRange();
+        int ra = Math.min(g[0], g[2]), rb = Math.max(g[0], g[2]);
+        int ca = Math.min(g[1], g[3]), cb = Math.max(g[1], g[3]);
+        int keyCol = grid.selCol() >= ca && grid.selCol() <= cb ? grid.selCol() : ca;
+        boolean changed = wb.sortRows(currentSheet(), ra, ca, rb, cb, keyCol, ascending);
+        toolDone(changed, "تم ترتيب المنطقة", "ما تبدلش شي: المنطقة مرتبة أصلا، أو فيها معادلات");
+    }
+
+    /** Go to a cell typed by the member, such as B12. */
+    private void toolGoTo() {
+        final EditText box = new EditText(this);
+        box.setSingleLine(true);
+        box.setHint("مثلا: B12");
+        new AlertDialog.Builder(this).setTitle("الانتقال إلى الخلايا").setView(box)
+                .setPositiveButton("انتقل", (d, w) -> {
+                    int[] rc = Workbook.refToRowCol(box.getText().toString().trim());
+                    if (rc == null || rc[0] < 0 || rc[1] < 0) {
+                        Toast.makeText(this, "اكتب اسم الخانة مثل B12", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    grid.setSelection(rc[0], rc[1]);
+                })
+                .setNegativeButton("إلغاء", null).show();
+    }
+
+    /** Rotates the screen between portrait and landscape. */
+    private void toggleRotate() {
+        boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        setRequestedOrientation(landscape ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+    }
+
+    /** Full screen: hides the status bar and the navigation bar; a swipe from the edge brings them back. */
+    private void toggleFullScreen() {
+        View decor = getWindow().getDecorView();
+        boolean full = (decor.getSystemUiVisibility() & View.SYSTEM_UI_FLAG_FULLSCREEN) != 0;
+        decor.setSystemUiVisibility(full ? View.SYSTEM_UI_FLAG_VISIBLE
+                : View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    }
+
+    /** The Home tab body: the font section, the format painter, then the sections restored from the earlier Home tab, and the range line last. */
+    private void toolsHome(final Dialog sheet, LinearLayout body) {
         final Workbook.Style st = wb.styleAt(currentSheet(), grid.selRow(), grid.selCol());
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(PANEL_GREY);
-        root.addView(toolStrip(sheet));
-        View topLine = new View(this);
-        topLine.setBackgroundColor(0xFFDDDDDD);
-        root.addView(topLine, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
-
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(12), dp(0), dp(12), dp(16));
 
         // Font. The rows read left to right on the screen, as in the reference picture.
         toolHeading(body, ToolsPanel.SECTIONS[0]);
@@ -1593,6 +1771,185 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolAdd(pr, painterText);
         toolFixed(pr, toolIcon(sheet, ToolsPanel.Control.FORMAT_PAINTER, R.drawable.tb_paint, PANEL_INK, () -> { }, "تنسيق الرسام"), dp(44));
 
+        // Fill colour: not in the model yet, greyed.
+        toolHeading(body, ToolsPanel.SECTIONS[2]);
+        LinearLayout fill = toolCard(body);
+        LinearLayout fr = toolRow(fill);
+        toolAdd(fr, toolIcon(sheet, ToolsPanel.Control.FILL_COLOUR, R.drawable.tb_bucket, PANEL_INK, () -> { }, "لون التعبئة"));
+        toolAdd(fr, toolIcon(sheet, ToolsPanel.Control.FILL_COLOUR, R.drawable.tb_circle_off, PANEL_INK, () -> { }, "بلا تعبئة"));
+
+        // Alignment and indent: not in the model yet, greyed.
+        toolHeading(body, ToolsPanel.SECTIONS[3]);
+        LinearLayout align = toolCard(body);
+        LinearLayout a1 = toolRow(align);
+        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_LEFT, R.drawable.tb_align_left, PANEL_INK, () -> { }, "محاذاة يسار"));
+        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_CENTER, R.drawable.tb_align_center, PANEL_INK, () -> { }, "توسيط"));
+        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_RIGHT, R.drawable.tb_align_right, PANEL_INK, () -> { }, "محاذاة يمين"));
+        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_TOP, R.drawable.tb_layout_align_top, PANEL_INK, () -> { }, "محاذاة فوق"));
+        LinearLayout a2 = toolRow(align);
+        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.ALIGN_MIDDLE, R.drawable.tb_layout_align_middle, PANEL_INK, () -> { }, "محاذاة وسط"));
+        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.ALIGN_BOTTOM, R.drawable.tb_layout_align_bottom, PANEL_INK, () -> { }, "محاذاة تحت"));
+        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.INDENT_LESS, R.drawable.tb_indent_decrease, PANEL_INK, () -> { }, "تقليل المسافة"));
+        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.INDENT_MORE, R.drawable.tb_indent_increase, PANEL_INK, () -> { }, "زيادة المسافة"));
+
+        // Borders
+        toolHeading(body, ToolsPanel.SECTIONS[4]);
+        LinearLayout borders = toolCard(body);
+        LinearLayout b1 = toolRow(borders);
+        toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_MORE, R.drawable.tb_dots, PANEL_INK, () -> toolMoreBorders(sheet), "حدود أخرى"));
+        toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_NONE, R.drawable.tb_border_none, PANEL_INK,
+                () -> toolBorders(Workbook.BorderMode.NONE), "بلا حدود"));
+        toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_OUTER, R.drawable.tb_border_outer, PANEL_INK,
+                () -> toolBorders(Workbook.BorderMode.OUTLINE), "حول المنطقة"));
+        toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_ALL, R.drawable.tb_border_all, PANEL_INK,
+                () -> toolBorders(Workbook.BorderMode.ALL), "كل الخطوط"));
+
+        // Number formats
+        toolHeading(body, ToolsPanel.SECTIONS[5]);
+        LinearLayout numbers = toolCard(body);
+        LinearLayout n1 = toolRow(numbers);
+        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.DECIMAL_MORE, R.drawable.tb_decimal_plus, PANEL_INK,
+                () -> toolDecimal(true), "زيادة خانة عشرية"));
+        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.DECIMAL_LESS, R.drawable.tb_decimal_minus, PANEL_INK,
+                () -> toolDecimal(false), "نقص خانة عشرية"));
+        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.NUMBER_COMMA, R.drawable.tb_number_123, PANEL_INK,
+                () -> toolFormat("#,##0.00"), "فاصلة"));
+        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.NUMBER_PERCENT, R.drawable.tb_percentage, PANEL_INK,
+                () -> toolFormat("0%"), "نسبة"));
+        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.NUMBER_CURRENCY, R.drawable.tb_currency_dollar, PANEL_INK,
+                () -> toolFormat("$#,##0.00"), "عملة $"));
+        toolAdd(n1, toolText(sheet, ToolsPanel.Control.NUMBER_MORE, "رقم", () -> toolMoreNumbers(sheet)));
+
+        // Cell format: wrap and merge change with the state of the selected cell
+        toolHeading(body, ToolsPanel.SECTIONS[6]);
+        LinearLayout cells = toolCard(body);
+        LinearLayout c1 = toolRow(cells);
+        boolean merged = Workbook.mergeAt(currentSheet(), grid.selRow(), grid.selCol()) != null;
+        toolAdd(c1, toolText(sheet, ToolsPanel.Control.MERGE, merged ? "فك الدمج" : "دمج الخلايا",
+                () -> { if (merged) toolUnmerge(); else toolMerge(); }));
+        toolAdd(c1, toolText(sheet, ToolsPanel.Control.WRAP, st.wrap ? "إيقاف التفاف" : "التفاف النص", () -> toolWrap(!st.wrap)));
+
+        // The cell list, as in the reference: insert, delete, style, fill, clear and protection. None of these is in the app yet, so greyed.
+        LinearLayout cellList = toolCard(body);
+        toolListRow(sheet, cellList, ToolsPanel.Control.INSERT_CELL, "إدراج خلايا", R.drawable.tb_square_plus, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, cellList, ToolsPanel.Control.DELETE_CELL, "حذف خلايا", R.drawable.tb_x, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, cellList, ToolsPanel.Control.CELL_STYLE, "نمط الخلية / إعدادات الخلفية", R.drawable.tb_layout_grid, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, cellList, ToolsPanel.Control.FILL_COLOUR, "تعبئة", R.drawable.tb_bucket, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, cellList, ToolsPanel.Control.CELL_CLEAR, "مسح", R.drawable.tb_eraser, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, cellList, ToolsPanel.Control.CELL_PROTECT, "حماية الخلايا", R.drawable.tb_lock, () -> { }, KIND_CHEVRON, false);
+
+        // Rows and columns: inserting and deleting are not in the app yet, so greyed.
+        toolHeading(body, ToolsPanel.SECTIONS[7]);
+        LinearLayout rows = toolCard(body);
+        LinearLayout w1 = toolRow(rows);
+        toolAdd(w1, toolIconText(sheet, ToolsPanel.Control.ROW_ADD, "إدراج صف", R.drawable.tb_row_insert_bottom, () -> { }));
+        toolAdd(w1, toolIconText(sheet, ToolsPanel.Control.ROW_DELETE, "حذف صف", R.drawable.tb_row_remove, () -> { }));
+        LinearLayout w2 = toolRow(rows);
+        toolAdd(w2, toolIconText(sheet, ToolsPanel.Control.COLUMN_ADD, "إدراج عمود", R.drawable.tb_column_insert_right, () -> { }));
+        toolAdd(w2, toolIconText(sheet, ToolsPanel.Control.COLUMN_DELETE, "حذف عمود", R.drawable.tb_column_remove, () -> { }));
+
+        // The range line: where the tools apply, with the buttons that mark and clear it (range marking is not in the reference).
+        int[] g = toolRange();
+        String here = Workbook.colName(g[3]) + (g[2] + 1);
+        LinearLayout rangeCard = toolCard(body);
+        LinearLayout range = toolRow(rangeCard);
+        TextView where = new TextView(this);
+        where.setText(rangeR >= 0 ? "المنطقة: من " + Workbook.colName(g[1]) + (g[0] + 1) + " إلى " + here
+                : "الخانة المختارة: " + here);
+        where.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        where.setTextColor(PANEL_LABEL);
+        toolAdd(range, where);
+        toolAdd(range, toolText(sheet, ToolsPanel.Control.RANGE_MARK, "علّم البداية", () -> {
+            rangeR = grid.selRow();
+            rangeC = grid.selCol();
+            Toast.makeText(this, "اختار الآن الخانة الأخيرة وحل الأدوات تاني", Toast.LENGTH_LONG).show();
+        }));
+        toolAdd(range, toolText(sheet, ToolsPanel.Control.RANGE_CLEAR, "امسح المنطقة", () -> {
+            rangeR = -1;
+            rangeC = -1;
+            Toast.makeText(this, "رجعنا للخانة المختارة", Toast.LENGTH_SHORT).show();
+        }));
+    }
+
+    /** The View tab: four tiles, then the rows of the view options. */
+    private void toolsView(final Dialog sheet, LinearLayout body) {
+        toolTiles(body,
+                toolTile(sheet, ToolsPanel.Control.VIEW_FULL_SCREEN, R.drawable.tb_arrows_maximize, "ملء الشاشة", () -> toggleFullScreen()),
+                toolTile(sheet, ToolsPanel.Control.VIEW_ROTATE, R.drawable.tb_rotate, "تدوير الشاشة", () -> toggleRotate()),
+                toolTile(sheet, ToolsPanel.Control.VIEW_FILTER, R.drawable.tb_filter, "التصفية", () -> { }),
+                toolTile(sheet, ToolsPanel.Control.VIEW_SEARCH, R.drawable.tb_search, "بحث واستبدال", () -> toggleSearch()));
+
+        LinearLayout card = toolCard(body);
+        toolListRow(sheet, card, ToolsPanel.Control.VIEW_TOTALS, "إظهار المجموع", R.drawable.tb_sum, () -> { }, KIND_SWITCH, false);
+        toolListRow(sheet, card, ToolsPanel.Control.VIEW_GO_TO, "الانتقال إلى الخلايا", R.drawable.tb_current_location,
+                () -> toolGoTo(), KIND_PLAIN, false);
+        toolListRow(sheet, card, ToolsPanel.Control.VIEW_HIGHLIGHT, "تمييز الصف والعمود", R.drawable.tb_layout_rows, () -> {
+            grid.highlightSelection = !grid.highlightSelection;
+            grid.refresh();
+        }, KIND_SWITCH, grid.highlightSelection);
+        toolListRow(sheet, card, ToolsPanel.Control.VIEW_FREEZE, "تجميد أجزاء", R.drawable.tb_lock, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, card, ToolsPanel.Control.VIEW_HIDE_GRID, "إخفاء خطوط الشبكة", R.drawable.tb_table_off, () -> {
+            Workbook.Sheet cur = currentSheet();
+            cur.showGrid = !cur.showGrid;
+            grid.refresh();
+        }, KIND_SWITCH, !currentSheet().showGrid);
+    }
+
+    /** The Insert tab: four tiles, then the rows of the things that can go into a sheet. None of them work yet. */
+    private void toolsInsert(final Dialog sheet, LinearLayout body) {
+        toolTiles(body,
+                toolTile(sheet, ToolsPanel.Control.INSERT_SCAN, R.drawable.tb_scan, "مسح ضوئي للإدخال", () -> { }),
+                toolTile(sheet, ToolsPanel.Control.COLUMN_ADD, R.drawable.tb_column_insert_right, "عمود", () -> { }),
+                toolTile(sheet, ToolsPanel.Control.ROW_ADD, R.drawable.tb_row_insert_bottom, "صف", () -> { }),
+                toolTile(sheet, ToolsPanel.Control.INSERT_CELL, R.drawable.tb_square_plus, "خلية", () -> { }));
+
+        LinearLayout card = toolCard(body);
+        toolListRow(sheet, card, ToolsPanel.Control.INSERT_PICTURE_CELL, "صورة في الخلية", R.drawable.tb_photo, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, card, ToolsPanel.Control.INSERT_PICTURE_OVER, "صورة فوق الخلايا", R.drawable.tb_photo_up, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, card, ToolsPanel.Control.INSERT_SHAPE, "شكل", R.drawable.tb_circle_square, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, card, ToolsPanel.Control.INSERT_TEXTBOX, "مربع نص", R.drawable.tb_text_box, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, card, ToolsPanel.Control.INSERT_CHART, "مخطط", R.drawable.tb_chart_bar, () -> { }, KIND_CHEVRON, false);
+    }
+
+    /** The Data tab: the sort tiles work; the filter tile, and the rows below it, do not yet. */
+    private void toolsData(final Dialog sheet, LinearLayout body) {
+        toolTiles(body,
+                toolTile(sheet, ToolsPanel.Control.SORT_ASC, R.drawable.tb_sort_ascending, "عائم لأسفل", () -> toolSort(true)),
+                toolTile(sheet, ToolsPanel.Control.SORT_DESC, R.drawable.tb_sort_descending, "عائم لأعلى", () -> toolSort(false)),
+                toolTile(sheet, ToolsPanel.Control.TABLE_FILTER, R.drawable.tb_filter, "التصفية", () -> { }));
+
+        LinearLayout card = toolCard(body);
+        toolListRow(sheet, card, ToolsPanel.Control.DUPLICATES, "تمييز/إزالة التكرارات", R.drawable.tb_copy, () -> { }, KIND_PLAIN, false);
+        toolListRow(sheet, card, ToolsPanel.Control.CONDITIONAL_FORMAT, "التنسيق الشرطي", R.drawable.tb_color_swatch, () -> { }, KIND_PLAIN, false);
+        toolListRow(sheet, card, ToolsPanel.Control.TEXT_TO_COLUMNS, "النص إلى أعمدة", R.drawable.tb_columns_3, () -> { }, KIND_PLAIN, false);
+        toolListRow(sheet, card, ToolsPanel.Control.VALIDATION, "التحقق من البيانات", R.drawable.tb_checklist, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, card, ToolsPanel.Control.AUTO_SUM, "جمع تلقائي", R.drawable.tb_sum, () -> { }, KIND_PLAIN, false);
+    }
+
+    /** Opens one tab of the tools panel: the tab strip on top, then the tab's body. */
+    private void showTools(int tab) {
+        if (wb == null || grid == null || !grid.hasSheet()) return;
+        final Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(PANEL_GREY);
+        root.addView(toolStrip(sheet, tab));
+        View topLine = new View(this);
+        topLine.setBackgroundColor(0xFFDDDDDD);
+        root.addView(topLine, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(12), dp(0), dp(12), dp(16));
+        switch (tab) {
+            case ToolsPanel.HOME_TAB: toolsHome(sheet, body); break;
+            case ToolsPanel.VIEW_TAB: toolsView(sheet, body); break;
+            case ToolsPanel.INSERT_TAB: toolsInsert(sheet, body); break;
+            default: toolsData(sheet, body); break;
+        }
+
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(PANEL_GREY);
         scroll.addView(body);
@@ -1629,6 +1986,23 @@ public class MainActivity extends Activity implements GridView.Listener {
         final String[] names = ScreenLooks.FONT_NAMES;
         new AlertDialog.Builder(this).setTitle("لون الخط").setItems(names, (d, i) ->
                 toolFontColor(ScreenLooks.FONT_COLOURS[i], names[i])).show();
+    }
+
+    /** The "..." of the borders: one side of the range. */
+    private void toolMoreBorders(Dialog sheet) {
+        sheet.dismiss();
+        new AlertDialog.Builder(this).setTitle("حدود أخرى").setItems(new String[]{"فوق", "تحت", "يمين", "يسار"}, (d, i) -> {
+            Workbook.BorderMode[] modes = {Workbook.BorderMode.TOP, Workbook.BorderMode.BOTTOM, Workbook.BorderMode.RIGHT, Workbook.BorderMode.LEFT};
+            toolBorders(modes[i]);
+        }).show();
+    }
+
+    /** The "..." of the number formats: the common formats from a list. */
+    private void toolMoreNumbers(Dialog sheet) {
+        sheet.dismiss();
+        final String[] codes = {"General", "0.00", "#,##0.00", "0%", "$#,##0.00"};
+        new AlertDialog.Builder(this).setTitle("تنسيقات الأرقام").setItems(
+                new String[]{"عام", "رقم", "فاصلة", "نسبة", "عملة $"}, (d, i) -> toolFormat(codes[i])).show();
     }
 
     /** The menu bottom sheet: the file name and size, a quick row, then the list of actions. */

@@ -173,6 +173,9 @@ public class GridView extends View {
     /** Fit to screen: columns on screen are scaled so the sheet fills the view width. The file is not changed. */
     private boolean fitScreen;
 
+    /** Shades the selected row and column header; the Tools panel can switch it off. */
+    public boolean highlightSelection = true;
+
     public void setFitScreen(boolean on) {
         fitScreen = on;
         layout();
@@ -485,9 +488,11 @@ public class GridView extends View {
             canvas.drawText(colName(c), cxm, headerH - 6 * density, hdrTextP);
             canvas.drawLine(left, 0, left, headerH, linesP);
         }
-        Rect hb = bounds(0, selCol, 0, selCol);
-        fillP.setColor(0x331A73E8);
-        canvas.drawRect(hb.left, 0, hb.right, headerH, fillP);
+        if (highlightSelection) {
+            Rect hb = bounds(0, selCol, 0, selCol);
+            fillP.setColor(0x331A73E8);
+            canvas.drawRect(hb.left, 0, hb.right, headerH, fillP);
+        }
         canvas.restore();
 
         // Row labels and the selected row highlight stay inside the side band, below the top band.
@@ -503,7 +508,7 @@ public class GridView extends View {
             canvas.drawText(CellFormat.headerNumber(r + 1), left + headerW / 2f, ty, hdrTextP);
         }
         float rowLeft = rtl ? w - headerW : 0;
-        canvas.drawRect(rowLeft, rowTop(selRow), rowLeft + headerW, rowBottom(selRow), fillP);
+        if (highlightSelection) canvas.drawRect(rowLeft, rowTop(selRow), rowLeft + headerW, rowBottom(selRow), fillP);
         canvas.restore();
         selP.setStrokeWidth(2 * density);
         // Corner.

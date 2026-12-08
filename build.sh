@@ -22,7 +22,7 @@ rm -rf "$OUT"; mkdir -p "$OUT/classes" "$OUT/gen"
 # Resources come first: aapt2 writes the R class that the Java sources use.
 "$BT/aapt2" compile --dir "$ROOT/res" -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" --manifest "$ROOT/AndroidManifest.xml" -I "$PLAT" \
-    --java "$OUT/gen" --min-sdk-version 24 --target-sdk-version 35 --version-code 57 --version-name 0057 "$OUT/res.zip"
+    --java "$OUT/gen" --min-sdk-version 24 --target-sdk-version 35 --version-code 58 --version-name 0058 "$OUT/res.zip"
 find "$ROOT/src" -name '*.java' > "$OUT/sources.txt"
 find "$OUT/gen" -name 'R.java' >> "$OUT/sources.txt"
 javac -encoding UTF-8 --release 8 -classpath "$PLAT" -d "$OUT/classes" @"$OUT/sources.txt"

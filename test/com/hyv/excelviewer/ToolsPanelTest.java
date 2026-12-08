@@ -24,17 +24,19 @@ public final class ToolsPanelTest {
         }
         check(ToolsPanel.heightPx(0) == 0, "no screen gives no height");
 
-        // Tabs: five other tabs are greyed in the reference order, Home is last and is the open one.
+        // Tabs: four tabs in the reference order, Home is last, and every tab opens.
         check(ToolsPanel.TABS.length == 4, "four tabs");
         check(ToolsPanel.TABS[0].equals("البيانات") && ToolsPanel.TABS[1].equals("إدراج")
                 && ToolsPanel.TABS[2].equals("عرض") && ToolsPanel.TABS[3].equals("الصفحة الرئيسية"), "tab order");
-        check(ToolsPanel.HOME_TAB == 3, "home tab index");
-        check(ToolsPanel.tabSupported(ToolsPanel.HOME_TAB), "home tab opens");
-        check(!ToolsPanel.tabSupported(0) && !ToolsPanel.tabSupported(1) && !ToolsPanel.tabSupported(2), "other tabs are greyed");
+        check(ToolsPanel.HOME_TAB == 3 && ToolsPanel.VIEW_TAB == 2 && ToolsPanel.INSERT_TAB == 1 && ToolsPanel.DATA_TAB == 0,
+                "tab indexes");
+        for (int i = 0; i < ToolsPanel.TABS.length; i++) check(ToolsPanel.tabSupported(i), "tab " + i + " opens");
+        check(!ToolsPanel.tabSupported(-1) && !ToolsPanel.tabSupported(ToolsPanel.TABS.length), "outside tabs do not open");
 
-        // Sections in the reference order: the font section, then the format painter section.
-        String[] want = {"تنسيق الخط", "نسخ التنسيق"};
-        check(ToolsPanel.SECTIONS.length == want.length, "section count");
+        // Sections of the Home tab in the reference order.
+        String[] want = {"تنسيق الخط", "نسخ التنسيق", "لون التعبئة", "محاذاة النص", "حدود",
+                "تنسيقات الأرقام", "تنسيق الخلايا", "ضبط الصف والعمود"};
+        check(ToolsPanel.SECTIONS.length == want.length, "section count " + ToolsPanel.SECTIONS.length);
         for (int i = 0; i < want.length && i < ToolsPanel.SECTIONS.length; i++) {
             check(want[i].equals(ToolsPanel.SECTIONS[i]), "section " + i + " is " + want[i]);
         }
@@ -46,7 +48,9 @@ public final class ToolsPanelTest {
                 Control.BORDER_NONE, Control.BORDER_ALL, Control.BORDER_OUTER, Control.BORDER_MORE,
                 Control.NUMBER_CURRENCY, Control.NUMBER_PERCENT, Control.NUMBER_COMMA, Control.DECIMAL_LESS,
                 Control.DECIMAL_MORE, Control.NUMBER_MORE, Control.WRAP, Control.MERGE,
-                Control.KEYBOARD, Control.CLOSE, Control.TAB_HOME, Control.RANGE_MARK, Control.RANGE_CLEAR};
+                Control.KEYBOARD, Control.CLOSE, Control.TAB_HOME, Control.RANGE_MARK, Control.RANGE_CLEAR,
+                Control.VIEW_FULL_SCREEN, Control.VIEW_ROTATE, Control.VIEW_SEARCH, Control.VIEW_GO_TO,
+                Control.VIEW_HIGHLIGHT, Control.VIEW_HIDE_GRID, Control.SORT_ASC, Control.SORT_DESC};
         for (Control c : working) check(ToolsPanel.supported(c), c + " works");
 
         // Controls the app cannot do yet are greyed.
@@ -54,7 +58,12 @@ public final class ToolsPanelTest {
                 Control.FILL_COLOUR, Control.ALIGN_LEFT, Control.ALIGN_CENTER, Control.ALIGN_RIGHT,
                 Control.ALIGN_TOP, Control.ALIGN_MIDDLE, Control.ALIGN_BOTTOM, Control.INDENT_LESS,
                 Control.INDENT_MORE, Control.CELL_FORMAT_MORE, Control.ROW_ADD, Control.ROW_DELETE,
-                Control.COLUMN_ADD, Control.COLUMN_DELETE, Control.TABLE_FILTER, Control.TABLE_SORT};
+                Control.COLUMN_ADD, Control.COLUMN_DELETE, Control.TABLE_FILTER,
+                Control.DELETE_CELL, Control.CELL_STYLE, Control.CELL_CLEAR, Control.CELL_PROTECT,
+                Control.VIEW_FILTER, Control.VIEW_TOTALS, Control.VIEW_FREEZE,
+                Control.INSERT_CELL, Control.INSERT_SCAN, Control.INSERT_PICTURE_CELL, Control.INSERT_PICTURE_OVER,
+                Control.INSERT_SHAPE, Control.INSERT_TEXTBOX, Control.INSERT_CHART,
+                Control.DUPLICATES, Control.CONDITIONAL_FORMAT, Control.TEXT_TO_COLUMNS, Control.VALIDATION, Control.AUTO_SUM};
         for (Control c : greyed) check(!ToolsPanel.supported(c), c + " is greyed");
 
         System.out.println("ToolsPanelTest: " + failed + " failed");
