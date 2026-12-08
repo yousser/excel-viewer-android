@@ -1694,6 +1694,12 @@ public final class Workbook {
         return false;
     }
 
+    /** True when the file has a part whose name starts with prefix, such as "xl/charts/". */
+    boolean hasPart(String prefix) {
+        for (String k : entries.keySet()) if (k.startsWith(prefix)) return true;
+        return false;
+    }
+
     static String escape(String s) {
         StringBuilder sb = new StringBuilder(s.length());
         for (int i = 0; i < s.length(); i++) {
