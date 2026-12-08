@@ -63,8 +63,7 @@ public final class ToolsPanelTest {
         for (Control c : working) check(ToolsPanel.supported(c), c + " works");
 
         // Controls the app cannot do yet are greyed.
-        Control[] greyed = {Control.CELL_FORMAT_MORE, Control.CELL_PROTECT, Control.INSERT_SCAN,
-                Control.TEXT_TO_COLUMNS, Control.VALIDATION,
+        Control[] greyed = {Control.CELL_FORMAT_MORE, Control.INSERT_SCAN,
                 // Added to match the reference: shown greyed until they are built.
                 Control.INSERT_PIVOT, Control.INSERT_SIGNATURE,
                 Control.DATA_RECALC};
@@ -73,7 +72,9 @@ public final class ToolsPanelTest {
                 Control.CONDITIONAL_FORMAT,
                 // Built with the copy-only moves: rows, columns and cells are inserted and deleted in the working copy.
                 Control.ROW_ADD, Control.ROW_DELETE, Control.COLUMN_ADD, Control.COLUMN_DELETE,
-                Control.INSERT_CELL, Control.DELETE_CELL};
+                Control.INSERT_CELL, Control.DELETE_CELL,
+                // Built on the copy: text to columns, data rules and sheet protection.
+                Control.TEXT_TO_COLUMNS, Control.VALIDATION, Control.CELL_PROTECT};
         for (Control c : built) check(ToolsPanel.supported(c) && ToolsPanel.reason(c).isEmpty(), c + " works, no reason");
         for (Control c : greyed) check(!ToolsPanel.supported(c), c + " is greyed");
 
@@ -121,7 +122,7 @@ public final class ToolsPanelTest {
             check(ToolsPanel.closesOnPick(c) == closes, c + " closes the panel only when it is one of the two deliberate closes");
         }
         // A greyed control on any tab keeps the panel open, and says why.
-        for (Control c : new Control[]{Control.INSERT_SCAN, Control.CELL_PROTECT, Control.DATA_RECALC, Control.VALIDATION}) {
+        for (Control c : new Control[]{Control.INSERT_SCAN, Control.INSERT_PIVOT, Control.INSERT_SIGNATURE, Control.DATA_RECALC}) {
             check(!ToolsPanel.supported(c) && !ToolsPanel.closesOnPick(c) && !ToolsPanel.reason(c).isEmpty(),
                     c + " greyed: panel stays open and the reason is shown");
         }
