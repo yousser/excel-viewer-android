@@ -571,7 +571,10 @@ public class MainActivity extends Activity implements GridView.Listener {
             } catch (Exception e) {
                 ui.post(() -> {
                     busy = false;
-                    if (e instanceof FileNotFoundException || e instanceof SecurityException) {
+                    if (e instanceof Workbook.LockedFileException) {
+                        Toast.makeText(this, Workbook.LOCKED_MESSAGE, Toast.LENGTH_LONG).show();
+                        status.setText("تعذر فتح الملف");
+                    } else if (e instanceof FileNotFoundException || e instanceof SecurityException) {
                         // The file is gone or no longer allowed: take it off the recent list.
                         recent.remove(uri.toString());
                         saveRecent();

@@ -186,7 +186,22 @@ public final class Workbook {
         return load(data, MAX_PART_BYTES, MAX_TOTAL_BYTES);
     }
 
+    /** Shown for a file Office has encrypted: the app cannot open it and does not offer to remove the password. */
+    public static final String LOCKED_MESSAGE = "هذا الملف محمي، ولا يمكن فتحه هنا";
+
+    /** The file is encrypted (an Office container, not a workbook). */
+    public static final class LockedFileException extends IOException {
+        public LockedFileException() {
+            super(LOCKED_MESSAGE);
+        }
+    }
+
+    private static final byte[] OLE_MAGIC = {(byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0, (byte) 0xA1, (byte) 0xB1, 0x1A, (byte) 0xE1};
+
     static Workbook load(byte[] data, int partLimit, long totalLimit) throws IOException {
+        if (data.length >= OLE_MAGIC.length && java.util.Arrays.equals(java.util.Arrays.copyOf(data, OLE_MAGIC.length), OLE_MAGIC)) {
+            throw new LockedFileException();
+        }
         Workbook wb = new Workbook();
         wb.sourceSize = data.length;
         long total = 0;
