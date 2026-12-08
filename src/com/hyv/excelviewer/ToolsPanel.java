@@ -67,7 +67,7 @@ public final class ToolsPanel {
                 return "تغيير الصفوف والأعمدة يُكتب في الملف، والتطبيق لا يكتب فيه";
             case CELL_STYLE: return "الأنماط الجاهزة تحتاج تعديل الملف، وهي غير مدعومة الآن";
             case CELL_PROTECT: return "حماية الخلايا تحتاج تعديل الملف، وهي غير مدعومة الآن";
-            case INSERT_SCAN: return "المسح بالكاميرا ما هوش متاح هنا";
+            case INSERT_SCAN: return "المسح بالكاميرا غير متاح هنا";
             case INSERT_PICTURE_CELL: case INSERT_PICTURE_OVER: return "لا يمكن إضافة الصور هنا، فالتطبيق لا يرسم الصور";
             case INSERT_SHAPE: case INSERT_TEXTBOX: return "هذا الخيار يحتاج رسم كامل للأشكال، وهو غير مدعوم الآن";
             case INSERT_CHART: return "الرسوم البيانية تحتاج رسماً كاملاً، وهي غير مدعومة الآن";
