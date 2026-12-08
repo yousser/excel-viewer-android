@@ -87,7 +87,7 @@ public class MainActivity extends Activity implements GridView.Listener {
     private static final String XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     // The most bytes read from a picked file; a bigger file is refused.
     private static final int MAX_FILE_BYTES = 100 * 1024 * 1024;
-    private static final int REQ_OPEN = 1, REQ_SAVE = 2;
+    private static final int REQ_OPEN = 1, REQ_SAVE = 2, REQ_PDF = 3;
     private static final String RECENT_PREFS = "recent", RECENT_KEY = "list";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -105,6 +105,8 @@ public class MainActivity extends Activity implements GridView.Listener {
     private EditText valueBox;
     private LinearLayout tabs;
     private byte[] pendingSave;
+    // The PDF of the current sheet, waiting for the place the member picks.
+    private byte[] pendingPdf;
     // The file the member opened; an export is never written to this same file, so the original stays as it was.
     private Uri openedUri;
     /** The name the member gave the copy (no ending needed); null until renamed. */
@@ -477,6 +479,40 @@ public class MainActivity extends Activity implements GridView.Listener {
     }
 
     /**
+     * Saves the current sheet of the working copy as a PDF to a place the member picks. The edits on the copy are
+     * included; the opened file itself is never written.
+     */
+    private void exportPdf() {
+        if (wb == null) {
+            Toast.makeText(this, "افتح ملفا أولا ثم صدّره", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        saveEdit();
+        final PdfExport.Result result;
+        try {
+            result = PdfExport.render(wb, sheetIndex, looks);
+        } catch (IOException | RuntimeException e) {
+            Toast.makeText(this, "تعذر تجهيز ملف PDF", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (result == null) {
+            Toast.makeText(this, "الورقة فارغة، ولا يوجد ما يُصدَّر", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (result.cut) {
+            Toast.makeText(this, "الورقة طويلة، وسيُحفظ أول " + result.pages + " صفحة فقط", Toast.LENGTH_LONG).show();
+        }
+        pendingPdf = result.bytes;
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/pdf");
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        String fileName = copyName != null ? copyName : displayName(openedUri);
+        i.putExtra(Intent.EXTRA_TITLE, PdfPages.defaultName(fileName, currentSheet().name, today));
+        startActivityForResult(i, REQ_PDF);
+    }
+
+    /**
      * Shares a copy of the workbook with the edits applied: it is written to the app's cache folder, and the
      * share list opens with it. The opened file itself is never written.
      */
@@ -529,6 +565,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         super.onActivityResult(req, res, data);
         if (res != RESULT_OK || data == null || data.getData() == null) {
             pendingSave = null;
+            pendingPdf = null;
             return;
         }
         if (req == REQ_OPEN) {
@@ -548,6 +585,15 @@ public class MainActivity extends Activity implements GridView.Listener {
                 return;
             }
             writeOut(data.getData(), pendingSave);
+        }
+        else if (req == REQ_PDF && pendingPdf != null) {
+            byte[] pdf = pendingPdf;
+            pendingPdf = null;
+            if (data.getData().equals(openedUri)) {
+                Toast.makeText(this, "اختر مكانا غير الملف الأصلي، فالملف الأصلي لا يتغير", Toast.LENGTH_LONG).show();
+                return;
+            }
+            writeOut(data.getData(), pdf);
         }
     }
 
@@ -2697,6 +2743,9 @@ public class MainActivity extends Activity implements GridView.Listener {
 
         LinearLayout nameCard = toolCard(body);
         toolListRow(sheet, nameCard, ToolsPanel.Control.DATA_NAME, "الاسم", R.drawable.tb_letter_a, () -> toolNames(), KIND_PLAIN, false);
+
+        LinearLayout pdfCard = toolCard(body);
+        toolListRow(sheet, pdfCard, ToolsPanel.Control.EXPORT_PDF, "تصدير PDF", R.drawable.tb_file_type_pdf, () -> exportPdf(), KIND_PLAIN, false);
     }
 
     private int sheetNamed(String name) {
