@@ -363,8 +363,9 @@ public final class AllOptionsTest {
             case CELL_PROTECT: {
                 if (SheetRules.protect(sh, true) != null) err = "protect refused";
                 if (err == null) err = eq(true, SheetRules.isProtected(sh));
-                if (err == null && SheetRules.protect(sh, false) != null) err = "unprotect refused";
-                if (err == null) err = eq(false, SheetRules.isProtected(sh));
+                // A locked sheet cannot be unprotected here: the change is refused and the sheet stays protected.
+                if (err == null && SheetRules.protect(sh, false) == null) err = "unprotect should be refused";
+                if (err == null) err = eq(true, SheetRules.isProtected(sh));
                 break;
             }
             case TEXT_TO_COLUMNS: {

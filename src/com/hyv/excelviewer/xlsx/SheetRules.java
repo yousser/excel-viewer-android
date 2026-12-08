@@ -39,6 +39,13 @@ public final class SheetRules {
     private SheetRules() {}
 
     /** True when the sheet is protected in the file or on the copy, without looking at a password. */
+    /** Shown when a change is asked for on a protected sheet. The sheet and its locked cells stay as they are. */
+    public static final String LOCKED_SHEET = "هذه الصفحة محمية، ولا يمكن تغييرها هنا";
+
+    static boolean locked(Workbook.Sheet sh) {
+        return sh != null && sh.xml != null && isProtected(sh);
+    }
+
     public static boolean isProtected(Workbook.Sheet sh) {
         Matcher m = PROTECTION.matcher(sh.xml);
         return m.find() && m.group().matches("(?s).*\\bsheet=\"(1|true)\".*");
@@ -52,6 +59,7 @@ public final class SheetRules {
         Matcher m = PROTECTION.matcher(sh.xml);
         boolean found = m.find();
         if (found && m.group().contains("password=")) return "الصفحة محمية بكلمة سر، ولا يمكن تغيير حمايتها هنا";
+        if (found && !on && isProtected(sh)) return LOCKED_SHEET;
         if (found && !on && !isProtected(sh)) return null;
         if (on && found && isProtected(sh)) return null;
         if (found) {
@@ -84,6 +92,7 @@ public final class SheetRules {
      * success or a reason.
      */
     public static String addList(Workbook.Sheet sh, int r1, int c1, int r2, int c2, String values) {
+        if (locked(sh)) return LOCKED_SHEET;
         if (!rangeOk(r1, c1, r2, c2)) return "المنطقة غير صالحة";
         List<String> items = new ArrayList<>();
         for (String part : values.replace('،', ',').split(",")) {
@@ -105,6 +114,7 @@ public final class SheetRules {
 
     /** Adds a whole-number rule: the cells can only hold a whole number between the two limits. */
     public static String addWhole(Workbook.Sheet sh, int r1, int c1, int r2, int c2, String low, String high) {
+        if (locked(sh)) return LOCKED_SHEET;
         if (!rangeOk(r1, c1, r2, c2)) return "المنطقة غير صالحة";
         long min, max;
         try {
@@ -161,6 +171,7 @@ public final class SheetRules {
      * in the cell and the other parts go to the columns on its right. Refuses when those columns hold anything.
      */
     public static String splitText(Workbook wb, Workbook.Sheet sh, int r1, int r2, int c1, int c2, String sep) {
+        if (locked(sh)) return LOCKED_SHEET;
         if (sep == null || sep.isEmpty()) return "اكتب الفاصل أولا";
         if (c1 != c2) return "اختر عموداً واحداً فقط للتقسيم";
         if (!rangeOk(r1, c1, r2, c2)) return "المنطقة غير صالحة";

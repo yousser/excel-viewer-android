@@ -211,10 +211,11 @@ public final class SheetRulesTest {
         ok("protection before merges", on.xml.indexOf("<sheetProtection") > 0
                 && on.xml.indexOf("<sheetProtection") < on.xml.indexOf("<mergeCells"));
         ok("protection xml valid", wellFormed(on.xml));
-        check("protect off", null, SheetRules.protect(sh, false));
+        // A locked sheet is not unprotected here: the change is refused and the protection stays.
+        check("protect off refused", SheetRules.LOCKED_SHEET, SheetRules.protect(sh, false));
         Workbook.Sheet off = reload(wb).sheets.get(0);
-        ok("unprotected after save", !SheetRules.isProtected(off) && !off.xml.contains("sheetProtection"));
-        check("merge kept after unprotect", true, off.xml.contains("<mergeCell ref=\"A2:B2\"/>"));
+        ok("still protected after refused change", SheetRules.isProtected(off));
+        check("merge kept after refused change", true, off.xml.contains("<mergeCell ref=\"A2:B2\"/>"));
     }
 
     static void protectionWithPasswordRefused() throws Exception {

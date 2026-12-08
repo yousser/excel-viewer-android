@@ -127,6 +127,7 @@ public final class SheetMove {
      */
     public static String blocker(Workbook wb, Workbook.Sheet sh, int mode, int r1, int r2, int c1, int c2) {
         if (wb == null || sh == null || sh.xml == null) return NO_SHEET;
+        if (SheetRules.isProtected(sh)) return SheetRules.LOCKED_SHEET;
         if (r1 < 0 || c1 < 0 || r2 < r1 || c2 < c1 || r2 >= MAX_ROWS || c2 >= MAX_COLS) return BAD_RANGE;
         if (cellMode(mode)) {
             if ((long) (r2 - r1 + 1) * (c2 - c1 + 1) > Workbook.MAX_RANGE_CELLS) return TOO_BIG;
