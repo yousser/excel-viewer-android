@@ -19,6 +19,7 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/src/com/hyv/excelviewer/ShareFile.java" \
     "$HERE/src/com/hyv/excelviewer/RedrawRule.java" \
     "$HERE/src/com/hyv/excelviewer/GridSize.java" \
+    "$HERE/src/com/hyv/excelviewer/ViewInfo.java" \
     "$HERE/src/com/hyv/excelviewer/ToolsPanel.java" \
     "$HERE/test/com/hyv/excelviewer/MenuTest.java" \
     "$HERE/test/com/hyv/excelviewer/RecentListTest.java" \

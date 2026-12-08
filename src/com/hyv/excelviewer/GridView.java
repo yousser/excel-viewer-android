@@ -219,6 +219,24 @@ public class GridView extends View {
         scrollY = clamp(scrollY, 0, maxScrollY());
     }
 
+    /** Rows drawn at the current scroll and size (for the diagnostic line). 0 when no sheet is set. */
+    public int shownRows() {
+        if (sheet == null || rowY == null) return 0;
+        int r0 = rowAt(Math.max(0, scrollY));
+        int r1 = r0;
+        while (r1 < rows - 1 && rowY[r1] < scrollY + viewH()) r1++;
+        return r1 - r0 + 1;
+    }
+
+    /** Columns drawn at the current scroll and size (for the diagnostic line). 0 when no sheet is set. */
+    public int shownCols() {
+        if (sheet == null || colX == null) return 0;
+        int c0 = colAt(Math.max(0, scrollX));
+        int c1 = c0;
+        while (c1 < cols - 1 && colX[c1] < scrollX + viewW()) c1++;
+        return c1 - c0 + 1;
+    }
+
     public void setSelection(int r, int c) {
         selRow = shownNear(rowHidden, clamp(r, 0, rows - 1), r >= selRow ? 1 : -1);
         selCol = shownNear(colHidden, clamp(c, 0, cols - 1), c >= selCol ? 1 : -1);
@@ -229,8 +247,13 @@ public class GridView extends View {
 
     private boolean sheetRtl() { return sheet != null && sheet.rtl; }
 
+    // The size the sheet was last laid out for; a different size lays it out again before it is drawn.
+    private int laidW = -1, laidH = -1;
+
     private void layout() {
         if (sheet == null) return;
+        laidW = getWidth();
+        laidH = getHeight();
         int maxR = sheet.maxRow, maxC = sheet.maxCol;
         mergeOf.clear();
         for (int[] m : sheet.merges) {
@@ -369,6 +392,11 @@ public class GridView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         canvas.drawColor(Color.WHITE);
+        // A layout made while the grid had no size (or another size) is replaced before anything is drawn.
+        if (GridSize.needsLayout(laidW, laidH, getWidth(), getHeight(), sheet != null)) {
+            layout();
+            clampScroll();
+        }
         if (sheet == null || colX == null) return;
         int w = getWidth(), h = getHeight();
         boolean rtl = sheetRtl();

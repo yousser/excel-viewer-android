@@ -27,6 +27,14 @@ public final class GridSize {
     }
 
     /**
+     * True when the grid was laid out for another size than it has now and a sheet is loaded: the sheet is laid out
+     * again before it is drawn, so a stale layout (made while the grid had no size) is never drawn.
+     */
+    public static boolean needsLayout(int laidWPx, int laidHPx, int wPx, int hPx, boolean sheetLoaded) {
+        return sheetLoaded && (laidWPx != wPx || laidHPx != hPx);
+    }
+
+    /**
      * The height of the bars above and below the grid: the sum of every child's measured height except the grid's own.
      * Measured from the children, not from the screen minus the grid, so it stays right while the grid has no height.
      */

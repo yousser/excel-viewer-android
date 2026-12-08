@@ -54,6 +54,16 @@ public final class GridSizeTest {
         }
         check("fallback is positive for every size", true, allPositive);
 
+        // A stale layout (made for another size) is laid out again before drawing, only when a sheet is loaded.
+        check("size changed with a sheet needs layout", true, GridSize.needsLayout(0, 0, 720, 420, true));
+        check("same size needs no layout", false, GridSize.needsLayout(720, 420, 720, 420, true));
+        check("height change needs layout", true, GridSize.needsLayout(720, 400, 720, 420, true));
+        check("no sheet needs no layout", false, GridSize.needsLayout(0, 0, 720, 420, false));
+
+        // The grey line in view mode: screen size in px, rows and columns drawn, in Darija.
+        check("view info line", "الشاشة: 720 × 420 · الصفوف: 30 · الأعمدة: 8", ViewInfo.line(720, 420, 30, 8));
+        check("view info line with zero size", "الشاشة: 0 × 0 · الصفوف: 1 · الأعمدة: 1", ViewInfo.line(0, 0, 1, 1));
+
         System.out.println("grid size passed " + passes + ", failed " + failures);
         if (failures > 0) System.exit(1);
     }
