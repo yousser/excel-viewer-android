@@ -1,5 +1,7 @@
 package com.hyv.excelviewer;
 
+import com.hyv.excelviewer.xlsx.Workbook;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -14,17 +16,29 @@ public final class EditHistory {
     /** Most steps kept; the oldest are dropped past this. */
     static final int LIMIT = 100;
 
-    /** One cell edit: the sheet index, the 0-based cell, the text before and the text written. */
+    /**
+     * One cell edit: the sheet index, the 0-based cell, the text before and the text written. An edit that
+     * changes more than text (a copied formula, a pasted value of any type) also keeps the content before and
+     * after as snapshots; those are put back exactly, and the text fields are only used when they are null.
+     */
     public static final class Edit {
         public final int sheet, row, col;
         public final String before, after;
+        public final Workbook.CellValue beforeValue, afterValue; // null for a text-only edit
 
         public Edit(int sheet, int row, int col, String before, String after) {
+            this(sheet, row, col, before, after, null, null);
+        }
+
+        public Edit(int sheet, int row, int col, String before, String after,
+                    Workbook.CellValue beforeValue, Workbook.CellValue afterValue) {
             this.sheet = sheet;
             this.row = row;
             this.col = col;
             this.before = before;
             this.after = after;
+            this.beforeValue = beforeValue;
+            this.afterValue = afterValue;
         }
     }
 

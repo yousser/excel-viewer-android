@@ -65,6 +65,17 @@ public final class EditHistoryTest {
         check("oldest kept edit is the 6th", "5", last);
         check("no more after cap", false, many.canUndo());
 
+        // An edit with snapshots keeps them with its texts; a text-only edit has none.
+        com.hyv.excelviewer.xlsx.Workbook.CellValue was = new com.hyv.excelviewer.xlsx.Workbook.CellValue(
+                com.hyv.excelviewer.xlsx.Workbook.T_NUM, 4, null, null, false);
+        EditHistory snap = new EditHistory();
+        snap.recordStep(java.util.Collections.singletonList(
+                new EditHistory.Edit(0, 3, 3, "4", "x", was, com.hyv.excelviewer.xlsx.Workbook.CellValue.EMPTY)));
+        EditHistory.Edit se = snap.undo().get(0);
+        check("snapshot before kept", 4.0, se.beforeValue.num);
+        check("snapshot after kept", com.hyv.excelviewer.xlsx.Workbook.T_EMPTY, se.afterValue.type);
+        check("text-only edit has no snapshot", null, new EditHistory.Edit(0, 0, 0, "", "1").beforeValue);
+
         System.out.println("edit history passed " + passes + ", failed " + failures);
         if (failures > 0) System.exit(1);
     }
