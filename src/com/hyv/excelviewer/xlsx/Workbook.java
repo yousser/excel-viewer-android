@@ -44,6 +44,8 @@ public final class Workbook {
         public String halign = "general";
         public String valign = "bottom";
         public int readingOrder = 0;
+        /** Indent level from the file, 0 to 15; it moves left- and right-aligned text in. */
+        public int indent = 0;
         public int borders = 0; // bit 1 left, 2 right, 4 top, 8 bottom
 
         public boolean isDate() { return CellFormat.isDateCode(numFmtCode); }
@@ -63,6 +65,7 @@ public final class Workbook {
             s.halign = halign;
             s.valign = valign;
             s.readingOrder = readingOrder;
+            s.indent = indent;
             s.borders = borders;
             return s;
         }
@@ -411,6 +414,7 @@ public final class Workbook {
                 if (a.hasAttribute("vertical")) st.valign = a.getAttribute("vertical");
                 st.wrap = "1".equals(a.getAttribute("wrapText")) || "true".equals(a.getAttribute("wrapText"));
                 st.readingOrder = intAttr(a, "readingOrder", 0);
+                st.indent = Math.max(0, Math.min(15, intAttr(a, "indent", 0)));
             }
             styles.add(st);
         }

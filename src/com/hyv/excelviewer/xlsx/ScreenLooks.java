@@ -30,6 +30,8 @@ public final class ScreenLooks {
         public String valign;
         /** Font size in points; null keeps the file's size. */
         public Float fontSize;
+        /** Indent level 0 to 15 for left or right aligned text; null keeps the file's indent. */
+        public Integer indent;
     }
 
     /** The most cells one range change may touch. Bigger ranges are refused, as the workbook refuses them. */
@@ -112,6 +114,7 @@ public final class ScreenLooks {
         if (look.strike != null) s.strike = look.strike;
         if (look.valign != null) s.valign = look.valign;
         if (look.fontSize != null) s.fontSize = look.fontSize;
+        if (look.indent != null) s.indent = look.indent;
         return s;
     }
 
@@ -130,5 +133,6 @@ public final class ScreenLooks {
         dst.halign = src.halign;
         dst.valign = src.valign;
         dst.fontSize = src.fontSize;
+        dst.indent = src.indent;
     }
 }

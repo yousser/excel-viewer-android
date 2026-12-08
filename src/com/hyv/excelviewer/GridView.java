@@ -734,7 +734,9 @@ public class GridView extends View {
         boolean numeric = cell.type == Workbook.T_NUM || cell.type == Workbook.T_BOOL;
         boolean textRtl = !numeric && isRtlText(s);
         if (cell.type == Workbook.T_NUM) textRtl = false;
-        float avail = b.width() - 2 * pad;
+        // Indent: left- and right-aligned text starts one step in per level, on its start side.
+        float indentPx = ("left".equals(st.halign) || "right".equals(st.halign)) ? st.indent * 9 * density : 0;
+        float avail = b.width() - 2 * pad - indentPx;
         if (avail < 1) return;
         TextPaint tp = textPaint(st);
         // A number that does not fit shows number signs, never a clipped part of it, as Excel does.
@@ -746,7 +748,7 @@ public class GridView extends View {
         // Fill: the content is repeated across the cell width before it is laid out.
         if ("fill".equals(st.halign)) s = CellFormat.fillText(s, t -> tp.measureText(t), avail);
         // The colour and weight are part of the key too: a look change must never reuse a layout drawn in another colour.
-        String key = CellFormat.layoutKey(cell.row, cell.col, s, b.width(), st.wrap) + "|" + st.fontColor + "|" + st.bold + "|" + st.fontSize + "|" + st.halign + "|" + st.italic;
+        String key = CellFormat.layoutKey(cell.row, cell.col, s, b.width(), st.wrap) + "|" + st.fontColor + "|" + st.bold + "|" + st.fontSize + "|" + st.halign + "|" + st.italic + "|" + indentPx;
         int side = CellFormat.alignSideFor(st.halign, sheetRtl(), cell.type, textRtl);
         StaticLayout lay = cache.get(key);
         if (lay == null || lay.getWidth() < 1) {
@@ -761,10 +763,10 @@ public class GridView extends View {
         float x;
         // Horizontal placement on the screen.
         float lw = lay.getWidth();
-        if (side == 0) x = b.left + pad;
-        else if (side == 2) x = b.right - pad - lw;
+        if (side == 0) x = b.left + pad + indentPx;
+        else if (side == 2) x = b.right - pad - indentPx - lw;
         else x = b.left + pad + (avail - lw) / 2f;
-        if (lw <= avail && side == 2) x = b.right - pad - lw;
+        if (lw <= avail && side == 2) x = b.right - pad - indentPx - lw;
         float y;
         if (st.valign.equals("center")) y = b.top + (b.height() - textH) / 2f;
         else if (st.valign.equals("top")) y = b.top + 2 * density;
