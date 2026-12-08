@@ -12,6 +12,7 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/src/com/hyv/excelviewer/EditHistory.java" \
     "$HERE/src/com/hyv/excelviewer/ViewMode.java" \
     "$HERE/src/com/hyv/excelviewer/RecentList.java" \
+    "$HERE/src/com/hyv/excelviewer/RecentMenu.java" \
     "$HERE/src/com/hyv/excelviewer/MenuRows.java" \
     "$HERE/src/com/hyv/excelviewer/PrintHtml.java" \
     "$HERE/src/com/hyv/excelviewer/BarButtons.java" \
@@ -24,6 +25,7 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/src/com/hyv/excelviewer/FileKind.java" \
     "$HERE/test/com/hyv/excelviewer/MenuTest.java" \
     "$HERE/test/com/hyv/excelviewer/RecentListTest.java" \
+    "$HERE/test/com/hyv/excelviewer/RecentMenuTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/XlsxTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/ValueDisplayTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/ScreenLooksTest.java" \
@@ -78,6 +80,7 @@ trap 'rm -rf "$OUT"' EXIT
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.ViewHelpersTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.StyleFromFileTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.RecentListTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.RecentMenuTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.CellSearchTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.CellReplaceTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.PhoneViewTest

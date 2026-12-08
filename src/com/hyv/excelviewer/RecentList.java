@@ -6,23 +6,42 @@ import java.util.Locale;
 
 /**
  * The recent files shown on the start screen: newest first, at most MAX, each with a favourite flag that is
- * only a screen mark (it is never written into the file). Kept as plain text in the app's own storage.
+ * only a screen mark (it is never written into the file). A file can also get a label of its own for the list;
+ * the label changes only the list, never the file on disk. Kept as plain text in the app's own storage.
  * Pure Java, so it is checked on the host JVM.
  */
 public final class RecentList {
 
     public static final int MAX = 20;
+    // The longest label the list keeps.
+    static final int MAX_LABEL = 120;
+    // The storage roots of the phone's main storage, which are left out of the path shown on screen.
+    private static final String[] STORAGE_ROOTS = {"storage/emulated/0", "sdcard"};
 
-    /** One recent file: where it is, its name, its folder, and whether it is starred. */
+    /**
+     * One recent file: where it is, its name, its folder, whether it is starred, and its label for the list.
+     * The label is empty when the file has not been renamed in the list.
+     */
     public static final class Entry {
-        public final String uri, name, folder;
+        public final String uri, name, folder, label;
         public final boolean favourite;
 
-        Entry(String uri, String name, String folder, boolean favourite) {
+        Entry(String uri, String name, String folder, boolean favourite, String label) {
             this.uri = uri;
             this.name = name;
             this.folder = folder;
             this.favourite = favourite;
+            this.label = label;
+        }
+
+        /** The text shown on the row: the label when the file was renamed in the list, else its name. */
+        public String title() {
+            return label.isEmpty() ? name : label;
+        }
+
+        /** The path shown under the title: the folder and the file's own name, shortened. */
+        public String path() {
+            return pathOf(folder, name);
         }
     }
 
@@ -33,16 +52,18 @@ public final class RecentList {
         return new ArrayList<>(items);
     }
 
-    /** A file was opened: it moves to the top and keeps its favourite flag. */
+    /** A file was opened: it moves to the top and keeps its favourite flag and its label. */
     public void opened(String uri, String name, String folder) {
         boolean fav = false;
+        String label = "";
         for (int i = items.size() - 1; i >= 0; i--) {
             if (items.get(i).uri.equals(uri)) {
                 fav = items.get(i).favourite;
+                label = items.get(i).label;
                 items.remove(i);
             }
         }
-        items.add(0, new Entry(uri, name, folder, fav));
+        items.add(0, new Entry(uri, name, folder, fav, label));
         while (items.size() > MAX) items.remove(items.size() - 1);
     }
 
@@ -51,10 +72,27 @@ public final class RecentList {
         for (int i = 0; i < items.size(); i++) {
             Entry e = items.get(i);
             if (e.uri.equals(uri)) {
-                items.set(i, new Entry(e.uri, e.name, e.folder, !e.favourite));
+                items.set(i, new Entry(e.uri, e.name, e.folder, !e.favourite, e.label));
                 return;
             }
         }
+    }
+
+    /**
+     * Gives one file a new label in the list only. The file on disk and its own name do not change. A label
+     * equal to the file's name clears the label. Returns false when the label is empty or the file is not listed.
+     */
+    public boolean rename(String uri, String typed) {
+        String label = cleanLabel(typed);
+        if (label == null) return false;
+        for (int i = 0; i < items.size(); i++) {
+            Entry e = items.get(i);
+            if (e.uri.equals(uri)) {
+                items.set(i, new Entry(e.uri, e.name, e.folder, e.favourite, label.equals(e.name) ? "" : label));
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Takes one file off the list, for example when it can no longer be opened. */
@@ -65,37 +103,43 @@ public final class RecentList {
     }
 
     /**
-     * The files whose name contains the query, ignoring case and spaces around it, in the same order.
-     * An empty query gives the whole list.
+     * The files whose shown title or file name contains the query, ignoring case and spaces around it, in the
+     * same order. An empty query gives the whole list.
      */
     public List<Entry> filter(String query) {
         String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         List<Entry> out = new ArrayList<>();
         for (Entry e : items) {
-            if (q.isEmpty() || e.name.toLowerCase(Locale.ROOT).contains(q)) out.add(e);
+            if (q.isEmpty() || e.title().toLowerCase(Locale.ROOT).contains(q)
+                    || e.name.toLowerCase(Locale.ROOT).contains(q)) out.add(e);
         }
         return out;
     }
 
-    /** One line per file: uri, name, folder and a 1 or 0 for the star, separated by tabs. */
+    /** One line per file: uri, name, folder, a 1 or 0 for the star, and the label (empty when none), separated by tabs. */
     public String toStored() {
         StringBuilder sb = new StringBuilder();
         for (Entry e : items) {
             sb.append(esc(e.uri)).append('\t').append(esc(e.name)).append('\t')
-                    .append(esc(e.folder)).append('\t').append(e.favourite ? '1' : '0').append('\n');
+                    .append(esc(e.folder)).append('\t').append(e.favourite ? '1' : '0').append('\t')
+                    .append(esc(e.label)).append('\n');
         }
         return sb.toString();
     }
 
-    /** Reads the stored text. Broken lines are skipped; a longer list than MAX is cut to MAX. */
+    /**
+     * Reads the stored text. Lines saved before labels existed have four parts and are read with no label.
+     * Broken lines are skipped; a longer list than MAX is cut to MAX.
+     */
     public static RecentList fromStored(String text) {
         RecentList r = new RecentList();
         if (text == null || text.isEmpty()) return r;
         for (String line : text.split("\n")) {
             String[] f = line.split("\t", -1);
-            if (f.length != 4 || f[0].isEmpty()) continue;
+            if ((f.length != 4 && f.length != 5) || f[0].isEmpty()) continue;
             if (r.items.size() >= MAX) break;
-            r.items.add(new Entry(unesc(f[0]), unesc(f[1]), unesc(f[2]), "1".equals(f[3])));
+            String label = f.length == 5 ? unesc(f[4]) : "";
+            r.items.add(new Entry(unesc(f[0]), unesc(f[1]), unesc(f[2]), "1".equals(f[3]), label));
         }
         return r;
     }
@@ -117,6 +161,46 @@ public final class RecentList {
             sb.append(parts[i]);
         }
         return sb.toString();
+    }
+
+    /**
+     * The path shown under a file's title: its folder, then its own name, e.g. "Download/تقارير/نقاط.xlsx".
+     * Empty parts and leading slashes are dropped, and the phone's main storage root is left out, so
+     * "/storage/emulated/0/Download" shows as "Download". With no folder, only the name is shown.
+     */
+    public static String pathOf(String folder, String name) {
+        String dir = shortFolder(folder == null ? "" : folder);
+        String file = name == null ? "" : name;
+        return dir.isEmpty() ? file : dir + "/" + file;
+    }
+
+    /** A folder with empty parts dropped and the main storage root removed; empty when only the root is left. */
+    static String shortFolder(String folder) {
+        StringBuilder sb = new StringBuilder();
+        for (String part : folder.split("/")) {
+            if (part.isEmpty()) continue;
+            if (sb.length() > 0) sb.append('/');
+            sb.append(part);
+        }
+        String joined = sb.toString();
+        for (String root : STORAGE_ROOTS) {
+            if (joined.equals(root)) return "";
+            if (joined.startsWith(root + "/")) return joined.substring(root.length() + 1);
+        }
+        return joined;
+    }
+
+    /** A typed label without control characters, trimmed and cut to MAX_LABEL; null when nothing is left. */
+    static String cleanLabel(String typed) {
+        if (typed == null) return null;
+        StringBuilder sb = new StringBuilder();
+        for (char c : typed.trim().toCharArray()) sb.append(c < 0x20 ? ' ' : c);
+        String s = sb.toString().trim();
+        if (s.isEmpty()) return null;
+        if (s.length() <= MAX_LABEL) return s;
+        int cut = MAX_LABEL;
+        if (Character.isHighSurrogate(s.charAt(cut - 1))) cut--;
+        return s.substring(0, cut).trim();
     }
 
     static String esc(String s) {
