@@ -17,6 +17,7 @@ import android.view.View;
 import android.widget.OverScroller;
 
 import com.hyv.excelviewer.xlsx.CellFormat;
+import com.hyv.excelviewer.xlsx.ColumnFilter;
 import com.hyv.excelviewer.xlsx.FitView;
 import com.hyv.excelviewer.xlsx.ScreenLooks;
 import com.hyv.excelviewer.xlsx.Workbook;
@@ -62,6 +63,10 @@ public class GridView extends View {
     // Freeze panes: the top row and the first column stay in place while the rest scrolls.
     private boolean frozen;
     private Listener listener;
+    // One-column filter on screen: the header row stays, data rows show only when their cell shows filterValue.
+    // Hidden rows come from ColumnFilter and are folded into rowHidden, so the file is never changed by it.
+    private int filterCol = -1;
+    private String filterValue;
     // Screen-only bold and colours for the sheet shown; the file itself is never changed by them.
     private ScreenLooks looks;
     private int sheetIdx;
@@ -154,6 +159,8 @@ public class GridView extends View {
     public void setSheet(Workbook wb, Workbook.Sheet sh) {
         this.wb = wb;
         this.sheet = sh;
+        filterCol = -1;
+        filterValue = null;
         layout();
         selRow = shownNear(rowHidden, 0, 1);
         selCol = shownNear(colHidden, 0, 1);
@@ -168,8 +175,36 @@ public class GridView extends View {
     public void refresh() {
         cache.clear();
         layout();
+        // An edit can hide the selected row; move the selection to a row that shows.
+        if (rowHidden != null && selRow < rowHidden.length && rowHidden[selRow]) {
+            selRow = shownNear(rowHidden, selRow, 1);
+            if (listener != null) listener.onSelectionChanged(selRow, selCol);
+        }
         invalidate();
     }
+
+    /** The column the filter uses, or -1 when no filter is on. */
+    public int filterColumn() { return filterCol; }
+
+    /** The text the filter keeps, or null when no filter is on. */
+    public String filterValue() { return filterValue; }
+
+    /** Shows only the data rows whose cell in column col shows value; a null value turns the filter off. */
+    public void setRowFilter(int col, String value) {
+        filterCol = value == null ? -1 : col;
+        filterValue = value;
+        if (sheet == null) return;
+        layout();
+        clampScroll();
+        selRow = shownNear(rowHidden, selRow, 1);
+        ensureVisible();
+        if (listener != null) listener.onSelectionChanged(selRow, selCol);
+        cache.clear();
+        invalidate();
+    }
+
+    /** How many data rows (below the header) show now. With the filter on, these are the rows it kept. */
+    public int shownDataRows() { return ColumnFilter.countShownDataRows(rowHidden); }
 
     /** True while the row and column headings show. */
     public boolean headingsShown() { return headingsShown; }
@@ -313,11 +348,12 @@ public class GridView extends View {
         rowY = new float[rows + 1];
         rowH = new float[rows];
         rowHidden = new boolean[rows];
+        boolean[] byFilter = filterCol >= 0 ? ColumnFilter.hiddenRows(wb, sheet, filterCol, filterValue, rows) : null;
         float y = 0;
         for (int r = 0; r < rows; r++) {
             Double h = sheet.rowHeights.get(r);
             double pt = h != null ? h : sheet.defaultRowHeight;
-            rowHidden[r] = sheet.isRowHidden(r);
+            rowHidden[r] = sheet.isRowHidden(r) || (byFilter != null && byFilter[r]);
             rowH[r] = rowHidden[r] ? 0 : (float) (pt * 4.0 / 3.0 * zoom);
             rowY[r] = y;
             y += rowH[r];
