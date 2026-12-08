@@ -59,6 +59,8 @@ public class GridView extends View {
 
     private int selRow, selCol;
     private float scrollX, scrollY;
+    // Freeze panes: the top row and the first column stay in place while the rest scrolls.
+    private boolean frozen;
     private Listener listener;
     // Screen-only bold and colours for the sheet shown; the file itself is never changed by them.
     private ScreenLooks looks;
@@ -242,18 +244,20 @@ public class GridView extends View {
     /** Rows drawn at the current scroll and size (for the diagnostic line). 0 when no sheet is set. */
     public int shownRows() {
         if (sheet == null || rowY == null) return 0;
-        int r0 = rowAt(Math.max(0, scrollY));
+        float fromY = scrollY + frozenH();
+        int r0 = rowAt(Math.max(0, fromY));
         int r1 = r0;
-        while (r1 < rows - 1 && rowY[r1] < scrollY + viewH()) r1++;
+        while (r1 < rows - 1 && rowY[r1] < fromY + viewH()) r1++;
         return r1 - r0 + 1;
     }
 
     /** Columns drawn at the current scroll and size (for the diagnostic line). 0 when no sheet is set. */
     public int shownCols() {
         if (sheet == null || colX == null) return 0;
-        int c0 = colAt(Math.max(0, scrollX));
+        float fromX = scrollX + frozenW();
+        int c0 = colAt(Math.max(0, fromX));
         int c1 = c0;
-        while (c1 < cols - 1 && colX[c1] < scrollX + viewW()) c1++;
+        while (c1 < cols - 1 && colX[c1] < fromX + viewW()) c1++;
         return c1 - c0 + 1;
     }
 
@@ -297,7 +301,7 @@ public class GridView extends View {
             natural[c] = colHidden[c] ? 0 : (float) (Workbook.columnPixels(chars) * zoom);
             if (c <= maxC) naturalW += natural[c];
         }
-        float scale = fitScreen ? FitView.scale(naturalW, viewW()) : 1f;
+        float scale = fitScreen ? FitView.scale(naturalW, getWidth() - headerW) : 1f;
         float x = 0;
         for (int c = 0; c < cols; c++) {
             colW[c] = natural[c] * scale;
@@ -322,10 +326,24 @@ public class GridView extends View {
         contentH = y;
     }
 
-    private float viewW() { return getWidth() - headerW; }
-    private float viewH() { return getHeight() - headerH; }
-    private float maxScrollX() { return Math.max(0, contentW - viewW()); }
-    private float maxScrollY() { return Math.max(0, contentH - viewH()); }
+    /** Width of the frozen first column on screen; 0 when panes are not frozen, or the column is hidden or not laid out. */
+    private float frozenW() { return frozen && colW != null && !colHidden[0] ? colW[0] : 0; }
+    /** Height of the frozen top row on screen; 0 when panes are not frozen, or the row is hidden or not laid out. */
+    private float frozenH() { return frozen && rowH != null && !rowHidden[0] ? rowH[0] : 0; }
+    /** The part of the view the scrolling cells fill, beside and below the frozen parts. */
+    private float viewW() { return getWidth() - headerW - frozenW(); }
+    private float viewH() { return getHeight() - headerH - frozenH(); }
+    private float maxScrollX() { return Math.max(0, contentW - frozenW() - viewW()); }
+    private float maxScrollY() { return Math.max(0, contentH - frozenH() - viewH()); }
+
+    /** Freezes the top row and the first column, or unfreezes them. The file is not changed. */
+    public void setFrozen(boolean on) {
+        frozen = on;
+        clampScroll();
+        invalidate();
+    }
+
+    public boolean isFrozen() { return frozen; }
 
     private static float clamp(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
     private static int clamp(int v, int lo, int hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -374,8 +392,13 @@ public class GridView extends View {
         if (sheet == null) return null;
         boolean inHeaderCol = sheetRtl() ? x > getWidth() - headerW : x < headerW;
         if (inHeaderCol || y < headerH) return null;
-        float cx = sheetRtl() ? getWidth() - headerW + scrollX - x : x - headerW + scrollX;
-        float cy = y - headerH + scrollY;
+        // A frozen column or row does not move with the scroll, so points on it are worked out without the scroll.
+        float fw = frozenW(), fh = frozenH();
+        boolean inFrozenCol = fw > 0 && (sheetRtl() ? x > getWidth() - headerW - fw : x < headerW + fw);
+        boolean inFrozenRow = fh > 0 && y < headerH + fh;
+        float sx = inFrozenCol ? 0 : scrollX, sy = inFrozenRow ? 0 : scrollY;
+        float cx = sheetRtl() ? getWidth() - headerW + sx - x : x - headerW + sx;
+        float cy = y - headerH + sy;
         int r = rowAt(cy), c = colAt(cx);
         int[] m = mergeOf.get(Workbook.key(r, c));
         if (m != null) { r = m[0]; c = m[1]; }
@@ -383,13 +406,14 @@ public class GridView extends View {
     }
 
     private void ensureVisible() {
+        float fw = frozenW(), fh = frozenH();
         float cw = viewW(), ch = viewH();
         float left = colX[selCol], right = colX[selCol] + colW[selCol];
-        if (left < scrollX) scrollX = left;
-        if (right > scrollX + cw) scrollX = right - cw;
+        if (left < scrollX + fw) scrollX = left - fw;
+        if (right > scrollX + fw + cw) scrollX = right - fw - cw;
         float top = rowY[selRow], bottom = rowY[selRow] + rowH[selRow];
-        if (top < scrollY) scrollY = top;
-        if (bottom > scrollY + ch) scrollY = bottom - ch;
+        if (top < scrollY + fh) scrollY = top - fh;
+        if (bottom > scrollY + fh + ch) scrollY = bottom - fh - ch;
         scrollX = clamp(scrollX, 0, maxScrollX());
         scrollY = clamp(scrollY, 0, maxScrollY());
     }
@@ -420,21 +444,87 @@ public class GridView extends View {
         if (sheet == null || colX == null) return;
         int w = getWidth(), h = getHeight();
         boolean rtl = sheetRtl();
+        float fw = frozenW(), fh = frozenH();
         float cw = viewW(), ch = viewH();
 
-        // Visible ranges in content coordinates.
-        int r0 = rowAt(Math.max(0, scrollY));
+        // Visible ranges of the scrolling part, in content coordinates; a frozen column or row sits before them.
+        float fromX = scrollX + fw, fromY = scrollY + fh;
+        int r0 = rowAt(Math.max(0, fromY));
         int r1 = r0;
-        while (r1 < rows - 1 && rowY[r1] < scrollY + ch) r1++;
-        int c0 = colAt(Math.max(0, scrollX));
+        while (r1 < rows - 1 && rowY[r1] < fromY + ch) r1++;
+        int c0 = colAt(Math.max(0, fromX));
         int c1 = c0;
-        while (c1 < cols - 1 && colX[c1] < scrollX + cw) c1++;
+        while (c1 < cols - 1 && colX[c1] < fromX + cw) c1++;
 
-        Rect content = rtl ? new Rect(0, (int) headerH, (int) (w - headerW), h) : new Rect((int) headerW, (int) headerH, w, h);
+        // Screen areas: the scrolling body, the frozen column on the sheet's first side, and the frozen row on top.
+        float bodyL = rtl ? 0 : headerW + fw, bodyR = rtl ? w - headerW - fw : w;
+        float frozenL = rtl ? w - headerW - fw : headerW, frozenR = rtl ? w - headerW : headerW + fw;
+        float sideL = rtl ? w - headerW : 0, sideR = rtl ? w : headerW;
+        float topB = headerH + fh;
+        // Moves that hold a frozen part still while the rest scrolls.
+        float holdX = rtl ? -scrollX : scrollX, holdY = scrollY;
+
+        // Cells: the body, then the frozen column, the frozen row and the corner, each clipped to its own area.
+        drawPane(canvas, new Rect((int) bodyL, (int) topB, (int) bodyR, h), 0, 0, r0, r1, c0, c1);
+        if (fw > 0) drawPane(canvas, new Rect((int) frozenL, (int) topB, (int) frozenR, h), holdX, 0, r0, r1, 0, 0);
+        if (fh > 0) drawPane(canvas, new Rect((int) bodyL, (int) headerH, (int) bodyR, (int) topB), 0, holdY, 0, 0, c0, c1);
+        if (fw > 0 && fh > 0) {
+            drawPane(canvas, new Rect((int) frozenL, (int) headerH, (int) frozenR, (int) topB), holdX, holdY, 0, 0, 0, 0);
+        }
+
+        // Headers on top: the scrolling labels first, then the frozen labels, which hold still.
+        float hx = rtl ? w - headerW : 0;
+        canvas.drawRect(hx, headerH, hx + headerW, h, hdrP);
+        canvas.drawRect(0, 0, w, headerH, hdrP);
         canvas.save();
-        canvas.clipRect(content);
+        canvas.clipRect(bodyL, 0, bodyR, headerH);
+        drawColumnLabels(canvas, c0, c1);
+        canvas.restore();
+        if (fw > 0) {
+            canvas.save();
+            canvas.clipRect(frozenL, 0, frozenR, headerH);
+            canvas.translate(holdX, 0);
+            drawColumnLabels(canvas, 0, 0);
+            canvas.restore();
+        }
+        canvas.save();
+        canvas.clipRect(sideL, topB, sideR, h);
+        drawRowLabels(canvas, r0, r1);
+        canvas.restore();
+        if (fh > 0) {
+            canvas.save();
+            canvas.clipRect(sideL, headerH, sideR, topB);
+            canvas.translate(0, holdY);
+            drawRowLabels(canvas, 0, 0);
+            canvas.restore();
+        }
+        float cornerX = rtl ? w - headerW : 0;
+        canvas.drawRect(cornerX, 0, cornerX + headerW, headerH, hdrP);
 
-        // Backgrounds and grid lines.
+        // A thin line marks where the frozen part ends.
+        if (fw > 0 || fh > 0) {
+            fillP.setColor(HEADER_TEXT);
+            if (fw > 0) {
+                float dv = rtl ? frozenL : frozenR;
+                canvas.drawRect(dv - 1, headerH, dv + 1, h, fillP);
+            }
+            if (fh > 0) canvas.drawRect(bodyL, topB - 1, bodyR, topB + 1, fillP);
+        }
+        selP.setStrokeWidth(2 * density);
+    }
+
+    /** Draws cells and the selection in a range of rows and columns, clipped to one area and moved by (dx, dy). */
+    private void drawPane(Canvas canvas, Rect area, float dx, float dy, int r0, int r1, int c0, int c1) {
+        canvas.save();
+        canvas.clipRect(area);
+        canvas.translate(dx, dy);
+        drawBackgrounds(canvas, r0, r1, c0, c1);
+        drawCellText(canvas, r0, r1, c0, c1);
+        drawSelection(canvas);
+        canvas.restore();
+    }
+
+    private void drawBackgrounds(Canvas canvas, int r0, int r1, int c0, int c1) {
         for (int r = r0; r <= r1; r++) {
             for (int c = c0; c <= c1; c++) {
                 if (rowHidden[r] || colHidden[c]) continue;
@@ -459,8 +549,9 @@ public class GridView extends View {
                 if ((st.borders & 8) != 0) canvas.drawLine(bounds.left, bounds.bottom, bounds.right, bounds.bottom, blackP);
             }
         }
+    }
 
-        // Cell text.
+    private void drawCellText(Canvas canvas, int r0, int r1, int c0, int c1) {
         for (int r = r0; r <= r1; r++) {
             for (int c = c0; c <= c1; c++) {
                 if (rowHidden[r] || colHidden[c]) continue;
@@ -475,61 +566,46 @@ public class GridView extends View {
                 drawText(canvas, cell, s, b);
             }
         }
+    }
 
-        // Selection.
+    private void drawSelection(Canvas canvas) {
         int[] sm = mergeOf.get(Workbook.key(selRow, selCol));
         int sr2 = sm != null ? sm[2] : selRow, sc2 = sm != null ? sm[3] : selCol;
         Rect sb = bounds(selRow, selCol, sr2, sc2);
         canvas.drawRect(sb.left + 1, sb.top + 1, sb.right - 1, sb.bottom - 1, selP);
-        canvas.restore();
+    }
 
-        // Headers on top.
-        float hx = rtl ? w - headerW : 0;
-        canvas.drawRect(hx, headerH, hx + headerW, h, hdrP);
-        canvas.drawRect(headerW * (rtl ? 0 : 1) + (rtl ? 0 : 0), 0, w, headerH, hdrP);
-        if (rtl) {
-            canvas.drawRect(0, 0, w, headerH, hdrP);
-        } else {
-            canvas.drawRect(0, 0, w, headerH, hdrP);
-        }
-        // Column labels and their highlight stay inside the top band, so they never paint over the row header or corner.
-        canvas.save();
-        canvas.clipRect(rtl ? 0 : headerW, 0, rtl ? w - headerW : w, headerH);
+    /** Column letters for a range, with the highlight of the selected column. Drawn inside the top band only. */
+    private void drawColumnLabels(Canvas canvas, int c0, int c1) {
         for (int c = c0; c <= c1; c++) {
             if (colHidden[c]) continue;
             Rect b = bounds(0, c, 0, c);
-            float left = b.left;
-            float right = b.right;
-            float cxm = (left + right) / 2f;
+            float cxm = (b.left + b.right) / 2f;
             canvas.drawText(colName(c), cxm, headerH - 6 * density, hdrTextP);
-            canvas.drawLine(left, 0, left, headerH, linesP);
+            canvas.drawLine(b.left, 0, b.left, headerH, linesP);
         }
-        if (highlightSelection) {
+        if (highlightSelection && selCol >= c0 && selCol <= c1) {
             Rect hb = bounds(0, selCol, 0, selCol);
             fillP.setColor(0x331A73E8);
             canvas.drawRect(hb.left, 0, hb.right, headerH, fillP);
         }
-        canvas.restore();
+    }
 
-        // Row labels and the selected row highlight stay inside the side band, below the top band.
-        canvas.save();
-        canvas.clipRect(rtl ? w - headerW : 0, headerH, rtl ? w : headerW, h);
+    /** Row numbers for a range, with the highlight of the selected row. Drawn inside the side band only. */
+    private void drawRowLabels(Canvas canvas, int r0, int r1) {
+        float left = sheetRtl() ? getWidth() - headerW : 0;
         for (int r = r0; r <= r1; r++) {
             if (rowHidden[r]) continue;
             float top = rowTop(r), bot = rowBottom(r);
-            float left = rtl ? w - headerW : 0;
             canvas.drawLine(left, bot - 0.5f, left + headerW, bot - 0.5f, linesP);
             hdrTextP.setTextAlign(Paint.Align.CENTER);
             float ty = (top + bot) / 2f - (hdrTextP.descent() + hdrTextP.ascent()) / 2f;
             canvas.drawText(CellFormat.headerNumber(r + 1), left + headerW / 2f, ty, hdrTextP);
         }
-        float rowLeft = rtl ? w - headerW : 0;
-        if (highlightSelection) canvas.drawRect(rowLeft, rowTop(selRow), rowLeft + headerW, rowBottom(selRow), fillP);
-        canvas.restore();
-        selP.setStrokeWidth(2 * density);
-        // Corner.
-        float cornerX = rtl ? w - headerW : 0;
-        canvas.drawRect(cornerX, 0, cornerX + headerW, headerH, hdrP);
+        if (highlightSelection && selRow >= r0 && selRow <= r1) {
+            fillP.setColor(0x331A73E8);
+            canvas.drawRect(left, rowTop(selRow), left + headerW, rowBottom(selRow), fillP);
+        }
     }
 
     private boolean isAnchor(int r, int c) {

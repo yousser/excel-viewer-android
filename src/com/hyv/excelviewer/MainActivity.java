@@ -1939,7 +1939,9 @@ public class MainActivity extends Activity implements GridView.Listener {
             grid.highlightSelection = !grid.highlightSelection;
             grid.refresh();
         }, KIND_SWITCH, grid.highlightSelection);
-        toolListRow(sheet, card, ToolsPanel.Control.VIEW_FREEZE, "تجميد أجزاء", R.drawable.tb_lock, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, card, ToolsPanel.Control.VIEW_FREEZE, "تجميد أجزاء", R.drawable.tb_lock, () -> {
+            grid.setFrozen(!grid.isFrozen());
+        }, KIND_SWITCH, grid.isFrozen());
         toolListRow(sheet, card, ToolsPanel.Control.VIEW_HIDE_GRID, "إخفاء خطوط الشبكة", R.drawable.tb_table_off, () -> {
             Workbook.Sheet cur = currentSheet();
             cur.showGrid = !cur.showGrid;

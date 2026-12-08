@@ -66,7 +66,7 @@ public final class ToolsPanel {
             case KEYBOARD: case CLOSE: case TAB_HOME: case RANGE_MARK: case RANGE_CLEAR:
             case VIEW_FULL_SCREEN: case VIEW_ROTATE: case VIEW_SEARCH: case VIEW_GO_TO: case VIEW_HIGHLIGHT: case VIEW_HIDE_GRID:
             case SORT_ASC: case SORT_DESC:
-            case VIEW_TOTALS: case VIEW_HIDE_HEADINGS: case AUTO_SUM:
+            case VIEW_TOTALS: case VIEW_HIDE_HEADINGS: case AUTO_SUM: case VIEW_FREEZE:
                 return true;
             default:
                 return false;
