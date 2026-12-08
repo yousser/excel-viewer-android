@@ -2019,7 +2019,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolListRow(sheet, card, ToolsPanel.Control.VIEW_HIDE_HEADINGS, "إخفاء العناوين", R.drawable.tb_layout_grid, () -> {
             grid.setHeadingsShown(!grid.headingsShown());
         }, KIND_SWITCH, !grid.headingsShown());
-        toolListRow(sheet, card, ToolsPanel.Control.VIEW_SHOW_SHEET, "إظهار الورقة", R.drawable.tb_file_spreadsheet, () -> { }, KIND_PLAIN, false);
+        toolListRow(sheet, card, ToolsPanel.Control.VIEW_SHOW_SHEET, "إظهار الورقة", R.drawable.tb_file_spreadsheet, () -> toolShowSheet(), KIND_PLAIN, false);
     }
 
     /** The Insert tab: four tiles, then the rows of the things that can go into a sheet. None of them work yet. */
@@ -2108,6 +2108,29 @@ public class MainActivity extends Activity implements GridView.Listener {
         status.setText((wb.isDirty() ? "فيه تعديلات غير محفوظة. " : "") + "اتحددت المنطقة «" + n.name + "»: " + n.address()
                 + ". امسح المنطقة من الأدوات لما تخلص.");
         updateTotals();
+    }
+
+    /** Lists the sheets the file hides; picking one adds its tab after the last one. The file itself is not changed. */
+    private void toolShowSheet() {
+        if (wb == null) return;
+        if (wb.hiddenSheets.isEmpty()) {
+            Toast.makeText(this, "ما فيه ورقة مخفية في الملف", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String[] names = new String[wb.hiddenSheets.size()];
+        for (int i = 0; i < names.length; i++) names[i] = CellFormat.westernDigits(wb.hiddenSheets.get(i).name);
+        new AlertDialog.Builder(this).setTitle("الأوراق المخفية")
+                .setItems(names, (d, i) -> showHiddenSheet(i))
+                .setNegativeButton("إلغاء", null).show();
+    }
+
+    private void showHiddenSheet(int hiddenIndex) {
+        String name = wb.hiddenSheets.get(hiddenIndex).name;
+        int idx = wb.revealSheet(hiddenIndex);
+        if (idx < 0) return;
+        buildTabs();
+        selectSheet(idx);
+        status.setText((wb.isDirty() ? "فيه تعديلات غير محفوظة. " : "") + "ظهرت الورقة «" + name + "». الملف ما اتغيرش.");
     }
 
     /** Opens one tab of the tools panel: the tab strip on top, then the tab's body. */

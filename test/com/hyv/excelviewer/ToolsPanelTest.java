@@ -52,7 +52,8 @@ public final class ToolsPanelTest {
                 Control.VIEW_FULL_SCREEN, Control.VIEW_ROTATE, Control.VIEW_SEARCH, Control.VIEW_GO_TO,
                 Control.VIEW_HIGHLIGHT, Control.VIEW_HIDE_GRID, Control.SORT_ASC, Control.SORT_DESC,
                 Control.VIEW_TOTALS, Control.VIEW_HIDE_HEADINGS, Control.AUTO_SUM, Control.VIEW_FREEZE,
-                Control.VIEW_FILTER, Control.TABLE_FILTER, Control.DATA_NAME};
+                Control.VIEW_FILTER, Control.TABLE_FILTER, Control.DATA_NAME,
+                Control.VIEW_SHOW_SHEET};
         for (Control c : working) check(ToolsPanel.supported(c), c + " works");
 
         // Controls the app cannot do yet are greyed.
@@ -66,7 +67,6 @@ public final class ToolsPanelTest {
                 Control.INSERT_SHAPE, Control.INSERT_TEXTBOX, Control.INSERT_CHART,
                 Control.DUPLICATES, Control.CONDITIONAL_FORMAT, Control.TEXT_TO_COLUMNS, Control.VALIDATION,
                 // Added to match the reference: shown greyed until they are built.
-                Control.VIEW_SHOW_SHEET,
                 Control.INSERT_NOTE, Control.INSERT_FUNCTION, Control.INSERT_PIVOT, Control.INSERT_SIGNATURE, Control.INSERT_HYPERLINK,
                 Control.DATA_RECALC};
         for (Control c : greyed) check(!ToolsPanel.supported(c), c + " is greyed");
@@ -77,7 +77,8 @@ public final class ToolsPanelTest {
         check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.BORDER_ALL), "Home borders stay open");
         check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.SUBSCRIPT), "Home greyed pick stays open");
         check(ToolsPanel.closesOnPick(ToolsPanel.VIEW_TAB, Control.VIEW_SEARCH), "View search tile closes");
-        check(!ToolsPanel.closesOnPick(ToolsPanel.VIEW_TAB, Control.VIEW_SHOW_SHEET), "View greyed pick stays open");
+        check(ToolsPanel.closesOnPick(ToolsPanel.VIEW_TAB, Control.VIEW_SHOW_SHEET), "View show-sheet tile closes");
+        check(!ToolsPanel.closesOnPick(ToolsPanel.INSERT_TAB, Control.INSERT_CELL), "Insert greyed pick stays open");
         check(ToolsPanel.closesOnPick(ToolsPanel.VIEW_TAB, Control.VIEW_FILTER), "View filter tile closes");
         check(ToolsPanel.closesOnPick(ToolsPanel.DATA_TAB, Control.TABLE_FILTER), "Data filter tile closes");
 

@@ -152,6 +152,8 @@ public final class Workbook {
     private final List<Style> styles = new ArrayList<>();
     private int[] theme = DEFAULT_THEME;
     public final List<Sheet> sheets = new ArrayList<>();
+    // Sheets the file hides; they are read but not listed until revealSheet moves one into sheets.
+    public final List<Sheet> hiddenSheets = new ArrayList<>();
     // Named ranges the file defines (hidden names and names with formulas are left out).
     public final List<Name> names = new ArrayList<>();
     public boolean date1904;
@@ -226,7 +228,7 @@ public final class Workbook {
         for (int i = 0; i < sl.getLength(); i++) {
             Element s = (Element) sl.item(i);
             // Hidden sheets are not listed while a visible one exists. When every sheet is hidden, all of them stay.
-            if (anyVisible && hiddenSheet(s)) continue;
+            boolean hidden = anyVisible && hiddenSheet(s);
             String target = rels.get(relId(s));
             if (target == null) continue;
             String path = partPath(target);
@@ -237,7 +239,8 @@ public final class Workbook {
             sh.path = path;
             sh.xml = plainXml(new String(sb, StandardCharsets.UTF_8));
             parseSheet(sh, parseXml(sb));
-            sheets.add(sh);
+            if (hidden) hiddenSheets.add(sh);
+            else sheets.add(sh);
         }
         if (sheets.isEmpty()) throw new IOException("no sheets");
         NodeList dn = wbDoc.getElementsByTagName("definedName");
@@ -260,6 +263,16 @@ public final class Workbook {
         byte[] b = entries.get(name);
         if (b == null) throw new IOException("missing part");
         return b;
+    }
+
+    /**
+     * Moves a hidden sheet into the visible sheets, after the last one. Returns its new index, or -1 when there is no such
+     * hidden sheet. The file itself is not changed: the sheet is only shown in the app.
+     */
+    public int revealSheet(int hiddenIndex) {
+        if (hiddenIndex < 0 || hiddenIndex >= hiddenSheets.size()) return -1;
+        sheets.add(hiddenSheets.remove(hiddenIndex));
+        return sheets.size() - 1;
     }
 
     /** A sheet Excel hides (hidden or veryHidden). */
