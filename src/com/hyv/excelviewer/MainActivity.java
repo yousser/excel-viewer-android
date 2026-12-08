@@ -531,7 +531,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         else if (req == REQ_SAVE && pendingSave != null) {
             if (data.getData().equals(openedUri)) {
                 pendingSave = null;
-                Toast.makeText(this, "اختر مكانا غير الملف الأصلي، الملف الأصلي ما يتغير", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "اختر مكانا غير الملف الأصلي، فالملف الأصلي لا يتغير", Toast.LENGTH_LONG).show();
                 return;
             }
             writeOut(data.getData(), pendingSave);
@@ -569,9 +569,9 @@ public class MainActivity extends Activity implements GridView.Listener {
                             // The provider never granted it, or it is already gone.
                         }
                         refreshStart();
-                        Toast.makeText(this, "ما عاد هذا الملف يفتح، شيلناه من الملفات الأخيرة", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, "لم يعد هذا الملف يُفتح، فأزلناه من الملفات الأخيرة", Toast.LENGTH_LONG).show();
                     } else {
-                        Toast.makeText(this, "هذا الملف ما يمكن فتحه، تأكد أنه ملف إكسل بصيغة xlsx", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, "تعذّر فتح هذا الملف، تأكد أنه ملف إكسل بصيغة xlsx", Toast.LENGTH_LONG).show();
                     }
                     status.setText("تعذر فتح الملف");
                 });
@@ -677,7 +677,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             return;
         }
         new AlertDialog.Builder(this)
-                .setMessage("فيه تعديلات غير محفوظة. ماذا تريد أن تفعل قبل إغلاق الملف؟")
+                .setMessage("هناك تعديلات غير محفوظة. ماذا تريد أن تفعل قبل إغلاق الملف؟")
                 .setPositiveButton("حفظ نسخة أولا", (d, which) -> saveCopyThen(this::closeFile, null))
                 .setNeutralButton("تجاهل التعديلات", (d, which) -> closeFile())
                 .setNegativeButton("إلغاء", null)
@@ -737,11 +737,11 @@ public class MainActivity extends Activity implements GridView.Listener {
         }
         int[] hit = CellSearch.next(wb, wb.sheets.get(sheetIndex), grid.selRow(), grid.selCol(), q);
         if (hit == null) {
-            status.setText("ما لقيت هذا النص في هذه الورقة");
+            status.setText("لم أجد هذا النص في هذه الورقة");
             return;
         }
         grid.setSelection(hit[0], hit[1]);
-        status.setText("لقيت النص في الخانة " + Workbook.colName(hit[1]) + (hit[0] + 1));
+        status.setText("وجدت النص في الخانة " + Workbook.colName(hit[1]) + (hit[0] + 1));
     }
 
     /** Moves the selection to the previous cell in this sheet that holds the searched text, wrapping at the start. */
@@ -754,11 +754,11 @@ public class MainActivity extends Activity implements GridView.Listener {
         }
         int[] hit = CellSearch.previous(wb, wb.sheets.get(sheetIndex), grid.selRow(), grid.selCol(), q);
         if (hit == null) {
-            status.setText("ما لقيت هذا النص في هذه الورقة");
+            status.setText("لم أجد هذا النص في هذه الورقة");
             return;
         }
         grid.setSelection(hit[0], hit[1]);
-        status.setText("لقيت النص في الخانة " + Workbook.colName(hit[1]) + (hit[0] + 1));
+        status.setText("وجدت النص في الخانة " + Workbook.colName(hit[1]) + (hit[0] + 1));
     }
 
     /**
@@ -776,16 +776,16 @@ public class MainActivity extends Activity implements GridView.Listener {
         Workbook.Sheet sh = wb.sheets.get(sheetIndex);
         int[] at = CellReplace.target(wb, sh, grid.selRow(), grid.selCol(), q);
         if (at == null) {
-            status.setText("ما لقيت هذا النص في هذه الورقة");
+            status.setText("لم أجد هذا النص في هذه الورقة");
             return;
         }
         CellReplace.Change ch = CellReplace.replaceIn(wb, sh, at[0], at[1], q, replaceBox.getText().toString());
         if (ch == null) {
             Workbook.Cell cell = sh.cell(at[0], at[1]);
             if (cell != null && cell.formula != null) {
-                Toast.makeText(this, "هذه الخانة فيها معادلة، ما تتبدلش في هذه النسخة", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "هذه الخانة فيها معادلة، ولا يمكن تغييرها في هذه النسخة", Toast.LENGTH_LONG).show();
             } else {
-                status.setText("ما تبدلش شي في هذه الخانة");
+                status.setText("لم يُغيَّر شيء في هذه الخانة");
             }
             return;
         }
@@ -813,8 +813,8 @@ public class MainActivity extends Activity implements GridView.Listener {
         CellReplace.Result res = CellReplace.replaceAll(wb, sh, q, replaceBox.getText().toString());
         if (res.changes.isEmpty()) {
             status.setText(res.skippedFormulas > 0
-                    ? "كل الخانات اللي فيها هذا النص معادلات، ما تتبدلش"
-                    : "ما لقيت شي تبدله في هذه الورقة");
+                    ? "كل الخانات التي فيها هذا النص معادلات، ولا تُستبدل"
+                    : "لم أجد ما يُستبدل في هذه الورقة");
             return;
         }
         List<EditHistory.Edit> edits = new ArrayList<>();
@@ -826,7 +826,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         grid.refresh();
         grid.setSelection(grid.selRow(), grid.selCol());
         String done = "بدلت " + res.changes.size() + " خانة";
-        if (res.skippedFormulas > 0) done += "، والخانات اللي فيها معادلات ما تبدلتش";
+        if (res.skippedFormulas > 0) done += "، ولم تُستبدل الخانات التي فيها معادلات";
         status.setText(done);
         updateHistoryButtons();
     }
@@ -914,7 +914,7 @@ public class MainActivity extends Activity implements GridView.Listener {
      */
     private void askBeforeOpen(final Workbook w, final Uri uri) {
         new AlertDialog.Builder(this)
-                .setMessage("فيه تعديلات غير محفوظة. ماذا تريد أن تفعل قبل فتح الملف الجديد؟")
+                .setMessage("هناك تعديلات غير محفوظة. ماذا تريد أن تفعل قبل فتح الملف الجديد؟")
                 .setPositiveButton("حفظ نسخة أولا", (d, which) -> answerOpen(OpenChoice.Choice.SAVE_COPY, w, uri))
                 .setNeutralButton("تجاهل التعديلات", (d, which) -> answerOpen(OpenChoice.Choice.DISCARD, w, uri))
                 .setNegativeButton("إلغاء", (d, which) -> answerOpen(OpenChoice.Choice.CANCEL, w, uri))
@@ -930,13 +930,13 @@ public class MainActivity extends Activity implements GridView.Listener {
                 showWorkbook(w, uri);
             }, () -> {
                 busy = false;
-                status.setText("فيه تعديلات غير محفوظة");
+                status.setText("هناك تعديلات غير محفوظة");
             });
             return;
         }
         busy = false;
         if (next == OpenChoice.Next.OPEN) showWorkbook(w, uri);
-        else status.setText("فيه تعديلات غير محفوظة");
+        else status.setText("هناك تعديلات غير محفوظة");
     }
 
     /** The file's own name from the provider; the last part of its address when the provider has none. */
@@ -1034,7 +1034,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         List<RecentList.Entry> shown = recent.filter(startSearch.getText().toString());
         if (shown.isEmpty()) {
             TextView none = new TextView(this);
-            none.setText(recent.all().isEmpty() ? "ما فتحت ملفات بعد. اضغط + لفتح ملف" : "ما لقيت ملفا بهذا الاسم");
+            none.setText(recent.all().isEmpty() ? "لم تُفتح ملفات بعد. اضغط + لفتح ملف" : "لم أجد ملفا بهذا الاسم");
             none.setGravity(Gravity.CENTER);
             none.setPadding(dp(8), dp(24), dp(8), dp(8));
             startList.addView(none);
@@ -1220,7 +1220,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         nextBtn.setAlpha(wb.sheets.size() > 1 ? 1f : 0.35f);
         boolean wasFiltered = grid.filterColumn() >= 0;
         grid.setSheet(wb, sh);
-        if (wasFiltered) status.setText(wb.isDirty() ? "فيه تعديلات غير محفوظة" : "");
+        if (wasFiltered) status.setText(wb.isDirty() ? "هناك تعديلات غير محفوظة" : "");
         valueBox.setTextDirection(sh.rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_FIRST_STRONG);
         for (int i = 0; i < tabs.getChildCount(); i++) {
             boolean on = SheetTabs.isSelected(i, idx);
@@ -1283,13 +1283,13 @@ public class MainActivity extends Activity implements GridView.Listener {
         String before = wb.editText(loaded);
         String err = wb.setValue(sh, loadedRow, loadedCol, typed);
         if ("formula".equals(err)) {
-            Toast.makeText(this, "هذه الخانة فيها معادلة، ما تتعدل في هذه النسخة", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "هذه الخانة فيها معادلة، ولا يمكن تعديلها في هذه النسخة", Toast.LENGTH_LONG).show();
             valueBox.setText(wb.viewText(sh.cell(loadedRow, loadedCol)));
             return false;
         }
         history.record(loadedSheet, loadedRow, loadedCol, before, typed);
         grid.refresh();
-        status.setText(wb.isDirty() ? "فيه تعديلات غير محفوظة" : "");
+        status.setText(wb.isDirty() ? "هناك تعديلات غير محفوظة" : "");
         updateHistoryButtons();
         return true;
     }
@@ -1330,9 +1330,9 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** While the total switch is on, the status line shows the total of the marked range; off, it clears that. */
     private void updateTotals() {
         if (wb == null || status == null || !showTotals) return;
-        String base = wb.isDirty() ? "فيه تعديلات غير محفوظة. " : "";
+        String base = wb.isDirty() ? "هناك تعديلات غير محفوظة. " : "";
         if (rangeR < 0) {
-            status.setText(base + "علّم منطقة لتظهر المجموع");
+            status.setText(base + "حدّد منطقة لتظهر المجموع");
             return;
         }
         int[] g = toolRange();
@@ -1349,22 +1349,22 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** Shows the total of the marked range in a box. Nothing is written into the file. */
     private void toolAutoSum() {
         if (rangeR < 0) {
-            Toast.makeText(this, "علّم المنطقة أولا من الصفحة الرئيسية: خانة البداية ثم الأخيرة", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "حدّد المنطقة أولا من الصفحة الرئيسية: خانة البداية ثم الأخيرة", Toast.LENGTH_LONG).show();
             return;
         }
         int[] g = toolRange();
         double[] s = Workbook.sumRange(currentSheet(), g[0], g[1], g[2], g[3]);
         new AlertDialog.Builder(this).setTitle("جمع تلقائي")
                 .setMessage("المجموع: " + plainNumber(s[0]) + "\nعدد الأرقام: " + (int) s[1]
-                        + "\n\nالمجموع يظهر هنا فقط، ما يتكتبش في الملف.")
-                .setPositiveButton("تمام", null).show();
+                        + "\n\nالمجموع يظهر هنا فقط، ولا يُكتب في الملف.")
+                .setPositiveButton("حسنا", null).show();
     }
 
     /** After a tool ran: shows the change in the grid, or the reason nothing changed. */
     private void toolDone(boolean changed, String done, String notDone) {
         if (changed) {
             grid.refresh();
-            status.setText(wb.isDirty() ? "فيه تعديلات غير محفوظة" : "");
+            status.setText(wb.isDirty() ? "هناك تعديلات غير محفوظة" : "");
             Toast.makeText(this, done, Toast.LENGTH_SHORT).show();
         } else {
             Toast.makeText(this, notDone, Toast.LENGTH_LONG).show();
@@ -1510,7 +1510,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         int cur = s.indent;
         final int next = Math.max(0, Math.min(15, cur + step));
         if (next == cur) {
-            Toast.makeText(this, step > 0 ? "المسافة وصلت للحد الأقصى (15)" : "ما فيهاش مسافة تتقلص", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, step > 0 ? "المسافة وصلت للحد الأقصى (15)" : "لا توجد مسافة يمكن تقليصها", Toast.LENGTH_SHORT).show();
             return;
         }
         final boolean leftIt = step > 0 && !"left".equals(s.halign) && !"right".equals(s.halign);
@@ -1689,19 +1689,19 @@ public class MainActivity extends Activity implements GridView.Listener {
     private void toolBorders(Workbook.BorderMode mode) {
         int[] g = toolRange();
         toolModelDone(wb.setBorders(currentSheet(), g[0], g[1], g[2], g[3], mode), "تم وضع الحدود",
-                "ما تبدلش شي في الحدود، الخانات فيها حدود بحال هذا");
+                "لم يتغير شيء في الحدود، فالخانات فيها حدود بهذا الشكل");
     }
 
     private void toolFormat(String code) {
         int[] g = toolRange();
         toolModelDone(wb.setNumberFormat(currentSheet(), g[0], g[1], g[2], g[3], code), "تم تغيير شكل الرقم",
-                "ما تبدلش شي، الخانات كاينة بهاد الشكل أصلا");
+                "لم يتغير شيء، فالخانات موجودة بهذا الشكل أصلا");
     }
 
     private void toolDecimal(boolean more) {
         int[] g = toolRange();
         toolModelDone(wb.changeDecimals(currentSheet(), g[0], g[1], g[2], g[3], more), "تم تغيير الأرقام العشرية",
-                "ما يمكن تغيير الأرقام العشرية في هذه الخانات");
+                "لا يمكن تغيير الأرقام العشرية في هذه الخانات");
     }
 
     private void toolWrap(boolean on) {
@@ -1709,16 +1709,16 @@ public class MainActivity extends Activity implements GridView.Listener {
     }
 
     /** The note that goes with every change that only shows on this screen. */
-    private static final String SHOWN_ONLY = "للعرض هنا بس، ما يتكتبش في الملف";
+    private static final String SHOWN_ONLY = "للعرض هنا فقط، ولا يُكتب في الملف";
 
     /** The note for a change written into the workbook copy in memory, which the original file does not get. */
-    private static final String MODEL_NOTE = "ما يتحفظش في الملف الأصلي";
+    private static final String MODEL_NOTE = "لا يُحفظ في الملف الأصلي";
 
     /** Like toolDone, for a change written into the workbook model: the status and the toast say it is not saved to the file. */
     private void toolModelDone(boolean changed, String done, String notDone) {
         if (changed) {
             grid.refresh();
-            status.setText("فيه تعديلات: " + MODEL_NOTE);
+            status.setText("هناك تعديلات: " + MODEL_NOTE);
             Toast.makeText(this, done + ". " + MODEL_NOTE, Toast.LENGTH_LONG).show();
         } else {
             Toast.makeText(this, notDone, Toast.LENGTH_LONG).show();
@@ -1734,7 +1734,7 @@ public class MainActivity extends Activity implements GridView.Listener {
     private void toolShownSet(String done, java.util.function.Consumer<ScreenLooks.Look> change) {
         int[] g = toolRange();
         if (!looks.setRange(sheetIndex, g[0], g[1], g[2], g[3], change)) {
-            Toast.makeText(this, "المنطقة كبيرة أوي، اختار منطقة أصغر", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "المنطقة كبيرة جدا، اختر منطقة أصغر", Toast.LENGTH_LONG).show();
             return;
         }
         toolShownDone(done);
@@ -1742,7 +1742,7 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     private void toolShownDone(String done) {
         lookChanged();
-        status.setText((wb.isDirty() ? "فيه تعديلات غير محفوظة. " : "") + SHOWN_ONLY);
+        status.setText((wb.isDirty() ? "هناك تعديلات غير محفوظة. " : "") + SHOWN_ONLY);
         Toast.makeText(this, done + ". " + SHOWN_ONLY, Toast.LENGTH_LONG).show();
     }
 
@@ -1759,11 +1759,11 @@ public class MainActivity extends Activity implements GridView.Listener {
     private void toolFormatPainter() {
         if (wb == null) return;
         if (rangeR < 0) {
-            Toast.makeText(this, "علّم المنطقة اللي تبغي تنسخ لها التنسيق أول", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "حدّد المنطقة التي تريد نسخ التنسيق إليها أولا", Toast.LENGTH_LONG).show();
             return;
         }
         final Workbook.Style src = shownStyle(grid.selRow(), grid.selCol());
-        toolShownSet("تم نسخ التنسيق للمنطقة المعلّمة", l -> ScreenLooks.copyLook(src, l));
+        toolShownSet("تم نسخ التنسيق إلى المنطقة المحددة", l -> ScreenLooks.copyLook(src, l));
     }
 
     /** Drops the screen-only changes in the marked range or the selected cell; the file's own look shows again. */
@@ -1771,7 +1771,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         if (wb == null) return;
         int[] g = toolRange();
         if (!looks.clearRange(sheetIndex, g[0], g[1], g[2], g[3])) {
-            Toast.makeText(this, "المنطقة كبيرة أوي، اختار منطقة أصغر", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "المنطقة كبيرة جدا، اختر منطقة أصغر", Toast.LENGTH_LONG).show();
             return;
         }
         toolShownDone("تم مسح التنسيق المعروض هنا");
@@ -1785,18 +1785,18 @@ public class MainActivity extends Activity implements GridView.Listener {
             grid.clearPickedArea();
             toolModelDone(true, "تم دمج الخلايا", "");
         } else {
-            Toast.makeText(this, "ما يمكن الدمج هنا: اختار أكثر من خانة، وخلي غير الخانة الأولى فيها قيمة", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "لا يمكن الدمج هنا: اختر أكثر من خانة، واترك القيمة في الخانة الأولى فقط", Toast.LENGTH_LONG).show();
         }
     }
 
     private void toolUnmerge() {
-        toolModelDone(wb.unmergeAt(currentSheet(), grid.selRow(), grid.selCol()), "تم فك الدمج", "هذه الخانة ما فيها دمج");
+        toolModelDone(wb.unmergeAt(currentSheet(), grid.selRow(), grid.selCol()), "تم فك الدمج", "هذه الخانة ليس فيها دمج");
     }
 
     /** Sorts the marked range by the column of the selected cell (or its first column when the cell is outside). */
     private void toolSort(boolean ascending) {
         if (rangeR < 0) {
-            Toast.makeText(this, "علّم المنطقة أولا من الصفحة الرئيسية: خانة البداية ثم الأخيرة", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "حدّد المنطقة أولا من الصفحة الرئيسية: خانة البداية ثم الأخيرة", Toast.LENGTH_LONG).show();
             return;
         }
         int[] g = toolRange();
@@ -1804,7 +1804,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         int ca = Math.min(g[1], g[3]), cb = Math.max(g[1], g[3]);
         int keyCol = grid.selCol() >= ca && grid.selCol() <= cb ? grid.selCol() : ca;
         boolean changed = wb.sortRows(currentSheet(), ra, ca, rb, cb, keyCol, ascending);
-        toolModelDone(changed, "تم ترتيب المنطقة", "ما تبدلش شي: المنطقة مرتبة أصلا، أو فيها معادلات");
+        toolModelDone(changed, "تم ترتيب المنطقة", "لم يتغير شيء: المنطقة مرتبة أصلا، أو فيها معادلات");
     }
 
     /** Go to a cell typed by the member, such as B12. */
@@ -1820,7 +1820,7 @@ public class MainActivity extends Activity implements GridView.Listener {
                         return;
                     }
                     if (!grid.canSelect(rc[0], rc[1])) {
-                        Toast.makeText(this, "الخانة دي برا حدود الورقة", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, "هذه الخانة خارج حدود الورقة", Toast.LENGTH_LONG).show();
                         return;
                     }
                     grid.setSelection(rc[0], rc[1]);
@@ -1834,9 +1834,9 @@ public class MainActivity extends Activity implements GridView.Listener {
         if (grid.filterColumn() >= 0) {
             String what = ColumnFilter.headerName(wb, currentSheet(), grid.filterColumn());
             new AlertDialog.Builder(this).setTitle("التصفية")
-                    .setMessage("التصفية شغالة على العمود «" + what + "» = «" + grid.filterValue() + "».\n\nالتصفية ما تغيرش الملف.")
-                    .setPositiveButton("رجّع كل الصفوف", (d, w) -> clearFilter())
-                    .setNeutralButton("اختار غيرها", (d, w) -> pickFilterColumn())
+                    .setMessage("التصفية مفعّلة على العمود «" + what + "» = «" + grid.filterValue() + "».\n\nالتصفية لم تغيّر الملف.")
+                    .setPositiveButton("أظهر كل الصفوف", (d, w) -> clearFilter())
+                    .setNeutralButton("اختر غيرها", (d, w) -> pickFilterColumn())
                     .setNegativeButton("إلغاء", null).show();
             return;
         }
@@ -1848,12 +1848,12 @@ public class MainActivity extends Activity implements GridView.Listener {
         final Workbook.Sheet sh = currentSheet();
         final List<Integer> cols = ColumnFilter.columns(sh);
         if (cols.isEmpty()) {
-            Toast.makeText(this, "ما فيه أعمدة تنفع للتصفية", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "لا توجد أعمدة صالحة للتصفية", Toast.LENGTH_LONG).show();
             return;
         }
         String[] names = new String[cols.size()];
         for (int i = 0; i < names.length; i++) names[i] = ColumnFilter.headerName(wb, sh, cols.get(i));
-        new AlertDialog.Builder(this).setTitle("اختار العمود")
+        new AlertDialog.Builder(this).setTitle("اختر العمود")
                 .setItems(names, (d, i) -> pickFilterValue(cols.get(i)))
                 .setNegativeButton("إلغاء", null).show();
     }
@@ -1863,7 +1863,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         final Workbook.Sheet sh = currentSheet();
         final List<String> vals = ColumnFilter.values(wb, sh, col);
         if (vals.isEmpty()) {
-            Toast.makeText(this, "ما فيه قيم تحت عنوان هذا العمود", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "لا توجد قيم تحت عنوان هذا العمود", Toast.LENGTH_LONG).show();
             return;
         }
         String title = "القيم في «" + ColumnFilter.headerName(wb, sh, col) + "»";
@@ -1877,14 +1877,14 @@ public class MainActivity extends Activity implements GridView.Listener {
     private void applyFilter(int col, String value) {
         grid.setRowFilter(col, value);
         String what = ColumnFilter.headerName(wb, currentSheet(), col);
-        status.setText("التصفية شغالة: العمود «" + what + "» = «" + value + "»، ظهر " + grid.shownDataRows()
-                + " صف. التصفية ما تغيرش الملف.");
+        status.setText("التصفية مفعّلة: العمود «" + what + "» = «" + value + "»، ظهر " + grid.shownDataRows()
+                + " صف. التصفية لم تغيّر الملف.");
     }
 
     /** Shows every row again. */
     private void clearFilter() {
         grid.setRowFilter(-1, null);
-        status.setText(wb.isDirty() ? "فيه تعديلات غير محفوظة" : "");
+        status.setText(wb.isDirty() ? "هناك تعديلات غير محفوظة" : "");
     }
 
     /** Rotates the screen between portrait and landscape. */
@@ -1978,7 +1978,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout fill = toolCard(body);
         LinearLayout fr = toolRow(fill);
         toolAdd(fr, toolIcon(sheet, ToolsPanel.Control.FILL_COLOUR, R.drawable.tb_bucket, PANEL_INK, () -> pickRangeFill(), "لون التعبئة"));
-        toolAdd(fr, toolIcon(sheet, ToolsPanel.Control.FILL_COLOUR, R.drawable.tb_circle_off, PANEL_INK, () -> toolShownSet("تم إزالة التعبئة", l -> l.fillColor = 0), "بلا تعبئة"));
+        toolAdd(fr, toolIcon(sheet, ToolsPanel.Control.FILL_COLOUR, R.drawable.tb_circle_off, PANEL_INK, () -> toolShownSet("تم إزالة التعبئة", l -> l.fillColor = 0), "بدون تعبئة"));
 
         // Alignment: left, centre and right are shown on this screen only; the vertical ones and indent stay greyed.
         toolHeading(body, ToolsPanel.SECTIONS[3]);
@@ -2000,7 +2000,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout b1 = toolRow(borders);
         toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_MORE, R.drawable.tb_dots, PANEL_INK, () -> toolMoreBorders(sheet), "حدود أخرى"));
         toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_NONE, R.drawable.tb_border_none, PANEL_INK,
-                () -> toolBorders(Workbook.BorderMode.NONE), "بلا حدود"));
+                () -> toolBorders(Workbook.BorderMode.NONE), "بدون حدود"));
         toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_OUTER, R.drawable.tb_border_outer, PANEL_INK,
                 () -> toolBorders(Workbook.BorderMode.OUTLINE), "حول المنطقة"));
         toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_ALL, R.drawable.tb_border_all, PANEL_INK,
@@ -2061,19 +2061,19 @@ public class MainActivity extends Activity implements GridView.Listener {
         where.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         where.setTextColor(PANEL_LABEL);
         toolAdd(range, where);
-        toolAdd(range, toolText(sheet, ToolsPanel.Control.RANGE_MARK, "علّم البداية", () -> {
+        toolAdd(range, toolText(sheet, ToolsPanel.Control.RANGE_MARK, "حدّد البداية", () -> {
             rangeR = grid.selRow();
             rangeC = grid.selCol();
             grid.clearPickedArea();
             updateTotals();
-            Toast.makeText(this, "اختار الآن الخانة الأخيرة وحل الأدوات تاني", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "اختر الآن الخانة الأخيرة ثم أعد فتح الأدوات", Toast.LENGTH_LONG).show();
         }));
         toolAdd(range, toolText(sheet, ToolsPanel.Control.RANGE_CLEAR, "امسح المنطقة", () -> {
             rangeR = -1;
             rangeC = -1;
             grid.clearPickedArea();
             updateTotals();
-            Toast.makeText(this, "رجعنا للخانة المختارة", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "عدنا إلى الخانة المختارة", Toast.LENGTH_SHORT).show();
         }));
     }
 
@@ -2089,7 +2089,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolListRow(sheet, card, ToolsPanel.Control.VIEW_TOTALS, "إظهار المجموع", R.drawable.tb_sum, () -> {
             showTotals = !showTotals;
             if (showTotals) updateTotals();
-            else status.setText(wb.isDirty() ? "فيه تعديلات غير محفوظة" : "");
+            else status.setText(wb.isDirty() ? "هناك تعديلات غير محفوظة" : "");
         }, KIND_SWITCH, showTotals);
         toolListRow(sheet, card, ToolsPanel.Control.VIEW_GO_TO, "الانتقال إلى الخلايا", R.drawable.tb_current_location,
                 () -> toolGoTo(), KIND_PLAIN, false);
@@ -2139,8 +2139,8 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** The Data tab: the sort and filter tiles work; the rows below them do not yet. */
     private void toolsData(final Dialog sheet, LinearLayout body) {
         toolTiles(body,
-                toolTile(sheet, ToolsPanel.Control.SORT_ASC, R.drawable.tb_sort_ascending, "عائم لأسفل", () -> toolSort(true)),
-                toolTile(sheet, ToolsPanel.Control.SORT_DESC, R.drawable.tb_sort_descending, "عائم لأعلى", () -> toolSort(false)),
+                toolTile(sheet, ToolsPanel.Control.SORT_ASC, R.drawable.tb_sort_ascending, "فرز تصاعدي", () -> toolSort(true)),
+                toolTile(sheet, ToolsPanel.Control.SORT_DESC, R.drawable.tb_sort_descending, "فرز تنازلي", () -> toolSort(false)),
                 toolTile(sheet, ToolsPanel.Control.TABLE_FILTER, R.drawable.tb_filter, "التصفية", () -> toolFilter()));
 
         LinearLayout card = toolCard(body);
@@ -2172,7 +2172,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             list.add(n);
         }
         if (list.isEmpty()) {
-            Toast.makeText(this, "ما فيه أسماء لمناطق في الملف", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "لا توجد أسماء لمناطق في الملف", Toast.LENGTH_LONG).show();
             return;
         }
         String[] labels = new String[list.size()];
@@ -2194,8 +2194,8 @@ public class MainActivity extends Activity implements GridView.Listener {
         rangeC = n.c1;
         grid.setPickedArea(n.r1, n.c1, n.r2, n.c2);
         grid.setSelection(n.r2, n.c2);
-        status.setText((wb.isDirty() ? "فيه تعديلات غير محفوظة. " : "") + "اتحددت المنطقة «" + n.name + "»: " + n.address()
-                + ". امسح المنطقة من الأدوات لما تخلص.");
+        status.setText((wb.isDirty() ? "هناك تعديلات غير محفوظة. " : "") + "حُدّدت المنطقة «" + n.name + "»: " + n.address()
+                + ". امسح المنطقة من الأدوات عند الانتهاء.");
         updateTotals();
     }
 
@@ -2203,7 +2203,7 @@ public class MainActivity extends Activity implements GridView.Listener {
     private void toolShowSheet() {
         if (wb == null) return;
         if (wb.hiddenSheets.isEmpty()) {
-            Toast.makeText(this, "ما فيه ورقة مخفية في الملف", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "لا توجد ورقة مخفية في الملف", Toast.LENGTH_LONG).show();
             return;
         }
         String[] names = new String[wb.hiddenSheets.size()];
@@ -2219,7 +2219,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         if (idx < 0) return;
         buildTabs();
         selectSheet(idx);
-        status.setText((wb.isDirty() ? "فيه تعديلات غير محفوظة. " : "") + "ظهرت الورقة «" + name + "». الملف ما اتغيرش.");
+        status.setText((wb.isDirty() ? "هناك تعديلات غير محفوظة. " : "") + "ظهرت الورقة «" + name + "». لم يتغير الملف.");
     }
 
     /** Marks the repeated values of one column with a tint. The marks only show on the screen; the file is not changed. */
@@ -2227,9 +2227,9 @@ public class MainActivity extends Activity implements GridView.Listener {
         if (wb == null || currentSheet() == null) return;
         if (grid.hasMarkedRows()) {
             new AlertDialog.Builder(this).setTitle("تمييز التكرارات")
-                    .setMessage("التكرارات متعلّمة دلوقتي. العلامات ما تغيرش الملف.")
+                    .setMessage("التكرارات محددة الآن. العلامات لا تغيّر الملف.")
                     .setPositiveButton("امسح العلامات", (d, w) -> clearDuplicates())
-                    .setNeutralButton("اختار عمود تاني", (d, w) -> pickDuplicateColumn())
+                    .setNeutralButton("اختر عموداً آخر", (d, w) -> pickDuplicateColumn())
                     .setNegativeButton("إلغاء", null).show();
             return;
         }
@@ -2241,12 +2241,12 @@ public class MainActivity extends Activity implements GridView.Listener {
         final Workbook.Sheet sh = currentSheet();
         final List<Integer> cols = ColumnFilter.columns(sh);
         if (cols.isEmpty()) {
-            Toast.makeText(this, "ما فيه أعمدة تنفع لتمييز التكرارات", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "لا توجد أعمدة صالحة لتمييز التكرارات", Toast.LENGTH_LONG).show();
             return;
         }
         String[] names = new String[cols.size()];
         for (int i = 0; i < names.length; i++) names[i] = ColumnFilter.headerName(wb, sh, cols.get(i));
-        new AlertDialog.Builder(this).setTitle("اختار العمود")
+        new AlertDialog.Builder(this).setTitle("اختر العمود")
                 .setItems(names, (d, i) -> markDuplicates(cols.get(i)))
                 .setNegativeButton("إلغاء", null).show();
     }
@@ -2257,17 +2257,17 @@ public class MainActivity extends Activity implements GridView.Listener {
         int n = Duplicates.count(marks);
         String what = ColumnFilter.headerName(wb, sh, col);
         if (n == 0) {
-            Toast.makeText(this, "ما فيه قيم مكررة تحت «" + what + "»", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "لا توجد قيم مكررة تحت «" + what + "»", Toast.LENGTH_LONG).show();
             return;
         }
         grid.setMarkedRows(col, marks);
-        status.setText((wb.isDirty() ? "فيه تعديلات غير محفوظة. " : "") + "فيه " + n + " صف مكرر تحت «" + what
-                + "»، متعلّمين بلون. العلامات ما تغيرش الملف.");
+        status.setText((wb.isDirty() ? "هناك تعديلات غير محفوظة. " : "") + "يوجد " + n + " صف مكرر تحت «" + what
+                + "»، وهي محددة بلون. العلامات لا تغيّر الملف.");
     }
 
     private void clearDuplicates() {
         grid.clearMarkedRows();
-        status.setText(wb.isDirty() ? "فيه تعديلات غير محفوظة" : "");
+        status.setText(wb.isDirty() ? "هناك تعديلات غير محفوظة" : "");
     }
 
     /** Opens one tab of the tools panel: the tab strip on top, then the tab's body. */
@@ -2474,7 +2474,7 @@ public class MainActivity extends Activity implements GridView.Listener {
                 .setPositiveButton("حفظ الاسم", (d, which) -> {
                     String name = MenuRows.copyFileName(box.getText().toString());
                     if (name == null) {
-                        Toast.makeText(this, "اكتب اسما غير فارغ، وبلا /", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, "اكتب اسما غير فارغ، ولا يحتوي على /", Toast.LENGTH_LONG).show();
                         return;
                     }
                     applyCopyName(name);
@@ -2497,10 +2497,10 @@ public class MainActivity extends Activity implements GridView.Listener {
                 Toast.makeText(this, "تم تغيير اسم النسخة: " + name, Toast.LENGTH_LONG).show();
                 return;
             }
-            Toast.makeText(this, "تعذر تغيير اسم النسخة الحالية، الاسم يستعمل عند الحفظ التالي", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "تعذر تغيير اسم النسخة الحالية، يُستخدم الاسم عند الحفظ التالي", Toast.LENGTH_LONG).show();
             return;
         }
-        Toast.makeText(this, "تم اختيار الاسم: " + name + "، يستعمل عند حفظ النسخة", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "تم اختيار الاسم: " + name + "، ويُستخدم عند حفظ النسخة", Toast.LENGTH_LONG).show();
     }
 
     /** Prints the current sheet as a table with the shown values, hidden rows left out. */
@@ -2514,7 +2514,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             maxC = Math.max(maxC, (int) (k & 0x3FFF));
         }
         if (maxR < 0) {
-            Toast.makeText(this, "الورقة فارغة، ما فيها شي للطباعة", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "الورقة فارغة، ولا يوجد ما يُطبع", Toast.LENGTH_LONG).show();
             return;
         }
         List<Integer> cols = sh.visibleCols(maxC + 1);
@@ -2601,7 +2601,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         if (first.sheet != sheetIndex) selectSheet(first.sheet);
         grid.setSelection(first.row, first.col);
         grid.refresh();
-        status.setText(wb.isDirty() ? "فيه تعديلات غير محفوظة" : "");
+        status.setText(wb.isDirty() ? "هناك تعديلات غير محفوظة" : "");
         updateHistoryButtons();
     }
 
