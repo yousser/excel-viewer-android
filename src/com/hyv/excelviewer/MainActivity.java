@@ -1345,12 +1345,24 @@ public class MainActivity extends Activity implements GridView.Listener {
      * a greyed control says it is not supported yet; a working one then runs.
      */
     private void toolTap(final Dialog sheet, ToolsPanel.Control c, Runnable act) {
-        if (ToolsPanel.closesOnPick(toolsTab, c)) sheet.dismiss();
+        if (ToolsPanel.closesOnPick(toolsTab, c)) closeToolsPanel(sheet);
         if (!ToolsPanel.supported(c)) {
             Toast.makeText(this, ToolsPanel.NOT_YET, Toast.LENGTH_SHORT).show();
             return;
         }
         act.run();
+    }
+
+    /** The tools panel that is open now, so that no older panel can stay on the screen under a new one. */
+    private Dialog toolsSheet;
+
+    /** Closes the tools panel: the given one, and any other panel still open. */
+    private void closeToolsPanel(Dialog sheet) {
+        if (sheet != null) sheet.dismiss();
+        if (toolsSheet != null) {
+            toolsSheet.dismiss();
+            toolsSheet = null;
+        }
     }
 
     /** An icon in a row of the tools panel. Greyed when the app cannot do it; the colour is used for the icon when it works. */
@@ -1953,8 +1965,16 @@ public class MainActivity extends Activity implements GridView.Listener {
     private void showTools(int tab) {
         if (wb == null || grid == null || !grid.hasSheet()) return;
         toolsTab = tab;
+        if (toolsSheet != null) {
+            toolsSheet.dismiss();
+            toolsSheet = null;
+        }
         final Dialog sheet = new Dialog(this);
         sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        toolsSheet = sheet;
+        sheet.setOnDismissListener(d -> {
+            if (toolsSheet == sheet) toolsSheet = null;
+        });
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
