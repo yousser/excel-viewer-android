@@ -63,6 +63,7 @@ public final class ToolsPanel {
             case BORDER_NONE: case BORDER_ALL: case BORDER_OUTER: case BORDER_MORE:
             case NUMBER_CURRENCY: case NUMBER_PERCENT: case NUMBER_COMMA: case DECIMAL_LESS: case DECIMAL_MORE: case NUMBER_MORE:
             case WRAP: case MERGE:
+            case FILL_COLOUR: case ALIGN_LEFT: case ALIGN_CENTER: case ALIGN_RIGHT: case CELL_CLEAR:
             case KEYBOARD: case CLOSE: case TAB_HOME: case RANGE_MARK: case RANGE_CLEAR:
             case VIEW_FULL_SCREEN: case VIEW_ROTATE: case VIEW_SEARCH: case VIEW_GO_TO: case VIEW_HIGHLIGHT: case VIEW_HIDE_GRID:
             case SORT_ASC: case SORT_DESC:

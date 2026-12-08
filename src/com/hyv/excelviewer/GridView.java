@@ -746,7 +746,7 @@ public class GridView extends View {
         // Fill: the content is repeated across the cell width before it is laid out.
         if ("fill".equals(st.halign)) s = CellFormat.fillText(s, t -> tp.measureText(t), avail);
         // The colour and weight are part of the key too: a look change must never reuse a layout drawn in another colour.
-        String key = CellFormat.layoutKey(cell.row, cell.col, s, b.width(), st.wrap) + "|" + st.fontColor + "|" + st.bold + "|" + st.fontSize;
+        String key = CellFormat.layoutKey(cell.row, cell.col, s, b.width(), st.wrap) + "|" + st.fontColor + "|" + st.bold + "|" + st.fontSize + "|" + st.halign;
         int side = CellFormat.alignSideFor(st.halign, sheetRtl(), cell.type, textRtl);
         StaticLayout lay = cache.get(key);
         if (lay == null || lay.getWidth() < 1) {

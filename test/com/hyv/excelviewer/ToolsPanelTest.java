@@ -48,6 +48,7 @@ public final class ToolsPanelTest {
                 Control.BORDER_NONE, Control.BORDER_ALL, Control.BORDER_OUTER, Control.BORDER_MORE,
                 Control.NUMBER_CURRENCY, Control.NUMBER_PERCENT, Control.NUMBER_COMMA, Control.DECIMAL_LESS,
                 Control.DECIMAL_MORE, Control.NUMBER_MORE, Control.WRAP, Control.MERGE,
+                Control.FILL_COLOUR, Control.ALIGN_LEFT, Control.ALIGN_CENTER, Control.ALIGN_RIGHT, Control.CELL_CLEAR,
                 Control.KEYBOARD, Control.CLOSE, Control.TAB_HOME, Control.RANGE_MARK, Control.RANGE_CLEAR,
                 Control.VIEW_FULL_SCREEN, Control.VIEW_ROTATE, Control.VIEW_SEARCH, Control.VIEW_GO_TO,
                 Control.VIEW_HIGHLIGHT, Control.VIEW_HIDE_GRID, Control.SORT_ASC, Control.SORT_DESC,
@@ -58,11 +59,10 @@ public final class ToolsPanelTest {
 
         // Controls the app cannot do yet are greyed.
         Control[] greyed = {Control.SUBSCRIPT, Control.SUPERSCRIPT, Control.FONT_NAME, Control.FORMAT_PAINTER,
-                Control.FILL_COLOUR, Control.ALIGN_LEFT, Control.ALIGN_CENTER, Control.ALIGN_RIGHT,
                 Control.ALIGN_TOP, Control.ALIGN_MIDDLE, Control.ALIGN_BOTTOM, Control.INDENT_LESS,
                 Control.INDENT_MORE, Control.CELL_FORMAT_MORE, Control.ROW_ADD, Control.ROW_DELETE,
                 Control.COLUMN_ADD, Control.COLUMN_DELETE,
-                Control.DELETE_CELL, Control.CELL_STYLE, Control.CELL_CLEAR, Control.CELL_PROTECT,
+                Control.DELETE_CELL, Control.CELL_STYLE, Control.CELL_PROTECT,
                 Control.INSERT_CELL, Control.INSERT_SCAN, Control.INSERT_PICTURE_CELL, Control.INSERT_PICTURE_OVER,
                 Control.INSERT_SHAPE, Control.INSERT_TEXTBOX, Control.INSERT_CHART,
                 Control.CONDITIONAL_FORMAT, Control.TEXT_TO_COLUMNS, Control.VALIDATION,
