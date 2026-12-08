@@ -38,6 +38,7 @@ jobs:
 
       - name: Run host tests
         run: |
+          set -o pipefail
           mkdir -p test-output
           ./test.sh 2>&1 | tee test-output/test-log.txt
 
@@ -47,6 +48,7 @@ jobs:
 
       - name: Verify the APK signature
         run: |
+          set -o pipefail
           BT="$ANDROID_HOME/build-tools/35.0.0"
           "$BT/apksigner" verify --verbose build/excel-viewer-debug.apk | tee test-output/signature.txt
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" test-output/signature.txt

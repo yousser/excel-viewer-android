@@ -989,7 +989,11 @@ public final class Workbook {
         boolean selfClosing = src.charAt(gt - 1) == '/';
         String head = selfClosing ? src.substring(0, gt - 1) : src.substring(0, gt);
         String body = selfClosing ? "" : src.substring(gt + 1, src.lastIndexOf("</xf>"));
-        head = head.replaceAll("\\s+(numFmtId|applyNumberFormat|borderId|applyBorder)=\"[^\"]*\"", "");
+        // Only the attributes this change replaces are taken out; the others (number format, border) stay.
+        String replaced = (fmtId >= 0 ? "numFmtId|applyNumberFormat|" : "") + (borderId >= 0 ? "borderId|applyBorder|" : "");
+        if (!replaced.isEmpty()) {
+            head = head.replaceAll("\\s+(" + replaced.substring(0, replaced.length() - 1) + ")=\"[^\"]*\"", "");
+        }
         if (fmtId >= 0) head += " numFmtId=\"" + fmtId + "\" applyNumberFormat=\"1\"";
         if (borderId >= 0) head += " borderId=\"" + borderId + "\" applyBorder=\"1\"";
         if (wrap >= 0) {
