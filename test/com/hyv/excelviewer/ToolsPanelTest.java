@@ -59,7 +59,7 @@ public final class ToolsPanelTest {
                 Control.ALIGN_TOP, Control.ALIGN_MIDDLE, Control.ALIGN_BOTTOM, Control.FORMAT_PAINTER,
                 Control.INSERT_NOTE, Control.INSERT_HYPERLINK, Control.INSERT_PICTURE_CELL, Control.INSERT_PICTURE_OVER,
                 Control.INSERT_SHAPE, Control.INSERT_TEXTBOX,
-                Control.SUBSCRIPT, Control.SUPERSCRIPT};
+                Control.SUBSCRIPT, Control.SUPERSCRIPT, Control.EXPORT_PDF};
         for (Control c : working) check(ToolsPanel.supported(c), c + " works");
 
         // Controls the app cannot do yet are greyed.
@@ -104,7 +104,7 @@ public final class ToolsPanelTest {
                 Control.INSERT_HYPERLINK};
         Control[] dataTab = {Control.SORT_ASC, Control.SORT_DESC, Control.TABLE_FILTER, Control.DUPLICATES,
                 Control.CONDITIONAL_FORMAT, Control.TEXT_TO_COLUMNS, Control.VALIDATION, Control.AUTO_SUM,
-                Control.DATA_RECALC, Control.DATA_NAME};
+                Control.DATA_RECALC, Control.DATA_NAME, Control.EXPORT_PDF};
         for (Control c : homeTab) check(!ToolsPanel.closesOnPick(c), "Home " + c + " keeps the panel open");
         for (Control c : viewTab) {
             boolean closes = c == Control.VIEW_ROTATE;

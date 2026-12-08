@@ -58,7 +58,7 @@ public final class AllOptionsTest {
     static final String[] VIEW = {"VIEW_FULL_SCREEN", "VIEW_ROTATE", "VIEW_FILTER", "VIEW_SEARCH", "VIEW_TOTALS",
             "VIEW_GO_TO", "VIEW_HIGHLIGHT", "VIEW_FREEZE", "VIEW_HIDE_GRID", "VIEW_HIDE_HEADINGS", "VIEW_SHOW_SHEET"};
     static final String[] DATA = {"SORT_ASC", "SORT_DESC", "TABLE_FILTER", "DUPLICATES", "CONDITIONAL_FORMAT",
-            "TEXT_TO_COLUMNS", "VALIDATION", "AUTO_SUM", "DATA_RECALC", "DATA_NAME"};
+            "TEXT_TO_COLUMNS", "VALIDATION", "AUTO_SUM", "DATA_RECALC", "DATA_NAME", "EXPORT_PDF"};
     /** The bar at the top of the panel, shown on every tab. */
     static final String[] BAR = {"KEYBOARD", "CLOSE"};
 
@@ -83,7 +83,7 @@ public final class AllOptionsTest {
 
     /** Working options with their own host test, which test.sh runs under the name given. */
     static final String[][] OTHER_TESTS = {
-            {"VIEW_SEARCH", "CellSearchTest"}, {"DATA_NAME", "NamedRangeTest"},
+            {"VIEW_SEARCH", "CellSearchTest"}, {"DATA_NAME", "NamedRangeTest"}, {"EXPORT_PDF", "PdfExportTest"},
             {"INSERT_NOTE", "NotesLinksTest"}, {"INSERT_HYPERLINK", "NotesLinksTest"},
             {"INSERT_PICTURE_CELL", "SheetPicturesTest"}, {"INSERT_PICTURE_OVER", "SheetPicturesTest"},
             {"INSERT_SHAPE", "SheetTextTest"}, {"INSERT_TEXTBOX", "SheetTextTest"},

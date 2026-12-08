@@ -45,7 +45,7 @@ public final class ToolsPanel {
         INSERT_CELL, INSERT_PICTURE_CELL, INSERT_PICTURE_OVER, INSERT_SHAPE, INSERT_TEXTBOX, INSERT_CHART,
         INSERT_NOTE, INSERT_FUNCTION, INSERT_PIVOT, INSERT_HYPERLINK,
         // Data tab
-        SORT_ASC, SORT_DESC, DUPLICATES, CONDITIONAL_FORMAT, TEXT_TO_COLUMNS, VALIDATION, AUTO_SUM, DATA_RECALC, DATA_NAME
+        SORT_ASC, SORT_DESC, DUPLICATES, CONDITIONAL_FORMAT, TEXT_TO_COLUMNS, VALIDATION, AUTO_SUM, DATA_RECALC, DATA_NAME, EXPORT_PDF
     }
 
     /** The panel height for a screen: the share allowed by the rule, never more. */
@@ -89,7 +89,7 @@ public final class ToolsPanel {
             case FONT_NAME: case CELL_STYLE: case INSERT_CHART: case INSERT_FUNCTION: case CONDITIONAL_FORMAT:
             case ROW_ADD: case ROW_DELETE: case COLUMN_ADD: case COLUMN_DELETE: case DELETE_CELL: case INSERT_CELL:
             case TEXT_TO_COLUMNS: case VALIDATION: case CELL_PROTECT:
-            case INSERT_PIVOT:
+            case INSERT_PIVOT: case EXPORT_PDF:
                 return true;
             default:
                 return false;
