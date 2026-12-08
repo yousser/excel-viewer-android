@@ -81,6 +81,9 @@ public class MainActivity extends Activity implements GridView.Listener {
     private int sheetIndex;
     // The corner a range starts from, set by the tools panel; -1 when no range is marked.
     private int rangeR = -1, rangeC = -1;
+
+    /** Whether the status line shows the total of the marked range (the View tab switch). */
+    private boolean showTotals;
     private boolean busy;
 
     private GridView grid;
@@ -1239,6 +1242,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         valueBox.setText(wb.viewText(cell));
         valueBox.setSelection(valueBox.getText().length());
         updateBarState();
+        updateTotals();
     }
 
     /**
@@ -1318,6 +1322,39 @@ public class MainActivity extends Activity implements GridView.Listener {
     }
 
     private Workbook.Sheet currentSheet() { return wb.sheets.get(sheetIndex); }
+
+    /** While the total switch is on, the status line shows the total of the marked range; off, it clears that. */
+    private void updateTotals() {
+        if (wb == null || status == null || !showTotals) return;
+        String base = wb.isDirty() ? "فيه تعديلات غير محفوظة. " : "";
+        if (rangeR < 0) {
+            status.setText(base + "علّم منطقة لتظهر المجموع");
+            return;
+        }
+        int[] g = toolRange();
+        double[] s = Workbook.sumRange(currentSheet(), g[0], g[1], g[2], g[3]);
+        status.setText(base + "المجموع: " + plainNumber(s[0]) + "، عدد الأرقام: " + (int) s[1]);
+    }
+
+    /** A total written with at most six decimals and no trailing zeros, for showing only. */
+    private static String plainNumber(double v) {
+        return java.math.BigDecimal.valueOf(v).setScale(6, java.math.RoundingMode.HALF_UP)
+                .stripTrailingZeros().toPlainString();
+    }
+
+    /** Shows the total of the marked range in a box. Nothing is written into the file. */
+    private void toolAutoSum() {
+        if (rangeR < 0) {
+            Toast.makeText(this, "علّم المنطقة أولا من الصفحة الرئيسية: خانة البداية ثم الأخيرة", Toast.LENGTH_LONG).show();
+            return;
+        }
+        int[] g = toolRange();
+        double[] s = Workbook.sumRange(currentSheet(), g[0], g[1], g[2], g[3]);
+        new AlertDialog.Builder(this).setTitle("جمع تلقائي")
+                .setMessage("المجموع: " + plainNumber(s[0]) + "\nعدد الأرقام: " + (int) s[1]
+                        + "\n\nالمجموع يظهر هنا فقط، ما يتكتبش في الملف.")
+                .setPositiveButton("تمام", null).show();
+    }
 
     /** After a tool ran: shows the change in the grid, or the reason nothing changed. */
     private void toolDone(boolean changed, String done, String notDone) {
@@ -1871,11 +1908,13 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolAdd(range, toolText(sheet, ToolsPanel.Control.RANGE_MARK, "علّم البداية", () -> {
             rangeR = grid.selRow();
             rangeC = grid.selCol();
+            updateTotals();
             Toast.makeText(this, "اختار الآن الخانة الأخيرة وحل الأدوات تاني", Toast.LENGTH_LONG).show();
         }));
         toolAdd(range, toolText(sheet, ToolsPanel.Control.RANGE_CLEAR, "امسح المنطقة", () -> {
             rangeR = -1;
             rangeC = -1;
+            updateTotals();
             Toast.makeText(this, "رجعنا للخانة المختارة", Toast.LENGTH_SHORT).show();
         }));
     }
@@ -1889,7 +1928,11 @@ public class MainActivity extends Activity implements GridView.Listener {
                 toolTile(sheet, ToolsPanel.Control.VIEW_SEARCH, R.drawable.tb_search, "بحث واستبدال", () -> toggleSearch()));
 
         LinearLayout card = toolCard(body);
-        toolListRow(sheet, card, ToolsPanel.Control.VIEW_TOTALS, "إظهار المجموع", R.drawable.tb_sum, () -> { }, KIND_SWITCH, false);
+        toolListRow(sheet, card, ToolsPanel.Control.VIEW_TOTALS, "إظهار المجموع", R.drawable.tb_sum, () -> {
+            showTotals = !showTotals;
+            if (showTotals) updateTotals();
+            else status.setText(wb.isDirty() ? "فيه تعديلات غير محفوظة" : "");
+        }, KIND_SWITCH, showTotals);
         toolListRow(sheet, card, ToolsPanel.Control.VIEW_GO_TO, "الانتقال إلى الخلايا", R.drawable.tb_current_location,
                 () -> toolGoTo(), KIND_PLAIN, false);
         toolListRow(sheet, card, ToolsPanel.Control.VIEW_HIGHLIGHT, "تمييز الصف والعمود", R.drawable.tb_layout_rows, () -> {
@@ -1902,7 +1945,9 @@ public class MainActivity extends Activity implements GridView.Listener {
             cur.showGrid = !cur.showGrid;
             grid.refresh();
         }, KIND_SWITCH, !currentSheet().showGrid);
-        toolListRow(sheet, card, ToolsPanel.Control.VIEW_HIDE_HEADINGS, "إخفاء العناوين", R.drawable.tb_layout_grid, () -> { }, KIND_SWITCH, false);
+        toolListRow(sheet, card, ToolsPanel.Control.VIEW_HIDE_HEADINGS, "إخفاء العناوين", R.drawable.tb_layout_grid, () -> {
+            grid.setHeadingsShown(!grid.headingsShown());
+        }, KIND_SWITCH, !grid.headingsShown());
         toolListRow(sheet, card, ToolsPanel.Control.VIEW_SHOW_SHEET, "إظهار الورقة", R.drawable.tb_file_spreadsheet, () -> { }, KIND_PLAIN, false);
     }
 
@@ -1945,7 +1990,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolListRow(sheet, card, ToolsPanel.Control.VALIDATION, "التحقق من البيانات", R.drawable.tb_checklist, () -> { }, KIND_CHEVRON, false);
 
         LinearLayout sumCard = toolCard(body);
-        toolListRow(sheet, sumCard, ToolsPanel.Control.AUTO_SUM, "جمع تلقائي", R.drawable.tb_sum, () -> { }, KIND_PLAIN, false);
+        toolListRow(sheet, sumCard, ToolsPanel.Control.AUTO_SUM, "جمع تلقائي", R.drawable.tb_sum, () -> toolAutoSum(), KIND_PLAIN, false);
         toolListRow(sheet, sumCard, ToolsPanel.Control.DATA_RECALC, "إعادة الحساب", R.drawable.tb_rotate, () -> { }, KIND_PLAIN, false);
 
         LinearLayout nameCard = toolCard(body);
