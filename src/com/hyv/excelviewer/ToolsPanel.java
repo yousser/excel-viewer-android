@@ -68,7 +68,6 @@ public final class ToolsPanel {
             case CELL_STYLE: return "الأنماط الجاهزة تحتاج تعديل الملف، وهي غير مدعومة الآن";
             case CELL_PROTECT: return "حماية الخلايا تحتاج تعديل الملف، وهي غير مدعومة الآن";
             case INSERT_SCAN: return "المسح بالكاميرا غير متاح هنا";
-            case INSERT_PICTURE_CELL: case INSERT_PICTURE_OVER: return "لا يمكن إضافة الصور هنا، فالتطبيق لا يرسم الصور";
             case INSERT_SHAPE: case INSERT_TEXTBOX: return "هذا الخيار يحتاج رسم كامل للأشكال، وهو غير مدعوم الآن";
             case INSERT_CHART: return "الرسوم البيانية تحتاج رسماً كاملاً، وهي غير مدعومة الآن";
             case INSERT_FUNCTION: return "لا تُحسب الدوال هنا، فالتطبيق لا يملك محرك حساب كاملا";
@@ -99,7 +98,7 @@ public final class ToolsPanel {
             case VIEW_TOTALS: case VIEW_HIDE_HEADINGS: case AUTO_SUM: case VIEW_FREEZE:
             case VIEW_FILTER: case TABLE_FILTER: case DATA_NAME: case VIEW_SHOW_SHEET: case DUPLICATES:
             case SUBSCRIPT: case SUPERSCRIPT:
-            case INSERT_NOTE: case INSERT_HYPERLINK:
+            case INSERT_NOTE: case INSERT_HYPERLINK: case INSERT_PICTURE_CELL: case INSERT_PICTURE_OVER:
                 return true;
             default:
                 return false;

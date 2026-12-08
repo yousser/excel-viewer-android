@@ -10,6 +10,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
@@ -56,6 +58,7 @@ import com.hyv.excelviewer.xlsx.ColumnFilter;
 import com.hyv.excelviewer.xlsx.Duplicates;
 import com.hyv.excelviewer.xlsx.EntryKeyboard;
 import com.hyv.excelviewer.xlsx.ScreenLooks;
+import com.hyv.excelviewer.xlsx.SheetPictures;
 import com.hyv.excelviewer.xlsx.Workbook;
 
 import java.io.ByteArrayOutputStream;
@@ -2270,6 +2273,80 @@ public class MainActivity extends Activity implements GridView.Listener {
                 .setPositiveButton("إغلاق", null).show();
     }
 
+    /**
+     * Shows the pictures the file already has on this sheet, one at a time, read-only. A sheet with none says so. Nothing is
+     * drawn on the sheet and nothing is written to the file.
+     */
+    private void toolPictures() {
+        if (wb == null || currentSheet() == null) return;
+        final List<SheetPictures.Picture> pics = currentSheet().pictures;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        int pad = dp(12);
+        box.setPadding(pad, pad, pad, pad);
+        final TextView caption = new TextView(this);
+        caption.setGravity(Gravity.CENTER);
+        caption.setTextSize(15);
+        box.addView(caption, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (pics.isEmpty()) {
+            caption.setText(SheetPictures.NONE);
+            new AlertDialog.Builder(this).setTitle("صورة").setView(box).setPositiveButton("إغلاق", null).show();
+            return;
+        }
+        final ImageView image = new ImageView(this);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setAdjustViewBounds(true);
+        image.setMaxHeight(getResources().getDisplayMetrics().heightPixels * 55 / 100);
+        box.addView(image, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        final TextView note = new TextView(this);
+        note.setGravity(Gravity.CENTER);
+        note.setVisibility(View.GONE);
+        box.addView(note, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        final int[] at = {0};
+        final Runnable show = () -> {
+            Bitmap b = decodePicture(pics.get(at[0]).bytes);
+            image.setImageBitmap(b);
+            image.setVisibility(b == null ? View.GONE : View.VISIBLE);
+            note.setText(b == null ? "تعذر عرض هذه الصورة" : "");
+            note.setVisibility(b == null ? View.VISIBLE : View.GONE);
+            caption.setText(SheetPictures.caption(at[0], pics.size()));
+        };
+        if (pics.size() > 1) {
+            LinearLayout nav = new LinearLayout(this);
+            nav.setOrientation(LinearLayout.HORIZONTAL);
+            nav.setGravity(Gravity.CENTER);
+            Button prev = new Button(this);
+            prev.setText("السابقة");
+            prev.setOnClickListener(x -> { at[0] = (at[0] + pics.size() - 1) % pics.size(); show.run(); });
+            Button next = new Button(this);
+            next.setText("التالية");
+            next.setOnClickListener(x -> { at[0] = (at[0] + 1) % pics.size(); show.run(); });
+            nav.addView(prev);
+            nav.addView(next);
+            box.addView(nav, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        show.run();
+        new AlertDialog.Builder(this).setTitle("صورة").setView(box).setPositiveButton("إغلاق", null).show();
+    }
+
+    /** Decodes a stored picture for display, scaled down when it is very large. Null when it cannot be shown. */
+    private static Bitmap decodePicture(byte[] bytes) {
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+            if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+            int side = Math.max(o.outWidth, o.outHeight), s = 1;
+            while (side / s > 2048) s *= 2;
+            o.inJustDecodeBounds = false;
+            o.inSampleSize = s;
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+        } catch (RuntimeException | OutOfMemoryError damaged) {
+            return null;
+        }
+    }
+
     /** Shows the hyperlink of the selected cell as text only. The link is never opened from here. */
     private void toolLink() {
         if (wb == null || currentSheet() == null) return;
@@ -2279,7 +2356,7 @@ public class MainActivity extends Activity implements GridView.Listener {
                 .setPositiveButton("إغلاق", null).show();
     }
 
-    /** The Insert tab: four tiles, then the rows of the things that can go into a sheet. Note and link are read-only. */
+    /** The Insert tab: four tiles, then the rows of the things that can go into a sheet. Notes, links and pictures are read-only. */
     private void toolsInsert(final Dialog sheet, LinearLayout body) {
         toolTiles(body,
                 toolTile(sheet, ToolsPanel.Control.INSERT_SCAN, R.drawable.tb_scan, "مسح ضوئي للإدخال", () -> { }),
@@ -2288,8 +2365,8 @@ public class MainActivity extends Activity implements GridView.Listener {
                 toolTile(sheet, ToolsPanel.Control.INSERT_CELL, R.drawable.tb_square_plus, "خلية", () -> { }));
 
         LinearLayout card = toolCard(body);
-        toolListRow(sheet, card, ToolsPanel.Control.INSERT_PICTURE_CELL, "صورة في الخلية", R.drawable.tb_photo, () -> { }, KIND_CHEVRON, false);
-        toolListRow(sheet, card, ToolsPanel.Control.INSERT_PICTURE_OVER, "صورة فوق الخلايا", R.drawable.tb_photo_up, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, card, ToolsPanel.Control.INSERT_PICTURE_CELL, "صورة في الخلية", R.drawable.tb_photo, () -> toolPictures(), KIND_CHEVRON, false);
+        toolListRow(sheet, card, ToolsPanel.Control.INSERT_PICTURE_OVER, "صورة فوق الخلايا", R.drawable.tb_photo_up, () -> toolPictures(), KIND_CHEVRON, false);
         toolListRow(sheet, card, ToolsPanel.Control.INSERT_SHAPE, "شكل", R.drawable.tb_circle_square, () -> { }, KIND_CHEVRON, false);
         toolListRow(sheet, card, ToolsPanel.Control.INSERT_TEXTBOX, "مربع نص", R.drawable.tb_text_box, () -> { }, KIND_CHEVRON, false);
         toolListRow(sheet, card, ToolsPanel.Control.INSERT_CHART, "مخطط", R.drawable.tb_chart_bar, () -> { }, KIND_CHEVRON, false);
