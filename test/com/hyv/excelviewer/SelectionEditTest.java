@@ -2,6 +2,8 @@ package com.hyv.excelviewer;
 
 import java.util.Arrays;
 
+import com.hyv.excelviewer.xlsx.Workbook;
+
 /** Host-JVM tests for the selection, fill and copy rules: rectangles, whole rows and columns, series and formula shifts. Run with test.sh. */
 public final class SelectionEditTest {
     static int failures = 0, passes = 0;
@@ -25,6 +27,26 @@ public final class SelectionEditTest {
 
     static String trim(double d) {
         return d == Math.rint(d) ? String.valueOf((long) d) : String.valueOf(d);
+    }
+
+    static Workbook.CellValue num(double d) { return new Workbook.CellValue(Workbook.T_NUM, d, null, null, false); }
+    static Workbook.CellValue str(String s) { return new Workbook.CellValue(Workbook.T_STR, 0, s, null, false); }
+    static Workbook.CellValue frm(String f) { return new Workbook.CellValue(Workbook.T_EMPTY, 0, null, f, true); }
+
+    /** One content as text for checks: n:number, s:text, f:formula, _ for blank. */
+    static String cvText(Workbook.CellValue v) {
+        if (v == null) return "null";
+        if (v.formula != null) return v.formulaPlain ? "f:" + v.formula : "unsafe";
+        if (v.type == Workbook.T_NUM) return "n:" + trim(v.num);
+        if (v.type == Workbook.T_STR) return "s:" + v.text;
+        return "_";
+    }
+
+    static String cvsText(Workbook.CellValue[] vs) {
+        if (vs == null) return "null";
+        StringBuilder sb = new StringBuilder();
+        for (Workbook.CellValue v : vs) sb.append(cvText(v)).append(' ');
+        return sb.toString().trim();
     }
 
     public static void main(String[] args) {
@@ -88,6 +110,47 @@ public final class SelectionEditTest {
         check("missing formula refused", null, SelectionEdit.shiftFormula(null, 1, 0));
         check("copyable plain formula", true, SelectionEdit.copyable("A1*B1"));
         check("not copyable with a table", false, SelectionEdit.copyable("Table1[Col]"));
+
+        // Fill down of contents: repeats, number patterns and formulas moved with the rows.
+        check("fill repeats text", "s:a s:a", cvsText(SelectionEdit.fillCells(new Workbook.CellValue[]{str("a")}, 2)));
+        check("fill continues counting", "n:4 n:5 n:6", cvsText(SelectionEdit.fillCells(new Workbook.CellValue[]{num(1), num(2), num(3)}, 3)));
+        check("fill continues a step of two", "n:5 n:7", cvsText(SelectionEdit.fillCells(new Workbook.CellValue[]{num(1), num(3)}, 2)));
+        check("fill of equal numbers repeats", "n:5 n:5", cvsText(SelectionEdit.fillCells(new Workbook.CellValue[]{num(5), num(5)}, 2)));
+        check("fill of uneven numbers repeats the last", "n:7 n:7", cvsText(SelectionEdit.fillCells(new Workbook.CellValue[]{num(1), num(2), num(7)}, 2)));
+        check("fill of a blank last cell clears", "_ _", cvsText(SelectionEdit.fillCells(new Workbook.CellValue[]{num(1), num(2), Workbook.CellValue.EMPTY}, 2)));
+        check("fill of a formula moves it down", "f:A2+B2 f:A3+B3", cvsText(SelectionEdit.fillCells(new Workbook.CellValue[]{frm("A1+B1")}, 2)));
+        check("fill of a formula keeps $ parts", "f:$A2+B$1 f:$A3+B$1", cvsText(SelectionEdit.fillCells(new Workbook.CellValue[]{frm("$A1+B$1")}, 2)));
+        check("fill of a formula takes the last cell", "f:A3 f:A4", cvsText(SelectionEdit.fillCells(new Workbook.CellValue[]{frm("B9"), frm("A2")}, 2)));
+        check("fill of an unsafe formula refused", null, SelectionEdit.fillCells(new Workbook.CellValue[]{frm("Sheet2!A1")}, 2));
+        check("fill of a formula with a name refused", null, SelectionEdit.fillCells(new Workbook.CellValue[]{frm("A1*TaxRate")}, 2));
+        check("fill of a formula that is not plain refused", null,
+                SelectionEdit.fillCells(new Workbook.CellValue[]{new Workbook.CellValue(Workbook.T_NUM, 1, null, "A1", false)}, 2));
+        check("fill of zero rows writes nothing", 0, SelectionEdit.fillCells(new Workbook.CellValue[]{num(1)}, 0).length);
+
+        // Shifts with a row or column move in both directions, and the $ parts stay.
+        check("shift down by two", "A3+B3", SelectionEdit.shiftFormula("A1+B1", 2, 0));
+        check("mixed locks with both offsets", "$A3+C$1", SelectionEdit.shiftFormula("$A1+B$1", 2, 1));
+        check("shift up keeps absolute", "$B$1", SelectionEdit.shiftFormula("$B$1", -1, -1));
+        check("shift left by one", "A1", SelectionEdit.shiftFormula("B1", 0, -1));
+        check("shift up by two", "C3", SelectionEdit.shiftFormula("C5", -2, 0));
+        check("shift up past row 1 refused", null, SelectionEdit.shiftFormula("C2", -2, 0));
+        check("shift keeps TRUE", "SUM(A2:A4)+TRUE", SelectionEdit.shiftFormula("SUM(A1:A3)+TRUE", 1, 0));
+        check("defined name refused", null, SelectionEdit.shiftFormula("TaxRate*A1", 1, 0));
+        check("name that looks like a cell refused", null, SelectionEdit.shiftFormula("Rate1*2", 1, 0));
+        check("function call is not a name", "ROUND(A2,2)", SelectionEdit.shiftFormula("ROUND(A1,2)", 1, 0));
+
+        // Paste of a copied cell: formulas move from where the cell was copied.
+        check("paste of a number is the same", "n:5", cvsText(new Workbook.CellValue[]{SelectionEdit.pasteValue(num(5), 3, 2)}));
+        check("paste of a formula moves it", "f:B3+C3", cvText(SelectionEdit.pasteValue(frm("A1+B1"), 2, 1)));
+        check("paste of an unsafe formula refused", null, SelectionEdit.pasteValue(frm("Sheet2!A1"), 2, 1));
+        check("paste above row 1 refused", null, SelectionEdit.pasteValue(frm("A1"), -1, 0));
+        check("paste of nothing is blank", "_", cvsText(new Workbook.CellValue[]{SelectionEdit.pasteValue(null, 1, 1)}));
+        check("paste into a range, in row order", "f:B3*2 f:C3*2 f:B4*2 f:C4*2",
+                cvsText(SelectionEdit.pasteRange(frm("A1*2"), 0, 0, SelectionEdit.rect(2, 1, 3, 2))));
+        check("paste of a number fills the range", "n:7 n:7 n:7", cvsText(SelectionEdit.pasteRange(num(7), 0, 0, SelectionEdit.rect(0, 0, 0, 2))));
+        check("paste into a range too big refused", null, SelectionEdit.pasteRange(num(1), 0, 0, SelectionEdit.rect(0, 0, 999, 999)));
+        check("paste of an unsafe formula into a range refused", null,
+                SelectionEdit.pasteRange(frm("A:A+1"), 0, 0, SelectionEdit.rect(0, 0, 1, 1)));
 
         // Column letters from their name.
         check("letters A", 0, SelectionEdit.colIndex("A"));

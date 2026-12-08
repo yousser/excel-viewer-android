@@ -26,6 +26,16 @@ public final class SelectionEdit {
     // A cell reference: optional $ before the column and the row. A name followed by a bracket is a function.
     private static final Pattern REF = Pattern.compile(
             "(?<![A-Za-z0-9_.])(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,7})(?![A-Za-z0-9_(.])");
+    // A bare word: a function name (when a bracket follows), a defined name, or TRUE and FALSE.
+    private static final Pattern WORD = Pattern.compile("(?<![A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_.]*");
+
+    /** Refusal shown when a formula cannot be moved without changing what it points to. */
+    public static final String REFUSE_FORMULA =
+            "لا يمكن نقل هذه المعادلة بأمان لأنها تشير إلى صفحة أخرى أو إلى عمود أو صف كامل أو إلى اسم محدد. لم يتغير شيء.";
+    /** Refusal shown when a fill or paste covers more cells than the limit. */
+    public static final String REFUSE_TOO_MANY = "الاختيار كبير جدا لهذه العملية. لم يتغير شيء.";
+    /** The most cells one fill or paste may write at once. */
+    public static final int MAX_FILL_CELLS = 20000;
 
     private SelectionEdit() {}
 
@@ -139,6 +149,7 @@ public final class SelectionEdit {
     private static String shiftSegment(String seg, int dRow, int dCol) {
         if (seg.indexOf('!') >= 0 || seg.indexOf('[') >= 0 || seg.indexOf('#') >= 0) return null;
         if (WHOLE_COL.matcher(seg).find() || WHOLE_ROW.matcher(seg).find()) return null;
+        if (hasName(seg)) return null;
         Matcher m = REF.matcher(seg);
         StringBuilder sb = new StringBuilder();
         int last = 0;
@@ -170,5 +181,93 @@ public final class SelectionEdit {
     /** True when a formula can be copied to another cell (the shift is safe and the text is not empty). */
     public static boolean copyable(String formula) {
         return shiftFormula(formula, 0, 0) != null;
+    }
+
+    /** True when the text outside cell references holds a defined name (a bare word that is not a function or TRUE or FALSE). */
+    static boolean hasName(String seg) {
+        String rest = REF.matcher(seg).replaceAll(" ");
+        Matcher m = WORD.matcher(rest);
+        while (m.find()) {
+            String w = m.group();
+            boolean call = m.end() < rest.length() && rest.charAt(m.end()) == '(';
+            if (!call && !"TRUE".equalsIgnoreCase(w) && !"FALSE".equalsIgnoreCase(w)) return true;
+        }
+        return false;
+    }
+
+    private static Workbook.CellValue formulaValue(String formula) {
+        return new Workbook.CellValue(Workbook.T_EMPTY, 0, null, formula, true);
+    }
+
+    /**
+     * The contents a fill down writes into count rows under a column of the selection. src holds the selected
+     * cells of that column, from the top row to the bottom one. Numbers with a simple step continue the step;
+     * anything else repeats the last cell, and a formula in it moves with the rows (relative references shift).
+     * Returns one content per row, or null when a formula cannot be moved safely (then nothing is written).
+     */
+    public static Workbook.CellValue[] fillCells(Workbook.CellValue[] src, int count) {
+        Workbook.CellValue[] out = new Workbook.CellValue[Math.max(0, count)];
+        if (out.length == 0 || src.length == 0) return out;
+        Workbook.CellValue last = src[src.length - 1];
+        boolean numeric = true;
+        Double[] nums = new Double[src.length];
+        for (int i = 0; i < src.length && numeric; i++) {
+            Workbook.CellValue v = src[i];
+            if (v == null || v.type != Workbook.T_NUM || v.formula != null) numeric = false;
+            else nums[i] = v.num;
+        }
+        Double step = numeric ? numberStep(nums) : null;
+        if (step != null && step != 0.0) {
+            for (int k = 0; k < out.length; k++) {
+                out[k] = new Workbook.CellValue(Workbook.T_NUM, roundSum(nums[nums.length - 1], step * (k + 1)), null, null, false);
+            }
+            return out;
+        }
+        if (last == null) {
+            for (int k = 0; k < out.length; k++) out[k] = Workbook.CellValue.EMPTY;
+            return out;
+        }
+        if (last.formula != null) {
+            if (!last.formulaPlain) return null;
+            for (int k = 0; k < out.length; k++) {
+                // The k-th row under the selection is k + 1 rows below the bottom selected row.
+                String f = shiftFormula(last.formula, k + 1, 0);
+                if (f == null) return null;
+                out[k] = formulaValue(f);
+            }
+            return out;
+        }
+        for (int k = 0; k < out.length; k++) out[k] = last;
+        return out;
+    }
+
+    /**
+     * The content for one cell when a copied cell is pasted dRow rows and dCol columns away from where it was
+     * copied. A formula moves with relative references. Null when a formula cannot be moved safely.
+     */
+    public static Workbook.CellValue pasteValue(Workbook.CellValue src, int dRow, int dCol) {
+        if (src == null) return Workbook.CellValue.EMPTY;
+        if (src.formula == null) return src;
+        if (!src.formulaPlain) return null;
+        String f = shiftFormula(src.formula, dRow, dCol);
+        return f == null ? null : formulaValue(f);
+    }
+
+    /**
+     * The contents for a whole target rectangle when one copied cell (at srcRow, srcCol) is pasted into it, in
+     * row order. Null when the rectangle is too big or a formula cannot be moved safely.
+     */
+    public static Workbook.CellValue[] pasteRange(Workbook.CellValue src, int srcRow, int srcCol, int[] target) {
+        if (!fits(target, MAX_FILL_CELLS)) return null;
+        int h = target[2] - target[0] + 1, w = target[3] - target[1] + 1;
+        Workbook.CellValue[] out = new Workbook.CellValue[h * w];
+        for (int r = 0; r < h; r++) {
+            for (int c = 0; c < w; c++) {
+                Workbook.CellValue v = pasteValue(src, target[0] + r - srcRow, target[1] + c - srcCol);
+                if (v == null) return null;
+                out[r * w + c] = v;
+            }
+        }
+        return out;
     }
 }
