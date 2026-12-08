@@ -21,6 +21,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.print.PrintManager;
+import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.text.Editable;
 import android.text.InputType;
@@ -29,6 +30,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.Menu;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -42,6 +44,7 @@ import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -1059,7 +1062,10 @@ public class MainActivity extends Activity implements GridView.Listener {
         return icon;
     }
 
-    /** One recent file: its type icon, name, folder, and a screen-only favourite star. Tapping the row opens the file in view mode. */
+    /**
+     * One recent file: its type icon, its title (the list label or the name), the path in light grey under it,
+     * a screen-only favourite star, and a three-dot menu. Tapping the row opens the file in view mode.
+     */
     private View recentRow(final RecentList.Entry e) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1069,23 +1075,21 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         TextView name = new TextView(this);
-        name.setText(e.name);
+        name.setText(e.title());
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         name.setTextColor(0xFF222222);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         name.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         texts.addView(name);
-        if (!e.folder.isEmpty()) {
-            TextView folder = new TextView(this);
-            folder.setText(e.folder);
-            folder.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            folder.setTextColor(0xFF777777);
-            folder.setSingleLine(true);
-            folder.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            folder.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
-            texts.addView(folder);
-        }
+        TextView path = new TextView(this);
+        path.setText(e.path());
+        path.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        path.setTextColor(0xFFA0A0A0);
+        path.setSingleLine(true);
+        path.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        path.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        texts.addView(path);
         row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         ImageView star = new ImageView(this);
         star.setImageDrawable(glyph(R.drawable.tb_star, e.favourite ? 0xFFF9A825 : 0xFF9E9E9E));
@@ -1098,6 +1102,13 @@ public class MainActivity extends Activity implements GridView.Listener {
             refreshStart();
         });
         row.addView(star);
+        ImageView dots = new ImageView(this);
+        dots.setImageDrawable(glyph(R.drawable.tb_dots, 0xFF9E9E9E));
+        dots.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        dots.setPadding(dp(12), dp(12), dp(12), dp(12));
+        dots.setContentDescription("خيارات الملف");
+        dots.setOnClickListener(v -> showRecentMenu(v, e));
+        row.addView(dots);
         row.setOnClickListener(v -> load(Uri.parse(e.uri)));
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
@@ -1106,6 +1117,121 @@ public class MainActivity extends Activity implements GridView.Listener {
         line.setBackgroundColor(0xFFEEEEEE);
         wrap.addView(line, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
         return wrap;
+    }
+
+    /** Opens the three-dot menu of one recent file, with its entries in the order of RecentMenu. */
+    private void showRecentMenu(View anchor, final RecentList.Entry e) {
+        final List<RecentMenu.Row> rows = RecentMenu.items();
+        PopupMenu pm = new PopupMenu(this, anchor);
+        for (int i = 0; i < rows.size(); i++) pm.getMenu().add(Menu.NONE, i, i, rows.get(i).label);
+        pm.setOnMenuItemClickListener(item -> {
+            switch (rows.get(item.getItemId()).action) {
+                case RENAME:
+                case RENAME_AGAIN: renameRecent(e); break;
+                case SHARE: shareRecent(e); break;
+                case PROPERTIES: showProperties(e); break;
+                case REMOVE: removeRecent(e); break;
+                default: break;
+            }
+            return true;
+        });
+        pm.show();
+    }
+
+    /** Asks for a new name in the recent list. Only the label in the list changes; the file on the phone keeps its name. */
+    private void renameRecent(final RecentList.Entry e) {
+        final EditText box = new EditText(this);
+        box.setSingleLine(true);
+        box.setText(e.title());
+        box.setSelectAllOnFocus(true);
+        TextView note = new TextView(this);
+        note.setText("يتغير الاسم في الملفات الأخيرة فقط، ولا يتغير اسم الملف على الجهاز.");
+        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        note.setTextColor(0xFF666666);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(20), dp(8), dp(20), 0);
+        col.addView(note);
+        col.addView(box);
+        new AlertDialog.Builder(this)
+                .setTitle("تغيير الاسم")
+                .setView(col)
+                .setPositiveButton("حفظ الاسم", (d, which) -> {
+                    if (!recent.rename(e.uri, box.getText().toString())) {
+                        Toast.makeText(this, "اكتب اسما غير فارغ", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    saveRecent();
+                    refreshStart();
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    /** Shares the original file, read-only, after checking that it can still be read. */
+    private void shareRecent(final RecentList.Entry e) {
+        final Uri uri = Uri.parse(e.uri);
+        new Thread(() -> {
+            final boolean ok = canRead(uri);
+            ui.post(() -> {
+                if (!ok) {
+                    Toast.makeText(this, "لا يمكن قراءة هذا الملف الآن، فلا يمكن مشاركته", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                try {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType(ShareFile.mimeFor(e.name));
+                    send.putExtra(Intent.EXTRA_STREAM, uri);
+                    send.setClipData(ClipData.newRawUri("", uri));
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(send, "مشاركة الملف عبر"));
+                } catch (RuntimeException ex) {
+                    Toast.makeText(this, "تعذر فتح قائمة المشاركة", Toast.LENGTH_LONG).show();
+                }
+            });
+        }).start();
+    }
+
+    /** True when the file can be opened for reading right now. */
+    private boolean canRead(Uri uri) {
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            return in != null;
+        } catch (IOException | RuntimeException ex) {
+            return false;
+        }
+    }
+
+    /** Shows the document properties: name, path, size and last change, read in the background. */
+    private void showProperties(final RecentList.Entry e) {
+        final Uri uri = Uri.parse(e.uri);
+        new Thread(() -> {
+            final long size = longValue(uri, OpenableColumns.SIZE);
+            final long modified = longValue(uri, DocumentsContract.Document.COLUMN_LAST_MODIFIED);
+            final String text = RecentMenu.propertiesText(e.name, e.title(), e.path(), size, modified);
+            ui.post(() -> new AlertDialog.Builder(this)
+                    .setTitle("خصائص المستند")
+                    .setMessage(text)
+                    .setPositiveButton("إغلاق", null)
+                    .show());
+        }).start();
+    }
+
+    /** One number a provider gives for a file, or -1 when it gives none. */
+    private long longValue(Uri uri, String column) {
+        try (Cursor c = getContentResolver().query(uri, new String[]{column}, null, null, null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getLong(0);
+        } catch (RuntimeException ex) {
+            // The provider does not give this value.
+        }
+        return -1;
+    }
+
+    /** Takes one file off the recent list only. The file itself is not touched. */
+    private void removeRecent(RecentList.Entry e) {
+        recent.remove(e.uri);
+        saveRecent();
+        refreshStart();
+        Toast.makeText(this, "أزلناه من الملفات الأخيرة، والملف نفسه لم يتغير", Toast.LENGTH_SHORT).show();
     }
 
     /** The start screen while no file is open; the grid screen with its bars once a file is open. */
