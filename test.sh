@@ -53,7 +53,8 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/test/com/hyv/excelviewer/xlsx/TypedInputTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/WesternDigitsTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/StyleEditTest.java" \
-    "$HERE/test/com/hyv/excelviewer/xlsx/FontEditTest.java"
+    "$HERE/test/com/hyv/excelviewer/xlsx/FontEditTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/HardeningTest.java"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.XlsxTest \
     "$HERE/test-data/sample.xlsx" "$OUT/roundtrip.xlsx"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.OpenChoiceTest
@@ -88,3 +89,4 @@ trap 'rm -rf "$OUT"' EXIT
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.WesternDigitsTest "$HERE/test-data/sample.xlsx"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.StyleEditTest "$HERE/test-data/sample.xlsx"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.FontEditTest "$HERE/test-data/sample.xlsx"
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.HardeningTest "$HERE/test-data/sample.xlsx"

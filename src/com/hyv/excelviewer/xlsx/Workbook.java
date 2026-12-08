@@ -133,9 +133,18 @@ public final class Workbook {
 
     public static long key(int r, int c) { return ((long) r << 14) | c; }
 
+    /** Most bytes one part may hold once unpacked, and most for the whole file. Bigger files are refused. */
+    static final int MAX_PART_BYTES = 25 * 1024 * 1024;
+    static final long MAX_TOTAL_BYTES = 100L * 1024 * 1024;
+
     public static Workbook load(byte[] data) throws IOException {
+        return load(data, MAX_PART_BYTES, MAX_TOTAL_BYTES);
+    }
+
+    static Workbook load(byte[] data, int partLimit, long totalLimit) throws IOException {
         Workbook wb = new Workbook();
         wb.sourceSize = data.length;
+        long total = 0;
         try (ZipInputStream zin = new ZipInputStream(new ByteArrayInputStream(data))) {
             ZipEntry e;
             while ((e = zin.getNextEntry()) != null) {
@@ -143,7 +152,12 @@ public final class Workbook {
                 ByteArrayOutputStream bo = new ByteArrayOutputStream();
                 byte[] buf = new byte[65536];
                 int n;
-                while ((n = zin.read(buf)) > 0) bo.write(buf, 0, n);
+                while ((n = zin.read(buf)) > 0) {
+                    if (bo.size() + n > partLimit) throw new IOException("part too big");
+                    bo.write(buf, 0, n);
+                }
+                total += bo.size();
+                if (total > totalLimit) throw new IOException("file too big");
                 wb.entries.put(e.getName(), bo.toByteArray());
             }
         }
@@ -180,11 +194,15 @@ public final class Workbook {
             rels.put(r.getAttribute("Id"), r.getAttribute("Target"));
         }
         NodeList sl = wbDoc.getElementsByTagName("sheet");
+        boolean anyVisible = false;
+        for (int i = 0; i < sl.getLength(); i++) if (!hiddenSheet((Element) sl.item(i))) anyVisible = true;
         for (int i = 0; i < sl.getLength(); i++) {
             Element s = (Element) sl.item(i);
+            // Hidden sheets are not listed while a visible one exists. When every sheet is hidden, all of them stay.
+            if (anyVisible && hiddenSheet(s)) continue;
             String target = rels.get(relId(s));
             if (target == null) continue;
-            String path = target.startsWith("/") ? target.substring(1) : "xl/" + target;
+            String path = partPath(target);
             byte[] sb = entries.get(path);
             if (sb == null) continue;
             Sheet sh = new Sheet();
@@ -203,13 +221,41 @@ public final class Workbook {
         return b;
     }
 
+    /** A sheet Excel hides (hidden or veryHidden). */
+    static boolean hiddenSheet(Element s) {
+        String st = s.getAttribute("state");
+        return "hidden".equals(st) || "veryHidden".equals(st);
+    }
+
+    /** The part a sheet target names: absolute targets start at the root, the others are read from xl/. */
+    static String partPath(String target) {
+        String t = target.startsWith("/") ? target.substring(1) : "xl/" + target;
+        List<String> out = new ArrayList<>();
+        for (String seg : t.split("/")) {
+            if (seg.isEmpty() || seg.equals(".")) continue;
+            if (seg.equals("..")) {
+                if (!out.isEmpty()) out.remove(out.size() - 1);
+                continue;
+            }
+            out.add(seg);
+        }
+        return String.join("/", out);
+    }
+
     private static Document parseXml(byte[] b) throws Exception {
+        String text = new String(b, StandardCharsets.UTF_8);
+        // No part may declare a DTD: entity tricks are the usual way to blow a small file up, and none are needed.
+        if (text.contains("<!DOCTYPE")) throw new IOException("doctype refused");
         DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
         try {
             f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
         } catch (Exception ignored) {
         }
-        String text = new String(b, StandardCharsets.UTF_8);
+        try {
+            f.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        } catch (Exception ignored) {
+        }
+        f.setExpandEntityReferences(false);
         String plain = plainXml(text);
         byte[] src = plain == text ? b : plain.getBytes(StandardCharsets.UTF_8);
         return f.newDocumentBuilder().parse(new ByteArrayInputStream(src));
@@ -243,10 +289,23 @@ public final class Workbook {
         return "";
     }
 
-    private static String textOf(Element el) {
+    /**
+     * The text of a shared or inline string: its own text and the text of its runs. Phonetic hints (rPh) are
+     * left out, as Excel shows them only in the formula bar.
+     */
+    static String textOf(Element el) {
         StringBuilder sb = new StringBuilder();
-        NodeList tl = el.getElementsByTagName("t");
-        for (int i = 0; i < tl.getLength(); i++) sb.append(tl.item(i).getTextContent());
+        for (Node n = el.getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (!(n instanceof Element)) continue;
+            String name = n.getNodeName();
+            if (name.equals("t")) {
+                sb.append(n.getTextContent());
+            } else if (name.equals("r")) {
+                for (Node c = n.getFirstChild(); c != null; c = c.getNextSibling()) {
+                    if (c instanceof Element && c.getNodeName().equals("t")) sb.append(c.getTextContent());
+                }
+            }
+        }
         return sb.toString();
     }
 

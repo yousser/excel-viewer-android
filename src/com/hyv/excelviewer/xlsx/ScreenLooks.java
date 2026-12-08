@@ -26,8 +26,9 @@ public final class ScreenLooks {
 
     private final Map<Long, Look> looks = new HashMap<>();
 
-    private static long key(int sheet, int r, int c) {
-        return ((long) sheet << 32) | Workbook.key(r, c);
+    // Workbook.key takes up to 34 bits (rows go to 2^20, columns to 2^14), so the sheet starts above bit 40.
+    static long key(int sheet, int r, int c) {
+        return ((long) sheet << 40) | Workbook.key(r, c);
     }
 
     /** The changes for a cell, or null when there are none. */

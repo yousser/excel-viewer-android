@@ -72,6 +72,8 @@ public class MainActivity extends Activity implements GridView.Listener {
     private static final boolean DEBUG_VIEW_INFO = true;
 
     private static final String XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    // The most bytes read from a picked file; a bigger file is refused.
+    private static final int MAX_FILE_BYTES = 100 * 1024 * 1024;
     private static final int REQ_OPEN = 1, REQ_SAVE = 2;
     private static final String RECENT_PREFS = "recent", RECENT_KEY = "list";
 
@@ -574,6 +576,12 @@ public class MainActivity extends Activity implements GridView.Listener {
                         // The file is gone or no longer allowed: take it off the recent list.
                         recent.remove(uri.toString());
                         saveRecent();
+                        // The read permission kept for this file is not needed any more.
+                        try {
+                            getContentResolver().releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        } catch (RuntimeException ignored) {
+                            // The provider never granted it, or it is already gone.
+                        }
                         refreshStart();
                         Toast.makeText(this, "ما عاد هذا الملف يفتح، شيلناه من الملفات الأخيرة", Toast.LENGTH_LONG).show();
                     } else {
@@ -713,6 +721,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         searchRow.setVisibility(View.GONE);
         applyMode();
         updateReplaceRow();
+        useGridWeight();
         refreshStart();
         showScreen();
     }
@@ -1134,6 +1143,8 @@ public class MainActivity extends Activity implements GridView.Listener {
      */
     private void keepGridTall() {
         if (grid == null || wb == null) return;
+        // Until the screen has a height there is nothing to measure against; the layout listener calls this again.
+        if (screen.getHeight() <= 0) return;
         // The bars are measured child by child (the grid excluded), so they are right even while the grid has no height.
         int count = screen.getChildCount();
         int[] heights = new int[count];
@@ -1178,7 +1189,11 @@ public class MainActivity extends Activity implements GridView.Listener {
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
             byte[] buf = new byte[65536];
             int n;
-            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            while ((n = in.read(buf)) > 0) {
+                // A file this big is refused before it fills the memory of the phone.
+                if (bo.size() + n > MAX_FILE_BYTES) throw new IOException("file too big");
+                bo.write(buf, 0, n);
+            }
             return bo.toByteArray();
         }
     }
@@ -1944,6 +1959,10 @@ public class MainActivity extends Activity implements GridView.Listener {
         final boolean[] printed = {false};
         WebView page = new WebView(this);
         printView = page;
+        // The page only shows the sheet's own text, so scripts and file access stay off.
+        page.getSettings().setJavaScriptEnabled(false);
+        page.getSettings().setAllowFileAccess(false);
+        page.getSettings().setAllowContentAccess(false);
         page.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {

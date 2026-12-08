@@ -199,6 +199,7 @@ public class GridView extends View {
             layout();
             cache.clear();
             clampScroll();
+            invalidate();
         }
     }
 
