@@ -9,6 +9,9 @@ Icons used: device-floppy, menu-2, share, file-spreadsheet, arrow-back-up, arrow
 chevron-right, keyboard, arrows-join, color-swatch, letter-a, bold, search, layout-grid,
 arrow-autofit-width, pencil, check, plus, star, x, printer, file-type-pdf, photo.
 
+tb_file_word, tb_file_excel and tb_file_powerpoint use the Tabler file outline with a letter added
+for this app (W, X and P), in the same outline style.
+
 ----
 
 MIT License

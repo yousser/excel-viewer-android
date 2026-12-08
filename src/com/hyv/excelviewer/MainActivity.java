@@ -1043,12 +1043,29 @@ public class MainActivity extends Activity implements GridView.Listener {
         for (RecentList.Entry e : shown) startList.addView(recentRow(e));
     }
 
-    /** One recent file: name, folder, a screen-only favourite star. Tapping the row opens the file in view mode. */
+    /** The type icon of a recent file: Word, Excel or PowerPoint, in its own colour, with the kind as its description. */
+    private ImageView kindIcon(FileKind kind) {
+        int res;
+        switch (kind) {
+            case WORD: res = R.drawable.tb_file_word; break;
+            case POWERPOINT: res = R.drawable.tb_file_powerpoint; break;
+            default: res = R.drawable.tb_file_excel; break;
+        }
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(getResources().getDrawable(res, getTheme()));
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        icon.setPadding(dp(4), dp(4), dp(4), dp(4));
+        icon.setContentDescription(kind.description());
+        return icon;
+    }
+
+    /** One recent file: its type icon, name, folder, and a screen-only favourite star. Tapping the row opens the file in view mode. */
     private View recentRow(final RecentList.Entry e) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(8), dp(10), dp(4), dp(10));
+        row.addView(kindIcon(FileKind.of(e.name)), new LinearLayout.LayoutParams(dp(40), dp(40)));
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         TextView name = new TextView(this);
