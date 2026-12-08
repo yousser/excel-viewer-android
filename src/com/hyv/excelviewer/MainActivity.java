@@ -49,6 +49,7 @@ import android.widget.Toast;
 import com.hyv.excelviewer.xlsx.CellFormat;
 import com.hyv.excelviewer.xlsx.CellReplace;
 import com.hyv.excelviewer.xlsx.CellSearch;
+import com.hyv.excelviewer.xlsx.ColumnFilter;
 import com.hyv.excelviewer.xlsx.EntryKeyboard;
 import com.hyv.excelviewer.xlsx.ScreenLooks;
 import com.hyv.excelviewer.xlsx.Workbook;
@@ -1216,7 +1217,9 @@ public class MainActivity extends Activity implements GridView.Listener {
         grid.setLooks(looks, idx);
         nextBtn.setEnabled(wb.sheets.size() > 1);
         nextBtn.setAlpha(wb.sheets.size() > 1 ? 1f : 0.35f);
+        boolean wasFiltered = grid.filterColumn() >= 0;
         grid.setSheet(wb, sh);
+        if (wasFiltered) status.setText(wb.isDirty() ? "فيه تعديلات غير محفوظة" : "");
         valueBox.setTextDirection(sh.rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_FIRST_STRONG);
         for (int i = 0; i < tabs.getChildCount(); i++) {
             boolean on = SheetTabs.isSelected(i, idx);
@@ -1731,6 +1734,65 @@ public class MainActivity extends Activity implements GridView.Listener {
                 .setNegativeButton("إلغاء", null).show();
     }
 
+    /** The filter tile: turns a running filter off, or asks for a column. Only the rows on screen change; the file does not. */
+    private void toolFilter() {
+        if (wb == null || currentSheet() == null) return;
+        if (grid.filterColumn() >= 0) {
+            String what = ColumnFilter.headerName(wb, currentSheet(), grid.filterColumn());
+            new AlertDialog.Builder(this).setTitle("التصفية")
+                    .setMessage("التصفية شغالة على العمود «" + what + "» = «" + grid.filterValue() + "».\n\nالتصفية ما تغيرش الملف.")
+                    .setPositiveButton("رجّع كل الصفوف", (d, w) -> clearFilter())
+                    .setNeutralButton("اختار غيرها", (d, w) -> pickFilterColumn())
+                    .setNegativeButton("إلغاء", null).show();
+            return;
+        }
+        pickFilterColumn();
+    }
+
+    /** Lists the columns of the sheet by their header names; the pick goes on to its values. */
+    private void pickFilterColumn() {
+        final Workbook.Sheet sh = currentSheet();
+        final List<Integer> cols = ColumnFilter.columns(sh);
+        if (cols.isEmpty()) {
+            Toast.makeText(this, "ما فيه أعمدة تنفع للتصفية", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String[] names = new String[cols.size()];
+        for (int i = 0; i < names.length; i++) names[i] = ColumnFilter.headerName(wb, sh, cols.get(i));
+        new AlertDialog.Builder(this).setTitle("اختار العمود")
+                .setItems(names, (d, i) -> pickFilterValue(cols.get(i)))
+                .setNegativeButton("إلغاء", null).show();
+    }
+
+    /** Lists the distinct values under the header of one column; picking one keeps only the rows with it. */
+    private void pickFilterValue(final int col) {
+        final Workbook.Sheet sh = currentSheet();
+        final List<String> vals = ColumnFilter.values(wb, sh, col);
+        if (vals.isEmpty()) {
+            Toast.makeText(this, "ما فيه قيم تحت عنوان هذا العمود", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String title = "القيم في «" + ColumnFilter.headerName(wb, sh, col) + "»";
+        if (vals.size() >= ColumnFilter.MAX_VALUES) title += "\nأول " + ColumnFilter.MAX_VALUES + " قيمة";
+        new AlertDialog.Builder(this).setTitle(title)
+                .setItems(vals.toArray(new String[0]), (d, i) -> applyFilter(col, vals.get(i)))
+                .setNegativeButton("إلغاء", null).show();
+    }
+
+    /** Keeps the header and the rows whose cell shows value; the status line says what is on. */
+    private void applyFilter(int col, String value) {
+        grid.setRowFilter(col, value);
+        String what = ColumnFilter.headerName(wb, currentSheet(), col);
+        status.setText("التصفية شغالة: العمود «" + what + "» = «" + value + "»، ظهر " + grid.shownDataRows()
+                + " صف. التصفية ما تغيرش الملف.");
+    }
+
+    /** Shows every row again. */
+    private void clearFilter() {
+        grid.setRowFilter(-1, null);
+        status.setText(wb.isDirty() ? "فيه تعديلات غير محفوظة" : "");
+    }
+
     /** Rotates the screen between portrait and landscape. */
     private void toggleRotate() {
         boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
@@ -1924,7 +1986,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolTiles(body,
                 toolTile(sheet, ToolsPanel.Control.VIEW_FULL_SCREEN, R.drawable.tb_arrows_maximize, "ملء الشاشة", () -> toggleFullScreen()),
                 toolTile(sheet, ToolsPanel.Control.VIEW_ROTATE, R.drawable.tb_rotate, "تدوير الشاشة", () -> toggleRotate()),
-                toolTile(sheet, ToolsPanel.Control.VIEW_FILTER, R.drawable.tb_filter, "التصفية", () -> { }),
+                toolTile(sheet, ToolsPanel.Control.VIEW_FILTER, R.drawable.tb_filter, "التصفية", () -> toolFilter()),
                 toolTile(sheet, ToolsPanel.Control.VIEW_SEARCH, R.drawable.tb_search, "بحث واستبدال", () -> toggleSearch()));
 
         LinearLayout card = toolCard(body);
@@ -1978,12 +2040,12 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_HYPERLINK, "ارتباط تشعبي", R.drawable.tb_arrows_join, () -> { }, KIND_CHEVRON, false);
     }
 
-    /** The Data tab: the sort tiles work; the filter tile, and the rows below it, do not yet. */
+    /** The Data tab: the sort and filter tiles work; the rows below them do not yet. */
     private void toolsData(final Dialog sheet, LinearLayout body) {
         toolTiles(body,
                 toolTile(sheet, ToolsPanel.Control.SORT_ASC, R.drawable.tb_sort_ascending, "عائم لأسفل", () -> toolSort(true)),
                 toolTile(sheet, ToolsPanel.Control.SORT_DESC, R.drawable.tb_sort_descending, "عائم لأعلى", () -> toolSort(false)),
-                toolTile(sheet, ToolsPanel.Control.TABLE_FILTER, R.drawable.tb_filter, "التصفية", () -> { }));
+                toolTile(sheet, ToolsPanel.Control.TABLE_FILTER, R.drawable.tb_filter, "التصفية", () -> toolFilter()));
 
         LinearLayout card = toolCard(body);
         toolListRow(sheet, card, ToolsPanel.Control.DUPLICATES, "تمييز/إزالة التكرارات", R.drawable.tb_copy, () -> { }, KIND_PLAIN, false);
