@@ -1678,15 +1678,12 @@ public class MainActivity extends Activity implements GridView.Listener {
     private static final int PANEL_LABEL = 0xFF666666;
     private static final int PANEL_GREEN = 0xFF217346;
 
-    /** The tab of the tools panel that is open now, so a tap knows whether it closes the panel. */
-    private int toolsTab = ToolsPanel.HOME_TAB;
-
     /**
-     * A tap in the tools panel: on the Home tab a pick keeps the panel open; on the other tabs a working control
-     * closes it; a greyed control says it is not supported yet; a working one then runs.
+     * A tap in the tools panel: a pick keeps the panel open, except the keyboard and the screen rotation, which close it
+     * (see ToolsPanel.closesOnPick); a greyed control says why it is not supported yet and keeps the panel open; a working one then runs.
      */
     private void toolTap(final Dialog sheet, ToolsPanel.Control c, Runnable act) {
-        if (ToolsPanel.closesOnPick(toolsTab, c)) sheet.dismiss();
+        if (ToolsPanel.closesOnPick(c)) sheet.dismiss();
         if (!ToolsPanel.supported(c)) {
             Toast.makeText(this, ToolsPanel.reason(c), Toast.LENGTH_SHORT).show();
             return;
@@ -2714,7 +2711,6 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** Opens one tab of the tools panel: the tab strip on top, then the tab's body. */
     private void showTools(int tab) {
         if (wb == null || grid == null || !grid.hasSheet()) return;
-        toolsTab = tab;
         if (toolsSheet != null) {
             toolsSheet.dismiss();
             toolsSheet = null;

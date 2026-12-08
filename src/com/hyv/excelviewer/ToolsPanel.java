@@ -102,11 +102,13 @@ public final class ToolsPanel {
     }
 
     /**
-     * True when a tap on the control closes the panel. On the Home tab a pick never closes it, so the panel stays open.
-     * On the other tabs only a working control closes it, as before.
+     * True when a tap on the control closes the panel. A pick keeps the panel open on every tab, a greyed control included,
+     * except the two picks that need the whole screen: the keyboard (the typing box would sit under the panel) and the
+     * screen rotation (the panel's height is set for the screen it opened on, so it must close before the turn).
+     * Nothing else closes it; the close icon and the tab strip still do.
      */
-    public static boolean closesOnPick(int tab, Control c) {
-        return tab != HOME_TAB && supported(c);
+    public static boolean closesOnPick(Control c) {
+        return supported(c) && (c == Control.KEYBOARD || c == Control.VIEW_ROTATE);
     }
 
     /** True when a tab can be opened: all four tabs open, the Home tab first. */
