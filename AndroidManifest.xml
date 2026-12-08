@@ -3,6 +3,7 @@
     package="com.hyv.excelviewer">
     <application
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="عارض إكسل"
         android:supportsRtl="true"
         android:allowBackup="false"
