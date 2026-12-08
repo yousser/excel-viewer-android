@@ -1684,9 +1684,46 @@ public class MainActivity extends Activity implements GridView.Listener {
     }
 
     private void toolWrap(boolean on) {
+        toolShownSet(on ? "تم تفعيل التفاف النص" : "تم إيقاف التفاف النص", l -> l.wrap = on);
+    }
+
+    /** The note that goes with every change that only shows on this screen. */
+    private static final String SHOWN_ONLY = "للعرض هنا بس، ما يتكتبش في الملف";
+
+    /** The style of a cell as the member sees it: the file's style with the screen-only changes applied. */
+    private Workbook.Style shownStyle(int r, int c) {
+        return ScreenLooks.apply(wb.styleAt(currentSheet(), r, c), looks.get(sheetIndex, r, c));
+    }
+
+    /** Applies a screen-only change to the marked range, or the selected cell, and says it is for this view only. */
+    private void toolShownSet(String done, java.util.function.Consumer<ScreenLooks.Look> change) {
         int[] g = toolRange();
-        toolDone(wb.setWrap(currentSheet(), g[0], g[1], g[2], g[3], on), on ? "تم تفعيل التفاف النص" : "تم إيقاف التفاف النص",
-                "ما تبدلش شي في التفاف النص");
+        if (!looks.setRange(sheetIndex, g[0], g[1], g[2], g[3], change)) {
+            Toast.makeText(this, "المنطقة كبيرة أوي، اختار منطقة أصغر", Toast.LENGTH_LONG).show();
+            return;
+        }
+        toolShownDone(done);
+    }
+
+    private void toolShownDone(String done) {
+        lookChanged();
+        status.setText((wb.isDirty() ? "فيه تعديلات غير محفوظة. " : "") + SHOWN_ONLY);
+        Toast.makeText(this, done + ". " + SHOWN_ONLY, Toast.LENGTH_LONG).show();
+    }
+
+    private void toolAlign(String halign, String name) {
+        toolShownSet("تم تغيير المحاذاة إلى " + name, l -> l.halign = halign);
+    }
+
+    /** Drops the screen-only changes in the marked range or the selected cell; the file's own look shows again. */
+    private void toolClearShown() {
+        if (wb == null) return;
+        int[] g = toolRange();
+        if (!looks.clearRange(sheetIndex, g[0], g[1], g[2], g[3])) {
+            Toast.makeText(this, "المنطقة كبيرة أوي، اختار منطقة أصغر", Toast.LENGTH_LONG).show();
+            return;
+        }
+        toolShownDone("تم مسح التنسيق المعروض هنا");
     }
 
     private void toolMerge() {
@@ -1815,7 +1852,7 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** The Home tab body: the font section, the format painter, then the sections restored from the earlier Home tab, and the range line last. */
     private void toolsHome(final Dialog sheet, LinearLayout body) {
-        final Workbook.Style st = wb.styleAt(currentSheet(), grid.selRow(), grid.selCol());
+        final Workbook.Style st = shownStyle(grid.selRow(), grid.selCol());
 
         // Font. The rows read left to right on the screen, as in the reference picture.
         toolHeading(body, ToolsPanel.SECTIONS[0]);
@@ -1885,20 +1922,20 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolAdd(pr, painterText);
         toolFixed(pr, toolIcon(sheet, ToolsPanel.Control.FORMAT_PAINTER, R.drawable.tb_paint, PANEL_INK, () -> { }, "تنسيق الرسام"), dp(44));
 
-        // Fill colour: not in the model yet, greyed.
+        // Fill colour: shown on this screen only, never written into the file.
         toolHeading(body, ToolsPanel.SECTIONS[2]);
         LinearLayout fill = toolCard(body);
         LinearLayout fr = toolRow(fill);
-        toolAdd(fr, toolIcon(sheet, ToolsPanel.Control.FILL_COLOUR, R.drawable.tb_bucket, PANEL_INK, () -> { }, "لون التعبئة"));
-        toolAdd(fr, toolIcon(sheet, ToolsPanel.Control.FILL_COLOUR, R.drawable.tb_circle_off, PANEL_INK, () -> { }, "بلا تعبئة"));
+        toolAdd(fr, toolIcon(sheet, ToolsPanel.Control.FILL_COLOUR, R.drawable.tb_bucket, PANEL_INK, () -> pickRangeFill(), "لون التعبئة"));
+        toolAdd(fr, toolIcon(sheet, ToolsPanel.Control.FILL_COLOUR, R.drawable.tb_circle_off, PANEL_INK, () -> toolShownSet("تم إزالة التعبئة", l -> l.fillColor = 0), "بلا تعبئة"));
 
-        // Alignment and indent: not in the model yet, greyed.
+        // Alignment: left, centre and right are shown on this screen only; the vertical ones and indent stay greyed.
         toolHeading(body, ToolsPanel.SECTIONS[3]);
         LinearLayout align = toolCard(body);
         LinearLayout a1 = toolRow(align);
-        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_LEFT, R.drawable.tb_align_left, PANEL_INK, () -> { }, "محاذاة يسار"));
-        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_CENTER, R.drawable.tb_align_center, PANEL_INK, () -> { }, "توسيط"));
-        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_RIGHT, R.drawable.tb_align_right, PANEL_INK, () -> { }, "محاذاة يمين"));
+        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_LEFT, R.drawable.tb_align_left, PANEL_INK, () -> toolAlign("left", "يسار"), "محاذاة يسار"));
+        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_CENTER, R.drawable.tb_align_center, PANEL_INK, () -> toolAlign("center", "وسط"), "توسيط"));
+        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_RIGHT, R.drawable.tb_align_right, PANEL_INK, () -> toolAlign("right", "يمين"), "محاذاة يمين"));
         toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_TOP, R.drawable.tb_layout_align_top, PANEL_INK, () -> { }, "محاذاة فوق"));
         LinearLayout a2 = toolRow(align);
         toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.ALIGN_MIDDLE, R.drawable.tb_layout_align_middle, PANEL_INK, () -> { }, "محاذاة وسط"));
@@ -1948,8 +1985,8 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolListRow(sheet, cellList, ToolsPanel.Control.INSERT_CELL, "إدراج خلايا", R.drawable.tb_square_plus, () -> { }, KIND_CHEVRON, false);
         toolListRow(sheet, cellList, ToolsPanel.Control.DELETE_CELL, "حذف خلايا", R.drawable.tb_x, () -> { }, KIND_CHEVRON, false);
         toolListRow(sheet, cellList, ToolsPanel.Control.CELL_STYLE, "نمط الخلية / إعدادات الخلفية", R.drawable.tb_layout_grid, () -> { }, KIND_CHEVRON, false);
-        toolListRow(sheet, cellList, ToolsPanel.Control.FILL_COLOUR, "تعبئة", R.drawable.tb_bucket, () -> { }, KIND_CHEVRON, false);
-        toolListRow(sheet, cellList, ToolsPanel.Control.CELL_CLEAR, "مسح", R.drawable.tb_eraser, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, cellList, ToolsPanel.Control.FILL_COLOUR, "تعبئة", R.drawable.tb_bucket, () -> pickRangeFill(), KIND_CHEVRON, false);
+        toolListRow(sheet, cellList, ToolsPanel.Control.CELL_CLEAR, "مسح", R.drawable.tb_eraser, () -> toolClearShown(), KIND_CHEVRON, false);
         toolListRow(sheet, cellList, ToolsPanel.Control.CELL_PROTECT, "حماية الخلايا", R.drawable.tb_lock, () -> { }, KIND_CHEVRON, false);
 
         // Rows and columns: inserting and deleting are not in the app yet, so greyed.
@@ -2529,6 +2566,18 @@ public class MainActivity extends Activity implements GridView.Listener {
                 .setItems(ScreenLooks.FILL_NAMES, (d, which) -> {
                     looks.setFillColour(sheetIndex, grid.selRow(), grid.selCol(), ScreenLooks.FILL_COLOURS[which]);
                     lookChanged();
+                })
+                .show();
+    }
+
+    /** Pick a fill from the palette for the marked range or the selected cell. Screen only. */
+    private void pickRangeFill() {
+        if (wb == null) return;
+        new AlertDialog.Builder(this)
+                .setTitle("لون التعبئة")
+                .setItems(ScreenLooks.FILL_NAMES, (d, which) -> {
+                    int colour = ScreenLooks.FILL_COLOURS[which];
+                    toolShownSet("تم تغيير لون التعبئة", l -> l.fillColor = colour);
                 })
                 .show();
     }
