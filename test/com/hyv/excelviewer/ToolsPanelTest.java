@@ -54,12 +54,13 @@ public final class ToolsPanelTest {
                 Control.VIEW_HIGHLIGHT, Control.VIEW_HIDE_GRID, Control.SORT_ASC, Control.SORT_DESC,
                 Control.VIEW_TOTALS, Control.VIEW_HIDE_HEADINGS, Control.AUTO_SUM, Control.VIEW_FREEZE,
                 Control.VIEW_FILTER, Control.TABLE_FILTER, Control.DATA_NAME,
-                Control.VIEW_SHOW_SHEET, Control.DUPLICATES};
+                Control.VIEW_SHOW_SHEET, Control.DUPLICATES,
+                Control.ALIGN_TOP, Control.ALIGN_MIDDLE, Control.ALIGN_BOTTOM, Control.FORMAT_PAINTER};
         for (Control c : working) check(ToolsPanel.supported(c), c + " works");
 
         // Controls the app cannot do yet are greyed.
-        Control[] greyed = {Control.SUBSCRIPT, Control.SUPERSCRIPT, Control.FONT_NAME, Control.FORMAT_PAINTER,
-                Control.ALIGN_TOP, Control.ALIGN_MIDDLE, Control.ALIGN_BOTTOM, Control.INDENT_LESS,
+        Control[] greyed = {Control.SUBSCRIPT, Control.SUPERSCRIPT, Control.FONT_NAME,
+                Control.INDENT_LESS,
                 Control.INDENT_MORE, Control.CELL_FORMAT_MORE, Control.ROW_ADD, Control.ROW_DELETE,
                 Control.COLUMN_ADD, Control.COLUMN_DELETE,
                 Control.DELETE_CELL, Control.CELL_STYLE, Control.CELL_PROTECT,

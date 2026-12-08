@@ -1479,29 +1479,34 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** Bold, italic, underline or strike-through for the range: the opposite of the selected cell's state. */
     private void toolFontFlag(Workbook.FontFlag flag, String name) {
-        int[] g = toolRange();
-        Workbook.Style s = wb.styleAt(currentSheet(), grid.selRow(), grid.selCol());
+        Workbook.Style s = shownStyle(grid.selRow(), grid.selCol());
         boolean cur = flag == Workbook.FontFlag.BOLD ? s.bold : flag == Workbook.FontFlag.ITALIC ? s.italic
                 : flag == Workbook.FontFlag.UNDERLINE ? s.underline : s.strike;
-        boolean on = !cur;
-        toolDone(wb.setFontFlag(currentSheet(), g[0], g[1], g[2], g[3], flag, on),
-                on ? "تم تفعيل " + name : "تم إيقاف " + name, "ما تبدلش شي في هاد الخانات");
+        final boolean on = !cur;
+        toolShownSet(on ? "تم تفعيل " + name : "تم إيقاف " + name, l -> {
+            if (flag == Workbook.FontFlag.BOLD) l.bold = on;
+            else if (flag == Workbook.FontFlag.ITALIC) l.italic = on;
+            else if (flag == Workbook.FontFlag.UNDERLINE) l.underline = on;
+            else l.strike = on;
+        });
     }
 
     /** The font size one step bigger or smaller than the selected cell's, kept between 6 and 72 points. */
     private void toolFontSize(int step) {
-        int[] g = toolRange();
-        Workbook.Style s = wb.styleAt(currentSheet(), grid.selRow(), grid.selCol());
-        int next = Math.max(6, Math.min(72, Math.round(s.fontSize) + step));
-        toolDone(wb.setFontSize(currentSheet(), g[0], g[1], g[2], g[3], next), "تم تغيير حجم الخط: " + next,
-                step > 0 ? "الخط وصل للحجم الكبير الممكن (72)" : "الخط وصل للحجم الصغير الممكن (6)");
+        Workbook.Style s = shownStyle(grid.selRow(), grid.selCol());
+        int cur = Math.round(s.fontSize);
+        final int next = Math.max(6, Math.min(72, cur + step));
+        if (next == cur) {
+            Toast.makeText(this, step > 0 ? "الخط وصل للحجم الكبير الممكن (72)" : "الخط وصل للحجم الصغير الممكن (6)",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        toolShownSet("تم تغيير حجم الخط: " + next, l -> l.fontSize = (float) next);
     }
 
     /** The font colour for the range. */
     private void toolFontColor(int argb, String name) {
-        int[] g = toolRange();
-        toolDone(wb.setFontColor(currentSheet(), g[0], g[1], g[2], g[3], argb), "تم تغيير لون الخط إلى " + name,
-                "الخانات فيها هاد اللون أصلا");
+        toolShownSet("تم تغيير لون الخط إلى " + name, l -> l.fontColor = argb);
     }
 
     /** The keyboard icon in the tools panel: the panel has closed, and the keyboard opens for the selected cell. */
@@ -1667,19 +1672,19 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     private void toolBorders(Workbook.BorderMode mode) {
         int[] g = toolRange();
-        toolDone(wb.setBorders(currentSheet(), g[0], g[1], g[2], g[3], mode), "تم وضع الحدود",
+        toolModelDone(wb.setBorders(currentSheet(), g[0], g[1], g[2], g[3], mode), "تم وضع الحدود",
                 "ما تبدلش شي في الحدود، الخانات فيها حدود بحال هذا");
     }
 
     private void toolFormat(String code) {
         int[] g = toolRange();
-        toolDone(wb.setNumberFormat(currentSheet(), g[0], g[1], g[2], g[3], code), "تم تغيير شكل الرقم",
+        toolModelDone(wb.setNumberFormat(currentSheet(), g[0], g[1], g[2], g[3], code), "تم تغيير شكل الرقم",
                 "ما تبدلش شي، الخانات كاينة بهاد الشكل أصلا");
     }
 
     private void toolDecimal(boolean more) {
         int[] g = toolRange();
-        toolDone(wb.changeDecimals(currentSheet(), g[0], g[1], g[2], g[3], more), "تم تغيير الأرقام العشرية",
+        toolModelDone(wb.changeDecimals(currentSheet(), g[0], g[1], g[2], g[3], more), "تم تغيير الأرقام العشرية",
                 "ما يمكن تغيير الأرقام العشرية في هذه الخانات");
     }
 
@@ -1689,6 +1694,20 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** The note that goes with every change that only shows on this screen. */
     private static final String SHOWN_ONLY = "للعرض هنا بس، ما يتكتبش في الملف";
+
+    /** The note for a change written into the workbook copy in memory, which the original file does not get. */
+    private static final String MODEL_NOTE = "ما يتحفظش في الملف الأصلي";
+
+    /** Like toolDone, for a change written into the workbook model: the status and the toast say it is not saved to the file. */
+    private void toolModelDone(boolean changed, String done, String notDone) {
+        if (changed) {
+            grid.refresh();
+            status.setText("فيه تعديلات: " + MODEL_NOTE);
+            Toast.makeText(this, done + ". " + MODEL_NOTE, Toast.LENGTH_LONG).show();
+        } else {
+            Toast.makeText(this, notDone, Toast.LENGTH_LONG).show();
+        }
+    }
 
     /** The style of a cell as the member sees it: the file's style with the screen-only changes applied. */
     private Workbook.Style shownStyle(int r, int c) {
@@ -1715,6 +1734,22 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolShownSet("تم تغيير المحاذاة إلى " + name, l -> l.halign = halign);
     }
 
+    /** Vertical alignment for the range, on screen only: "top", "center" or "bottom". */
+    private void toolVAlign(String valign, String name) {
+        toolShownSet("تم تغيير المحاذاة العمودية إلى " + name, l -> l.valign = valign);
+    }
+
+    /** Copies the display format of the selected cell (font, fill, alignment, wrap) to the marked range, on screen only. */
+    private void toolFormatPainter() {
+        if (wb == null) return;
+        if (rangeR < 0) {
+            Toast.makeText(this, "علّم المنطقة اللي تبغي تنسخ لها التنسيق أول", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final Workbook.Style src = shownStyle(grid.selRow(), grid.selCol());
+        toolShownSet("تم نسخ التنسيق للمنطقة المعلّمة", l -> ScreenLooks.copyLook(src, l));
+    }
+
     /** Drops the screen-only changes in the marked range or the selected cell; the file's own look shows again. */
     private void toolClearShown() {
         if (wb == null) return;
@@ -1732,14 +1767,14 @@ public class MainActivity extends Activity implements GridView.Listener {
             rangeR = -1;
             rangeC = -1;
             grid.clearPickedArea();
-            toolDone(true, "تم دمج الخلايا", "");
+            toolModelDone(true, "تم دمج الخلايا", "");
         } else {
             Toast.makeText(this, "ما يمكن الدمج هنا: اختار أكثر من خانة، وخلي غير الخانة الأولى فيها قيمة", Toast.LENGTH_LONG).show();
         }
     }
 
     private void toolUnmerge() {
-        toolDone(wb.unmergeAt(currentSheet(), grid.selRow(), grid.selCol()), "تم فك الدمج", "هذه الخانة ما فيها دمج");
+        toolModelDone(wb.unmergeAt(currentSheet(), grid.selRow(), grid.selCol()), "تم فك الدمج", "هذه الخانة ما فيها دمج");
     }
 
     /** Sorts the marked range by the column of the selected cell (or its first column when the cell is outside). */
@@ -1753,7 +1788,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         int ca = Math.min(g[1], g[3]), cb = Math.max(g[1], g[3]);
         int keyCol = grid.selCol() >= ca && grid.selCol() <= cb ? grid.selCol() : ca;
         boolean changed = wb.sortRows(currentSheet(), ra, ca, rb, cb, keyCol, ascending);
-        toolDone(changed, "تم ترتيب المنطقة", "ما تبدلش شي: المنطقة مرتبة أصلا، أو فيها معادلات");
+        toolModelDone(changed, "تم ترتيب المنطقة", "ما تبدلش شي: المنطقة مرتبة أصلا، أو فيها معادلات");
     }
 
     /** Go to a cell typed by the member, such as B12. */
@@ -1917,10 +1952,10 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolHeading(body, ToolsPanel.SECTIONS[1]);
         LinearLayout painter = toolCard(body);
         LinearLayout pr = toolRow(painter);
-        TextView painterText = toolText(sheet, ToolsPanel.Control.FORMAT_PAINTER, "تنسيق الرسام", () -> { });
+        TextView painterText = toolText(sheet, ToolsPanel.Control.FORMAT_PAINTER, "تنسيق الرسام", () -> toolFormatPainter());
         painterText.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         toolAdd(pr, painterText);
-        toolFixed(pr, toolIcon(sheet, ToolsPanel.Control.FORMAT_PAINTER, R.drawable.tb_paint, PANEL_INK, () -> { }, "تنسيق الرسام"), dp(44));
+        toolFixed(pr, toolIcon(sheet, ToolsPanel.Control.FORMAT_PAINTER, R.drawable.tb_paint, PANEL_INK, () -> toolFormatPainter(), "تنسيق الرسام"), dp(44));
 
         // Fill colour: shown on this screen only, never written into the file.
         toolHeading(body, ToolsPanel.SECTIONS[2]);
@@ -1936,10 +1971,10 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_LEFT, R.drawable.tb_align_left, PANEL_INK, () -> toolAlign("left", "يسار"), "محاذاة يسار"));
         toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_CENTER, R.drawable.tb_align_center, PANEL_INK, () -> toolAlign("center", "وسط"), "توسيط"));
         toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_RIGHT, R.drawable.tb_align_right, PANEL_INK, () -> toolAlign("right", "يمين"), "محاذاة يمين"));
-        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_TOP, R.drawable.tb_layout_align_top, PANEL_INK, () -> { }, "محاذاة فوق"));
+        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_TOP, R.drawable.tb_layout_align_top, PANEL_INK, () -> toolVAlign("top", "فوق"), "محاذاة فوق"));
         LinearLayout a2 = toolRow(align);
-        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.ALIGN_MIDDLE, R.drawable.tb_layout_align_middle, PANEL_INK, () -> { }, "محاذاة وسط"));
-        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.ALIGN_BOTTOM, R.drawable.tb_layout_align_bottom, PANEL_INK, () -> { }, "محاذاة تحت"));
+        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.ALIGN_MIDDLE, R.drawable.tb_layout_align_middle, PANEL_INK, () -> toolVAlign("center", "وسط"), "محاذاة وسط"));
+        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.ALIGN_BOTTOM, R.drawable.tb_layout_align_bottom, PANEL_INK, () -> toolVAlign("bottom", "تحت"), "محاذاة تحت"));
         toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.INDENT_LESS, R.drawable.tb_indent_decrease, PANEL_INK, () -> { }, "تقليل المسافة"));
         toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.INDENT_MORE, R.drawable.tb_indent_increase, PANEL_INK, () -> { }, "زيادة المسافة"));
 

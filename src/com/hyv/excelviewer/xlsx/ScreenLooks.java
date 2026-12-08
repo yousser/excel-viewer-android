@@ -25,6 +25,11 @@ public final class ScreenLooks {
         public Boolean wrap;
         /** "left", "center" or "right"; null keeps the file's alignment. */
         public String halign;
+        public Boolean italic, underline, strike;
+        /** "top", "center" or "bottom"; null keeps the file's vertical alignment. */
+        public String valign;
+        /** Font size in points; null keeps the file's size. */
+        public Float fontSize;
     }
 
     /** The most cells one range change may touch. Bigger ranges are refused, as the workbook refuses them. */
@@ -102,6 +107,28 @@ public final class ScreenLooks {
         if (look.fillColor != null) s.fillColor = look.fillColor;
         if (look.wrap != null) s.wrap = look.wrap;
         if (look.halign != null) s.halign = look.halign;
+        if (look.italic != null) s.italic = look.italic;
+        if (look.underline != null) s.underline = look.underline;
+        if (look.strike != null) s.strike = look.strike;
+        if (look.valign != null) s.valign = look.valign;
+        if (look.fontSize != null) s.fontSize = look.fontSize;
         return s;
+    }
+
+    /**
+     * Sets a look to the display format of a source cell (font, fill, alignment, wrap), for the format painter.
+     * Number formats and borders are not shown on screen, so they are not copied.
+     */
+    public static void copyLook(Workbook.Style src, Look dst) {
+        dst.bold = src.bold;
+        dst.italic = src.italic;
+        dst.underline = src.underline;
+        dst.strike = src.strike;
+        dst.fontColor = src.fontColor;
+        dst.fillColor = src.fillColor;
+        dst.wrap = src.wrap;
+        dst.halign = src.halign;
+        dst.valign = src.valign;
+        dst.fontSize = src.fontSize;
     }
 }

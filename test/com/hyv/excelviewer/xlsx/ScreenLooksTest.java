@@ -101,6 +101,52 @@ public final class ScreenLooksTest {
         check("huge range left alone", null, rs.get(2, 500, 500));
         check("huge clear refused", false, rs.clearRange(2, 0, 0, 1000, 1000));
 
+        // Italic, underline, strike, vertical alignment and font size: shown on the copy only.
+        ScreenLooks vs = new ScreenLooks();
+        Workbook.Style base = new Workbook.Style();
+        check("italic file off", false, base.italic);
+        check("look italic set", true, vs.setRange(4, 2, 2, 2, 2, l -> l.italic = true));
+        check("italic shows", true, ScreenLooks.apply(base, vs.get(4, 2, 2)).italic);
+        check("italic not in file", false, base.italic);
+        check("underline and strike set", true, vs.setRange(4, 2, 2, 2, 2, l -> { l.underline = true; l.strike = true; }));
+        Workbook.Style us = ScreenLooks.apply(base, vs.get(4, 2, 2));
+        check("underline shows", true, us.underline);
+        check("strike shows", true, us.strike);
+        check("range valign set", true, vs.setRange(4, 3, 3, 3, 4, l -> l.valign = "center"));
+        check("valign center shows", "center", ScreenLooks.apply(base, vs.get(4, 3, 4)).valign);
+        check("valign file kept", "bottom", base.valign);
+        check("size set", true, vs.setRange(4, 5, 5, 5, 5, l -> l.fontSize = 18f));
+        check("size shows", 18f, ScreenLooks.apply(base, vs.get(4, 5, 5)).fontSize);
+        check("size file kept", 11f, base.fontSize);
+        check("size untouched cell", 11f, ScreenLooks.apply(base, vs.get(4, 6, 5)).fontSize);
+
+        // Format painter: the source's display format goes to the target; the file's number format and borders stay.
+        Workbook.Style srcStyle = new Workbook.Style();
+        srcStyle.bold = true;
+        srcStyle.italic = true;
+        srcStyle.fontColor = 0xFFE53935;
+        srcStyle.fillColor = 0xFFFFF176;
+        srcStyle.halign = "center";
+        srcStyle.valign = "top";
+        srcStyle.fontSize = 14f;
+        srcStyle.numFmtCode = "0.00";
+        srcStyle.borders = 15;
+        ScreenLooks.Look painted = new ScreenLooks.Look();
+        ScreenLooks.copyLook(srcStyle, painted);
+        Workbook.Style target = new Workbook.Style();
+        target.numFmtCode = "0%";
+        target.borders = 0;
+        Workbook.Style out = ScreenLooks.apply(target, painted);
+        check("painter bold", true, out.bold);
+        check("painter italic", true, out.italic);
+        check("painter font colour", 0xFFE53935, out.fontColor);
+        check("painter fill", 0xFFFFF176, out.fillColor);
+        check("painter align", "center", out.halign);
+        check("painter valign", "top", out.valign);
+        check("painter size", 14f, out.fontSize);
+        check("painter keeps number format", "0%", out.numFmtCode);
+        check("painter keeps borders", 0, out.borders);
+
         System.out.println("screen looks passed " + passes + ", failed " + failures);
         if (failures > 0) System.exit(1);
     }

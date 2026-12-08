@@ -58,6 +58,7 @@ public final class ToolsPanel {
     public static boolean supported(Control c) {
         switch (c) {
             case BOLD: case ITALIC: case UNDERLINE: case STRIKE:
+            case ALIGN_TOP: case ALIGN_MIDDLE: case ALIGN_BOTTOM: case FORMAT_PAINTER:
             case FONT_SIZE_UP: case FONT_SIZE_DOWN:
             case COLOUR_MORE: case COLOUR_BLUE: case COLOUR_GREEN: case COLOUR_ORANGE: case COLOUR_RED: case COLOUR_BLACK:
             case BORDER_NONE: case BORDER_ALL: case BORDER_OUTER: case BORDER_MORE:
