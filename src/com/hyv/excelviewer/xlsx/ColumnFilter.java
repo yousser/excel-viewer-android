@@ -88,7 +88,7 @@ public final class ColumnFilter {
     }
 
     /** The cells of one column below the header, in row order. */
-    private static List<Workbook.Cell> dataCells(Workbook.Sheet sh, int col) {
+    static List<Workbook.Cell> dataCells(Workbook.Sheet sh, int col) {
         List<Workbook.Cell> cells = new ArrayList<>();
         for (Workbook.Cell cell : sh.cells.values()) {
             if (cell.col == col && cell.row > HEADER_ROW) cells.add(cell);

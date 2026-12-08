@@ -45,6 +45,7 @@ public class GridView extends View {
     // A light tint over the selected row and column, under the text.
     private static final int BAND_TINT = 0x1A1A73E8;
     private static final int PICK_TINT = 0x331A73E8;
+    private static final int MARK_TINT = 0x66F9A825;
 
     private final float density;
     private final float zoom;
@@ -165,6 +166,8 @@ public class GridView extends View {
         filterCol = -1;
         filterValue = null;
         pickR1 = -1;
+        markCol = -1;
+        markRows = null;
         layout();
         selRow = shownNear(rowHidden, 0, 1);
         selCol = shownNear(colHidden, 0, 1);
@@ -238,6 +241,9 @@ public class GridView extends View {
 
     // The rectangle the user picked on this sheet (-1 when none).
     private int pickR1 = -1, pickC1, pickR2, pickC2;
+    // Rows marked as repeated values in one column (null when none).
+    private int markCol = -1;
+    private boolean[] markRows;
 
     public void setFitScreen(boolean on) {
         fitScreen = on;
@@ -566,6 +572,7 @@ public class GridView extends View {
         canvas.translate(dx, dy);
         drawBackgrounds(canvas, r0, r1, c0, c1);
         drawPicked(canvas);
+        drawMarked(canvas, r0, r1, c0, c1);
         if (highlightSelection) drawSelectionBands(canvas, r0, r1, c0, c1);
         drawCellText(canvas, r0, r1, c0, c1);
         drawSelection(canvas);
@@ -606,6 +613,31 @@ public class GridView extends View {
         fillP.setColor(PICK_TINT);
         canvas.drawRect(bounds(pickR1, pickC1, pickR2, pickC2), fillP);
     }
+
+    /** Tints one column's cells on the rows marked true (repeated values); the marks never change the file. */
+    private void drawMarked(Canvas canvas, int r0, int r1, int c0, int c1) {
+        if (markRows == null || markCol < c0 || markCol > c1 || colHidden[markCol]) return;
+        fillP.setColor(MARK_TINT);
+        for (int r = r0; r <= r1 && r < markRows.length; r++) {
+            if (markRows[r] && !rowHidden[r]) canvas.drawRect(bounds(r, markCol, r, markCol), fillP);
+        }
+    }
+
+    /** Marks the rows in one column; rows past the end of the array are not marked. */
+    public void setMarkedRows(int col, boolean[] marks) {
+        markCol = col;
+        markRows = marks;
+        invalidate();
+    }
+
+    public void clearMarkedRows() {
+        if (markRows == null) return;
+        markCol = -1;
+        markRows = null;
+        invalidate();
+    }
+
+    public boolean hasMarkedRows() { return markRows != null; }
 
     public void setPickedArea(int r1, int c1, int r2, int c2) {
         pickR1 = clamp(Math.min(r1, r2), 0, rows - 1);

@@ -53,7 +53,7 @@ public final class ToolsPanelTest {
                 Control.VIEW_HIGHLIGHT, Control.VIEW_HIDE_GRID, Control.SORT_ASC, Control.SORT_DESC,
                 Control.VIEW_TOTALS, Control.VIEW_HIDE_HEADINGS, Control.AUTO_SUM, Control.VIEW_FREEZE,
                 Control.VIEW_FILTER, Control.TABLE_FILTER, Control.DATA_NAME,
-                Control.VIEW_SHOW_SHEET};
+                Control.VIEW_SHOW_SHEET, Control.DUPLICATES};
         for (Control c : working) check(ToolsPanel.supported(c), c + " works");
 
         // Controls the app cannot do yet are greyed.
@@ -65,7 +65,7 @@ public final class ToolsPanelTest {
                 Control.DELETE_CELL, Control.CELL_STYLE, Control.CELL_CLEAR, Control.CELL_PROTECT,
                 Control.INSERT_CELL, Control.INSERT_SCAN, Control.INSERT_PICTURE_CELL, Control.INSERT_PICTURE_OVER,
                 Control.INSERT_SHAPE, Control.INSERT_TEXTBOX, Control.INSERT_CHART,
-                Control.DUPLICATES, Control.CONDITIONAL_FORMAT, Control.TEXT_TO_COLUMNS, Control.VALIDATION,
+                Control.CONDITIONAL_FORMAT, Control.TEXT_TO_COLUMNS, Control.VALIDATION,
                 // Added to match the reference: shown greyed until they are built.
                 Control.INSERT_NOTE, Control.INSERT_FUNCTION, Control.INSERT_PIVOT, Control.INSERT_SIGNATURE, Control.INSERT_HYPERLINK,
                 Control.DATA_RECALC};

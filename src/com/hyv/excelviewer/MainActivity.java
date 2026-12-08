@@ -50,6 +50,7 @@ import com.hyv.excelviewer.xlsx.CellFormat;
 import com.hyv.excelviewer.xlsx.CellReplace;
 import com.hyv.excelviewer.xlsx.CellSearch;
 import com.hyv.excelviewer.xlsx.ColumnFilter;
+import com.hyv.excelviewer.xlsx.Duplicates;
 import com.hyv.excelviewer.xlsx.EntryKeyboard;
 import com.hyv.excelviewer.xlsx.ScreenLooks;
 import com.hyv.excelviewer.xlsx.Workbook;
@@ -2055,7 +2056,7 @@ public class MainActivity extends Activity implements GridView.Listener {
                 toolTile(sheet, ToolsPanel.Control.TABLE_FILTER, R.drawable.tb_filter, "التصفية", () -> toolFilter()));
 
         LinearLayout card = toolCard(body);
-        toolListRow(sheet, card, ToolsPanel.Control.DUPLICATES, "تمييز/إزالة التكرارات", R.drawable.tb_copy, () -> { }, KIND_PLAIN, false);
+        toolListRow(sheet, card, ToolsPanel.Control.DUPLICATES, "تمييز التكرارات", R.drawable.tb_copy, () -> toolDuplicates(), KIND_PLAIN, false);
         toolListRow(sheet, card, ToolsPanel.Control.CONDITIONAL_FORMAT, "التنسيق الشرطي", R.drawable.tb_color_swatch, () -> { }, KIND_PLAIN, false);
         toolListRow(sheet, card, ToolsPanel.Control.TEXT_TO_COLUMNS, "النص إلى أعمدة", R.drawable.tb_columns_3, () -> { }, KIND_PLAIN, false);
         toolListRow(sheet, card, ToolsPanel.Control.VALIDATION, "التحقق من البيانات", R.drawable.tb_checklist, () -> { }, KIND_CHEVRON, false);
@@ -2131,6 +2132,54 @@ public class MainActivity extends Activity implements GridView.Listener {
         buildTabs();
         selectSheet(idx);
         status.setText((wb.isDirty() ? "فيه تعديلات غير محفوظة. " : "") + "ظهرت الورقة «" + name + "». الملف ما اتغيرش.");
+    }
+
+    /** Marks the repeated values of one column with a tint. The marks only show on the screen; the file is not changed. */
+    private void toolDuplicates() {
+        if (wb == null || currentSheet() == null) return;
+        if (grid.hasMarkedRows()) {
+            new AlertDialog.Builder(this).setTitle("تمييز التكرارات")
+                    .setMessage("التكرارات متعلّمة دلوقتي. العلامات ما تغيرش الملف.")
+                    .setPositiveButton("امسح العلامات", (d, w) -> clearDuplicates())
+                    .setNeutralButton("اختار عمود تاني", (d, w) -> pickDuplicateColumn())
+                    .setNegativeButton("إلغاء", null).show();
+            return;
+        }
+        pickDuplicateColumn();
+    }
+
+    /** Lists the columns by their header names; the pick marks the repeated values under that header. */
+    private void pickDuplicateColumn() {
+        final Workbook.Sheet sh = currentSheet();
+        final List<Integer> cols = ColumnFilter.columns(sh);
+        if (cols.isEmpty()) {
+            Toast.makeText(this, "ما فيه أعمدة تنفع لتمييز التكرارات", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String[] names = new String[cols.size()];
+        for (int i = 0; i < names.length; i++) names[i] = ColumnFilter.headerName(wb, sh, cols.get(i));
+        new AlertDialog.Builder(this).setTitle("اختار العمود")
+                .setItems(names, (d, i) -> markDuplicates(cols.get(i)))
+                .setNegativeButton("إلغاء", null).show();
+    }
+
+    private void markDuplicates(int col) {
+        Workbook.Sheet sh = currentSheet();
+        boolean[] marks = Duplicates.repeats(wb, sh, col);
+        int n = Duplicates.count(marks);
+        String what = ColumnFilter.headerName(wb, sh, col);
+        if (n == 0) {
+            Toast.makeText(this, "ما فيه قيم مكررة تحت «" + what + "»", Toast.LENGTH_LONG).show();
+            return;
+        }
+        grid.setMarkedRows(col, marks);
+        status.setText((wb.isDirty() ? "فيه تعديلات غير محفوظة. " : "") + "فيه " + n + " صف مكرر تحت «" + what
+                + "»، متعلّمين بلون. العلامات ما تغيرش الملف.");
+    }
+
+    private void clearDuplicates() {
+        grid.clearMarkedRows();
+        status.setText(wb.isDirty() ? "فيه تعديلات غير محفوظة" : "");
     }
 
     /** Opens one tab of the tools panel: the tab strip on top, then the tab's body. */
