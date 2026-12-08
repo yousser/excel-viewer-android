@@ -61,8 +61,8 @@ public final class GridSizeTest {
         check("no sheet needs no layout", false, GridSize.needsLayout(0, 0, 720, 420, false));
 
         // The grey line in view mode: screen size in px, rows and columns drawn, in Darija.
-        check("view info line", "الشاشة: 720 × 420 · الصفوف: 30 · الأعمدة: 8", ViewInfo.line(720, 420, 30, 8));
-        check("view info line with zero size", "الشاشة: 0 × 0 · الصفوف: 1 · الأعمدة: 1", ViewInfo.line(0, 0, 1, 1));
+        check("view info line", "الإصدار 0054 · الشاشة: 720 × 420 · الصفوف: 30 · الأعمدة: 8", ViewInfo.line("0054", 720, 420, 30, 8));
+        check("view info line with zero size", "الإصدار 0054 · الشاشة: 0 × 0 · الصفوف: 1 · الأعمدة: 1", ViewInfo.line("0054", 0, 0, 1, 1));
 
         System.out.println("grid size passed " + passes + ", failed " + failures);
         if (failures > 0) System.exit(1);

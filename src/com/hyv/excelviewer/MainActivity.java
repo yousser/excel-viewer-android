@@ -6,6 +6,7 @@ import android.app.Dialog;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.graphics.Color;
@@ -70,6 +71,8 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** Temporary: a grey line above the sheet in view mode shows the grid's size and the rows and columns drawn. Set to false to hide it. */
     private static final boolean DEBUG_VIEW_INFO = true;
+    // The app's version name (from the build flags), shown in the grey line.
+    private String versionName = "";
 
     private static final String XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     // The most bytes read from a picked file; a bigger file is refused.
@@ -126,6 +129,7 @@ public class MainActivity extends Activity implements GridView.Listener {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         recent = RecentList.fromStored(getSharedPreferences(RECENT_PREFS, MODE_PRIVATE).getString(RECENT_KEY, null));
+        versionName = readVersionName();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.WHITE);
@@ -161,6 +165,8 @@ public class MainActivity extends Activity implements GridView.Listener {
         undoBtn.setOnClickListener(v -> undo());
         nextBtn = icon(R.drawable.tb_chevron_right, 0xFF222222, "الورقة التالية");
         nextBtn.setOnClickListener(v -> nextSheet());
+        Button refreshBtn = compactButton("تحديث");
+        refreshBtn.setOnClickListener(v -> refreshSheet());
         status = new TextView(this);
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         status.setPadding(dp(6), 0, dp(6), 0);
@@ -172,6 +178,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         bar.addView(redoBtn);
         bar.addView(undoBtn);
         bar.addView(nextBtn);
+        bar.addView(refreshBtn);
         bar.addView(status, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
@@ -628,7 +635,6 @@ public class MainActivity extends Activity implements GridView.Listener {
         valueBox.setFocusableInTouchMode(editing);
         valueBox.setCursorVisible(editing);
         valueCover.setVisibility(editing ? View.GONE : View.VISIBLE);
-        if (viewInfo != null) viewInfo.setVisibility(editing ? View.GONE : View.VISIBLE);
         if (!editing) {
             valueBox.clearFocus();
             hideKeyboard();
@@ -640,10 +646,32 @@ public class MainActivity extends Activity implements GridView.Listener {
         if (RedrawRule.mustRedraw(RedrawRule.Trigger.MODE_CHANGED)) grid.redraw();
     }
 
+    /** The version name of the installed app, or a question mark when the system does not give it. */
+    private String readVersionName() {
+        try {
+            String v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            return v != null ? v : "?";
+        } catch (PackageManager.NameNotFoundException e) {
+            return "?";
+        }
+    }
+
+    /**
+     * The refresh button: lays the sheet out again, clears the picture cache and draws the current sheet.
+     * The sheet, the scroll position and the mode stay as they are. Nothing happens when no sheet is open.
+     */
+    private void refreshSheet() {
+        if (grid == null || !grid.hasSheet()) return;
+        grid.refresh();
+        keepGridTall();
+        grid.redraw();
+        updateViewInfo();
+    }
+
     /** Updates the grey diagnostic line with the grid's size and the rows and columns it draws. Only when it changed. */
     private void updateViewInfo() {
         if (viewInfo == null || grid == null) return;
-        String text = ViewInfo.line(grid.getWidth(), grid.getHeight(), grid.shownRows(), grid.shownCols());
+        String text = ViewInfo.line(versionName, grid.getWidth(), grid.getHeight(), grid.shownRows(), grid.shownCols());
         if (!text.contentEquals(viewInfo.getText())) viewInfo.setText(text);
     }
 
