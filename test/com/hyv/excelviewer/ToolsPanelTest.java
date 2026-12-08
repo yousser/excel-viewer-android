@@ -63,9 +63,9 @@ public final class ToolsPanelTest {
         for (Control c : working) check(ToolsPanel.supported(c), c + " works");
 
         // Controls the app cannot do yet are greyed.
-        Control[] greyed = {Control.CELL_FORMAT_MORE, Control.INSERT_SCAN,
-                // Shown greyed until they are built: a signature needs picture writing, recalculation needs a formula engine.
-                Control.INSERT_SIGNATURE, Control.DATA_RECALC};
+        Control[] greyed = {Control.CELL_FORMAT_MORE,
+                // Shown greyed until it is built: recalculation needs a formula engine.
+                Control.DATA_RECALC};
         // Built this round: a device font face, the cell styles, a chart preview, the range figures and a row mark.
         Control[] built = {Control.FONT_NAME, Control.CELL_STYLE, Control.INSERT_CHART, Control.INSERT_FUNCTION,
                 Control.CONDITIONAL_FORMAT,
@@ -98,10 +98,10 @@ public final class ToolsPanelTest {
         Control[] viewTab = {Control.VIEW_FULL_SCREEN, Control.VIEW_ROTATE, Control.VIEW_FILTER, Control.VIEW_SEARCH,
                 Control.VIEW_TOTALS, Control.VIEW_GO_TO, Control.VIEW_HIGHLIGHT, Control.VIEW_FREEZE,
                 Control.VIEW_HIDE_GRID, Control.VIEW_HIDE_HEADINGS, Control.VIEW_SHOW_SHEET};
-        Control[] insertTab = {Control.INSERT_CELL, Control.INSERT_SCAN, Control.COLUMN_ADD, Control.ROW_ADD,
+        Control[] insertTab = {Control.INSERT_CELL, Control.COLUMN_ADD, Control.ROW_ADD,
                 Control.INSERT_PICTURE_CELL, Control.INSERT_PICTURE_OVER, Control.INSERT_SHAPE, Control.INSERT_TEXTBOX,
                 Control.INSERT_CHART, Control.INSERT_NOTE, Control.INSERT_FUNCTION, Control.INSERT_PIVOT,
-                Control.INSERT_SIGNATURE, Control.INSERT_HYPERLINK};
+                Control.INSERT_HYPERLINK};
         Control[] dataTab = {Control.SORT_ASC, Control.SORT_DESC, Control.TABLE_FILTER, Control.DUPLICATES,
                 Control.CONDITIONAL_FORMAT, Control.TEXT_TO_COLUMNS, Control.VALIDATION, Control.AUTO_SUM,
                 Control.DATA_RECALC, Control.DATA_NAME};
@@ -123,7 +123,7 @@ public final class ToolsPanelTest {
             check(ToolsPanel.closesOnPick(c) == closes, c + " closes the panel only when it is one of the two deliberate closes");
         }
         // A greyed control on any tab keeps the panel open, and says why.
-        for (Control c : new Control[]{Control.INSERT_SCAN, Control.INSERT_SIGNATURE, Control.DATA_RECALC}) {
+        for (Control c : new Control[]{Control.DATA_RECALC}) {
             check(!ToolsPanel.supported(c) && !ToolsPanel.closesOnPick(c) && !ToolsPanel.reason(c).isEmpty(),
                     c + " greyed: panel stays open and the reason is shown");
         }

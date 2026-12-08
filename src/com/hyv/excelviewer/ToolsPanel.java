@@ -42,8 +42,8 @@ public final class ToolsPanel {
         VIEW_FULL_SCREEN, VIEW_ROTATE, VIEW_FILTER, VIEW_SEARCH, VIEW_TOTALS, VIEW_GO_TO, VIEW_HIGHLIGHT,
         VIEW_FREEZE, VIEW_HIDE_GRID, VIEW_HIDE_HEADINGS, VIEW_SHOW_SHEET,
         // Insert tab
-        INSERT_CELL, INSERT_SCAN, INSERT_PICTURE_CELL, INSERT_PICTURE_OVER, INSERT_SHAPE, INSERT_TEXTBOX, INSERT_CHART,
-        INSERT_NOTE, INSERT_FUNCTION, INSERT_PIVOT, INSERT_SIGNATURE, INSERT_HYPERLINK,
+        INSERT_CELL, INSERT_PICTURE_CELL, INSERT_PICTURE_OVER, INSERT_SHAPE, INSERT_TEXTBOX, INSERT_CHART,
+        INSERT_NOTE, INSERT_FUNCTION, INSERT_PIVOT, INSERT_HYPERLINK,
         // Data tab
         SORT_ASC, SORT_DESC, DUPLICATES, CONDITIONAL_FORMAT, TEXT_TO_COLUMNS, VALIDATION, AUTO_SUM, DATA_RECALC, DATA_NAME
     }
@@ -62,8 +62,6 @@ public final class ToolsPanel {
         if (supported(c)) return "";
         switch (c) {
             case CELL_FORMAT_MORE: return "خيارات تنسيق الخلية الكاملة غير متاحة هنا بعد";
-            case INSERT_SCAN: return "المسح بالكاميرا غير متاح هنا";
-            case INSERT_SIGNATURE: return "التوقيع يُضاف إلى الملف، والتطبيق لا يكتب فيه";
             case DATA_RECALC: return "إعادة الحساب تحتاج محرك حساب، وهي غير مدعومة الآن";
             default: return NOT_YET;
         }

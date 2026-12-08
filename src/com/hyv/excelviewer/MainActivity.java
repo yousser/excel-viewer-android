@@ -2652,10 +2652,9 @@ public class MainActivity extends Activity implements GridView.Listener {
                 .setPositiveButton("إغلاق", null).show();
     }
 
-    /** The Insert tab: four tiles, then the rows of the things that can go into a sheet. Notes, links, pictures, text boxes and shapes are read-only. */
+    /** The Insert tab: three tiles, then the rows of the things that can go into a sheet. Notes, links, pictures, text boxes and shapes are read-only. */
     private void toolsInsert(final Dialog sheet, LinearLayout body) {
         toolTiles(body,
-                toolTile(sheet, ToolsPanel.Control.INSERT_SCAN, R.drawable.tb_scan, "مسح ضوئي للإدخال", () -> { }),
                 toolTile(sheet, ToolsPanel.Control.COLUMN_ADD, R.drawable.tb_column_insert_right, "عمود", () -> toolColumnsInsert()),
                 toolTile(sheet, ToolsPanel.Control.ROW_ADD, R.drawable.tb_row_insert_bottom, "صف", () -> toolRowsInsert()),
                 toolTile(sheet, ToolsPanel.Control.INSERT_CELL, R.drawable.tb_square_plus, "خلية", () -> toolInsertCells()));
@@ -2673,7 +2672,6 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout formulaCard = toolCard(body);
         toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_FUNCTION, "وظيفة", R.drawable.tb_number_123, () -> toolFunction(), KIND_CHEVRON, false);
         toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_PIVOT, "الجدول المحوري (للعرض فقط)", R.drawable.tb_layout_grid, () -> toolPivot(), KIND_CHEVRON, false);
-        toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_SIGNATURE, "توقيع", R.drawable.tb_pencil, () -> { }, KIND_CHEVRON, false);
         toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_HYPERLINK, "ارتباط تشعبي", R.drawable.tb_arrows_join, () -> toolLink(), KIND_CHEVRON, false);
     }
 

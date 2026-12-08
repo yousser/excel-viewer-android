@@ -52,9 +52,9 @@ public final class AllOptionsTest {
             "BORDER_OUTER", "BORDER_ALL", "DECIMAL_MORE", "DECIMAL_LESS", "NUMBER_COMMA", "NUMBER_PERCENT",
             "NUMBER_CURRENCY", "NUMBER_MORE", "MERGE", "WRAP", "INSERT_CELL", "DELETE_CELL", "CELL_STYLE", "CELL_CLEAR",
             "CELL_PROTECT", "ROW_ADD", "ROW_DELETE", "COLUMN_ADD", "COLUMN_DELETE", "RANGE_MARK", "RANGE_CLEAR"};
-    static final String[] INSERT = {"INSERT_SCAN", "COLUMN_ADD", "ROW_ADD", "INSERT_CELL", "INSERT_PICTURE_CELL",
+    static final String[] INSERT = {"COLUMN_ADD", "ROW_ADD", "INSERT_CELL", "INSERT_PICTURE_CELL",
             "INSERT_PICTURE_OVER", "INSERT_SHAPE", "INSERT_TEXTBOX", "INSERT_CHART", "INSERT_NOTE", "INSERT_FUNCTION",
-            "INSERT_PIVOT", "INSERT_SIGNATURE", "INSERT_HYPERLINK"};
+            "INSERT_PIVOT", "INSERT_HYPERLINK"};
     static final String[] VIEW = {"VIEW_FULL_SCREEN", "VIEW_ROTATE", "VIEW_FILTER", "VIEW_SEARCH", "VIEW_TOTALS",
             "VIEW_GO_TO", "VIEW_HIGHLIGHT", "VIEW_FREEZE", "VIEW_HIDE_GRID", "VIEW_HIDE_HEADINGS", "VIEW_SHOW_SHEET"};
     static final String[] DATA = {"SORT_ASC", "SORT_DESC", "TABLE_FILTER", "DUPLICATES", "CONDITIONAL_FORMAT",
@@ -63,8 +63,7 @@ public final class AllOptionsTest {
     static final String[] BAR = {"KEYBOARD", "CLOSE"};
 
     /** Greyed on purpose: each shows its own reason and changes nothing. */
-    static final Set<Control> GREYED_EXPECTED = EnumSet.of(Control.CELL_FORMAT_MORE, Control.INSERT_SCAN,
-            Control.INSERT_SIGNATURE, Control.DATA_RECALC);
+    static final Set<Control> GREYED_EXPECTED = EnumSet.of(Control.CELL_FORMAT_MORE, Control.DATA_RECALC);
 
     /** Working options the host runs against the engine or the screen look. Each one has a case in engine(). */
     static final Set<Control> ENGINE = EnumSet.of(
@@ -597,7 +596,7 @@ public final class AllOptionsTest {
             check("closes only when deliberate: " + c,
                     eq(ToolsPanel.supported(c) && (c == Control.KEYBOARD || c == Control.VIEW_ROTATE), closes));
         }
-        check("greyed set is exactly the four expected", eq(GREYED_EXPECTED, expectGreyed));
+        check("greyed set is exactly the two expected", eq(GREYED_EXPECTED, expectGreyed));
 
         List<String> phoneList = new ArrayList<>();
         for (Control c : needPhone) phoneList.add(c.name());
