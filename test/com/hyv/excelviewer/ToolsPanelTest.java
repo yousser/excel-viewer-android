@@ -58,6 +58,7 @@ public final class ToolsPanelTest {
                 Control.VIEW_SHOW_SHEET, Control.DUPLICATES,
                 Control.ALIGN_TOP, Control.ALIGN_MIDDLE, Control.ALIGN_BOTTOM, Control.FORMAT_PAINTER,
                 Control.INSERT_NOTE, Control.INSERT_HYPERLINK, Control.INSERT_PICTURE_CELL, Control.INSERT_PICTURE_OVER,
+                Control.INSERT_SHAPE, Control.INSERT_TEXTBOX,
                 Control.SUBSCRIPT, Control.SUPERSCRIPT};
         for (Control c : working) check(ToolsPanel.supported(c), c + " works");
 
@@ -67,7 +68,7 @@ public final class ToolsPanelTest {
                 Control.COLUMN_ADD, Control.COLUMN_DELETE,
                 Control.DELETE_CELL, Control.CELL_STYLE, Control.CELL_PROTECT,
                 Control.INSERT_CELL, Control.INSERT_SCAN,
-                Control.INSERT_SHAPE, Control.INSERT_TEXTBOX, Control.INSERT_CHART,
+                Control.INSERT_CHART,
                 Control.CONDITIONAL_FORMAT, Control.TEXT_TO_COLUMNS, Control.VALIDATION,
                 // Added to match the reference: shown greyed until they are built.
                 Control.INSERT_FUNCTION, Control.INSERT_PIVOT, Control.INSERT_SIGNATURE,
@@ -85,7 +86,8 @@ public final class ToolsPanelTest {
                 check(!r.matches(".*(parser|workflow|model|overlay|ToolsPanel|test|Toolspanel).*"), c + " reason has no internal word");
             }
         }
-        check(ToolsPanel.reason(Control.INSERT_SHAPE).equals("هذا الخيار يحتاج رسم كامل للأشكال، وهو غير مدعوم الآن"), "shape reason");
+        check(ToolsPanel.reason(Control.INSERT_CHART).equals("الرسوم البيانية تحتاج رسماً كاملاً، وهي غير مدعومة الآن"), "chart reason");
+        check(ToolsPanel.supported(Control.INSERT_SHAPE) && ToolsPanel.supported(Control.INSERT_TEXTBOX), "shape and text box work");
 
         // A pick never closes the panel on the Home tab, a working or a greyed control; other tabs keep it open when greyed.
         check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.BOLD), "Home pick that works stays open");
