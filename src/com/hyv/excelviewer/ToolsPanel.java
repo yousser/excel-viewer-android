@@ -61,18 +61,13 @@ public final class ToolsPanel {
     public static String reason(Control c) {
         if (supported(c)) return "";
         switch (c) {
-            case FONT_NAME: return "لا يمكن تغيير نوع الخط هنا، والخطوط متاحة في الجهاز فقط";
             case CELL_FORMAT_MORE: return "خيارات تنسيق الخلية الكاملة غير متاحة هنا بعد";
             case ROW_ADD: case ROW_DELETE: case COLUMN_ADD: case COLUMN_DELETE: case DELETE_CELL: case INSERT_CELL:
                 return "تغيير الصفوف والأعمدة يُكتب في الملف، والتطبيق لا يكتب فيه";
-            case CELL_STYLE: return "الأنماط الجاهزة تحتاج تعديل الملف، وهي غير مدعومة الآن";
             case CELL_PROTECT: return "حماية الخلايا تحتاج تعديل الملف، وهي غير مدعومة الآن";
             case INSERT_SCAN: return "المسح بالكاميرا غير متاح هنا";
-            case INSERT_CHART: return "الرسوم البيانية تحتاج رسماً كاملاً، وهي غير مدعومة الآن";
-            case INSERT_FUNCTION: return "لا تُحسب الدوال هنا، فالتطبيق لا يملك محرك حساب كاملا";
             case INSERT_PIVOT: return "الجدول المحوري الكامل يحتاج عملا كبيرا، وهو غير مدعوم الآن";
-            case INSERT_SIGNATURE: return "التوقيع يحتاج إضافة صورة للملف، وهو غير مدعوم الآن";
-            case CONDITIONAL_FORMAT: return "التنسيق الشرطي يحتاج تعديل الملف، وهو غير مدعوم الآن";
+            case INSERT_SIGNATURE: return "التوقيع يُضاف إلى الملف، والتطبيق لا يكتب فيه";
             case TEXT_TO_COLUMNS: return "تقسيم النص لأعمدة يُكتب في الملف، وهو غير مدعوم الآن";
             case VALIDATION: return "قواعد إدخال البيانات غير قابلة للتغيير هنا بعد";
             case DATA_RECALC: return "إعادة الحساب تحتاج محرك حساب، وهي غير مدعومة الآن";
@@ -99,6 +94,7 @@ public final class ToolsPanel {
             case SUBSCRIPT: case SUPERSCRIPT:
             case INSERT_NOTE: case INSERT_HYPERLINK: case INSERT_PICTURE_CELL: case INSERT_PICTURE_OVER:
             case INSERT_SHAPE: case INSERT_TEXTBOX:
+            case FONT_NAME: case CELL_STYLE: case INSERT_CHART: case INSERT_FUNCTION: case CONDITIONAL_FORMAT:
                 return true;
             default:
                 return false;

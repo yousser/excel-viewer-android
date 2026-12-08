@@ -63,16 +63,18 @@ public final class ToolsPanelTest {
         for (Control c : working) check(ToolsPanel.supported(c), c + " works");
 
         // Controls the app cannot do yet are greyed.
-        Control[] greyed = {Control.FONT_NAME,
-                Control.CELL_FORMAT_MORE, Control.ROW_ADD, Control.ROW_DELETE,
+        Control[] greyed = {Control.CELL_FORMAT_MORE, Control.ROW_ADD, Control.ROW_DELETE,
                 Control.COLUMN_ADD, Control.COLUMN_DELETE,
-                Control.DELETE_CELL, Control.CELL_STYLE, Control.CELL_PROTECT,
+                Control.DELETE_CELL, Control.CELL_PROTECT,
                 Control.INSERT_CELL, Control.INSERT_SCAN,
-                Control.INSERT_CHART,
-                Control.CONDITIONAL_FORMAT, Control.TEXT_TO_COLUMNS, Control.VALIDATION,
+                Control.TEXT_TO_COLUMNS, Control.VALIDATION,
                 // Added to match the reference: shown greyed until they are built.
-                Control.INSERT_FUNCTION, Control.INSERT_PIVOT, Control.INSERT_SIGNATURE,
+                Control.INSERT_PIVOT, Control.INSERT_SIGNATURE,
                 Control.DATA_RECALC};
+        // Built this round: a device font face, the cell styles, a chart preview, the range figures and a row mark.
+        Control[] built = {Control.FONT_NAME, Control.CELL_STYLE, Control.INSERT_CHART, Control.INSERT_FUNCTION,
+                Control.CONDITIONAL_FORMAT};
+        for (Control c : built) check(ToolsPanel.supported(c) && ToolsPanel.reason(c).isEmpty(), c + " works, no reason");
         for (Control c : greyed) check(!ToolsPanel.supported(c), c + " is greyed");
 
         // Every greyed control says why, in its own line; a working control has no reason.
@@ -86,7 +88,8 @@ public final class ToolsPanelTest {
                 check(!r.matches(".*(parser|workflow|model|overlay|ToolsPanel|test|Toolspanel).*"), c + " reason has no internal word");
             }
         }
-        check(ToolsPanel.reason(Control.INSERT_CHART).equals("الرسوم البيانية تحتاج رسماً كاملاً، وهي غير مدعومة الآن"), "chart reason");
+        check(ToolsPanel.closesOnPick(ToolsPanel.INSERT_TAB, Control.INSERT_CHART), "chart closes the Insert panel as other working picks do");
+        check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.CELL_STYLE), "a style pick on Home keeps the panel open");
         check(ToolsPanel.supported(Control.INSERT_SHAPE) && ToolsPanel.supported(Control.INSERT_TEXTBOX), "shape and text box work");
 
         // A pick never closes the panel on the Home tab, a working or a greyed control; other tabs keep it open when greyed.

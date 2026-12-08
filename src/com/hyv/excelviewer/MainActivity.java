@@ -54,9 +54,11 @@ import android.widget.Toast;
 import com.hyv.excelviewer.xlsx.CellFormat;
 import com.hyv.excelviewer.xlsx.CellReplace;
 import com.hyv.excelviewer.xlsx.CellSearch;
+import com.hyv.excelviewer.xlsx.ConditionMark;
 import com.hyv.excelviewer.xlsx.ColumnFilter;
 import com.hyv.excelviewer.xlsx.Duplicates;
 import com.hyv.excelviewer.xlsx.EntryKeyboard;
+import com.hyv.excelviewer.xlsx.RangeStats;
 import com.hyv.excelviewer.xlsx.ScreenLooks;
 import com.hyv.excelviewer.xlsx.SheetPictures;
 import com.hyv.excelviewer.xlsx.SheetText;
@@ -1493,6 +1495,157 @@ public class MainActivity extends Activity implements GridView.Listener {
                 .stripTrailingZeros().toPlainString();
     }
 
+    /** The name of the device font shown for the selected cell (the default when the file's own face is used). */
+    private String toolFaceName() {
+        ScreenLooks.Look here = looks.get(sheetIndex, grid.selRow(), grid.selCol());
+        String face = here == null ? null : here.fontFace;
+        for (int i = 0; i < ScreenLooks.FONT_FACES.length; i++) {
+            if (ScreenLooks.FONT_FACES[i].equals(face)) return ScreenLooks.FONT_FACE_NAMES[i];
+        }
+        return ScreenLooks.FONT_FACE_NAMES[0];
+    }
+
+    /** Picks a device font for the marked range or the selected cell. Screen only. */
+    private void toolPickFace() {
+        if (wb == null) return;
+        new AlertDialog.Builder(this).setTitle("نوع الخط")
+                .setItems(ScreenLooks.FONT_FACE_NAMES, (d, which) -> {
+                    final String face = ScreenLooks.FONT_FACES[which];
+                    toolShownSet("تم تغيير نوع الخط إلى " + ScreenLooks.FONT_FACE_NAMES[which], l -> l.fontFace = face);
+                })
+                .setNegativeButton("إلغاء", null).show();
+    }
+
+    /** The ready-made cell styles, and a choice that clears the look on screen. Screen only. */
+    private void pickCellStyle() {
+        if (wb == null) return;
+        final int presets = ScreenLooks.PRESET_NAMES.length;
+        final String[] names = new String[presets + 1];
+        System.arraycopy(ScreenLooks.PRESET_NAMES, 0, names, 0, presets);
+        names[presets] = "بدون نمط";
+        new AlertDialog.Builder(this).setTitle("نمط الخلية")
+                .setItems(names, (d, which) -> {
+                    if (which == presets) {
+                        toolClearShown();
+                    } else {
+                        toolShownSet("تم تطبيق نمط " + names[which], l -> ScreenLooks.overlay(ScreenLooks.preset(which), l));
+                    }
+                })
+                .setNegativeButton("إلغاء", null).show();
+    }
+
+    /** Checks that a marked range is set, and that it is not bigger than the screen-only look can cover. */
+    private boolean toolRangeReady() {
+        if (wb == null) return false;
+        if (rangeR < 0) {
+            Toast.makeText(this, "حدّد المنطقة أولا من الصفحة الرئيسية: خانة البداية ثم الأخيرة", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        int[] g = toolRange();
+        long cells = (long) (Math.abs(g[2] - g[0]) + 1) * (Math.abs(g[3] - g[1]) + 1);
+        if (cells > ScreenLooks.MAX_RANGE_CELLS) {
+            Toast.makeText(this, "المنطقة كبيرة جدا، اختر منطقة أصغر", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        return true;
+    }
+
+    /** One of the five figures (sum, average, count, smallest, largest) for the marked range, shown only. */
+    private void toolFunction() {
+        if (!toolRangeReady()) return;
+        new AlertDialog.Builder(this).setTitle("وظيفة")
+                .setItems(RangeStats.NAMES, (d, which) -> toolShowFunction(which))
+                .setNegativeButton("إلغاء", null).show();
+    }
+
+    private void toolShowFunction(int fn) {
+        int[] g = toolRange();
+        Double v = RangeStats.compute(currentSheet(), fn, g[0], g[1], g[2], g[3]);
+        String shown = v == null ? "لا توجد أرقام في المنطقة" : RangeStats.format(v);
+        new AlertDialog.Builder(this).setTitle(RangeStats.NAMES[fn])
+                .setMessage(shown + "\n\nالنتيجة تظهر هنا فقط، ولا تُكتب في الملف.")
+                .setPositiveButton("حسنا", null).show();
+    }
+
+    /** Most bars a preview shows; a longer range shows its first rows only, and the box says so. */
+    private static final int CHART_BARS = 40;
+
+    /** A bar preview of the first column of the marked range, one bar per row. Shown only; nothing is drawn into the file. */
+    private void toolChart() {
+        if (!toolRangeReady()) return;
+        int[] g = toolRange();
+        int r1 = Math.min(g[0], g[2]), r2 = Math.max(g[0], g[2]), col = Math.min(g[1], g[3]);
+        int last = Math.min(r2, r1 + CHART_BARS - 1);
+        double[] values = RangeStats.column(currentSheet(), col, r1, last);
+        int numbers = 0;
+        for (double v : values) if (!Double.isNaN(v)) numbers++;
+        if (numbers == 0) {
+            Toast.makeText(this, "لا توجد أرقام في أول عمود من المنطقة", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String note = (last < r2 ? "يظهر أول " + CHART_BARS + " صفا من المنطقة. " : "")
+                + "المخطط يظهر هنا فقط، ولا يُكتب في الملف.";
+        new AlertDialog.Builder(this).setTitle("مخطط")
+                .setView(new BarPreview(this, values))
+                .setMessage(note)
+                .setPositiveButton("حسنا", null).show();
+    }
+
+    /** Asks which rule and value to mark rows by, for the marked range. */
+    private void toolCondition() {
+        if (!toolRangeReady()) return;
+        new AlertDialog.Builder(this).setTitle("التنسيق الشرطي")
+                .setItems(ConditionMark.NAMES, (d, which) -> toolAskConditionValue(which))
+                .setNegativeButton("إلغاء", null).show();
+    }
+
+    private void toolAskConditionValue(final int rule) {
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
+        input.setHint("القيمة");
+        new AlertDialog.Builder(this).setTitle("تمييز الصفوف " + ConditionMark.NAMES[rule])
+                .setView(input)
+                .setPositiveButton("تطبيق", (d, w) -> toolMarkRule(rule, input.getText().toString()))
+                .setNegativeButton("إلغاء", null).show();
+    }
+
+    /**
+     * Marks the rows of the first column of the marked range that meet the rule, with the same tint as duplicates.
+     * The mark stays on screen until it is removed; the file is not changed.
+     */
+    private void toolMarkRule(int rule, String typed) {
+        double value;
+        try {
+            value = Double.parseDouble(westernDigits(typed).trim());
+        } catch (NumberFormatException e) {
+            Toast.makeText(this, "اكتب رقما", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int[] g = toolRange();
+        int r1 = Math.min(g[0], g[2]), r2 = Math.max(g[0], g[2]), col = Math.min(g[1], g[3]);
+        boolean[] marks = ConditionMark.mark(currentSheet(), col, r1, r2, rule, value);
+        grid.setMarkedRows(col, marks);
+        status.setText((wb.isDirty() ? "هناك تعديلات غير محفوظة. " : "") + "تم تمييز " + ConditionMark.count(marks) + " صف");
+        new AlertDialog.Builder(this).setTitle("تم التمييز")
+                .setMessage("تم تمييز " + ConditionMark.count(marks) + " صف. التمييز يظهر هنا فقط، ولا يُكتب في الملف.")
+                .setPositiveButton("حسنا", null)
+                .setNeutralButton("إزالة التمييز", (d, w) -> clearDuplicates())
+                .show();
+    }
+
+    /** Arabic-Indic digits and the Arabic decimal mark turned into the usual ones, for a typed number. */
+    private static String westernDigits(String s) {
+        StringBuilder out = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch >= '\u0660' && ch <= '\u0669') out.append((char) ('0' + (ch - '\u0660')));
+            else if (ch == '\u066B') out.append('.');
+            else if (ch == '\u066C') continue;
+            else out.append(ch);
+        }
+        return out.toString();
+    }
+
     /** Shows the total of the marked range in a box. Nothing is written into the file. */
     private void toolAutoSum() {
         if (rangeR < 0) {
@@ -2074,18 +2227,20 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolAdd(r1, toolIcon(sheet, ToolsPanel.Control.BOLD, R.drawable.tb_bold, PANEL_INK,
                 () -> toolFontFlag(Workbook.FontFlag.BOLD, "الخط الغامق"), "غامق"));
 
-        // Font name: the app cannot change the font name yet, so the row is greyed.
+        // Font name: a device font family, shown on screen only. The file's font is not changed.
         LinearLayout r2 = toolRow(font);
         LinearLayout face = new LinearLayout(this);
         face.setOrientation(LinearLayout.HORIZONTAL);
         face.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView back = toolDecor(R.drawable.tb_chevron_right, PANEL_GREYED, "نوع الخط");
+        ImageView back = toolDecor(R.drawable.tb_chevron_right, PANEL_INK, "نوع الخط");
         back.setRotation(180f);
         face.addView(back, new LinearLayout.LayoutParams(dp(36), LinearLayout.LayoutParams.MATCH_PARENT));
         TextView name = new TextView(this);
-        name.setText("Calibri");
+        name.setText(toolFaceName());
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        name.setTextColor(PANEL_GREYED);
+        name.setTextColor(PANEL_INK);
+        face.setClickable(true);
+        face.setOnClickListener(tapped -> toolPickFace());
         name.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
         face.addView(name, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
         r2.addView(face, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
@@ -2189,7 +2344,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout cellList = toolCard(body);
         toolListRow(sheet, cellList, ToolsPanel.Control.INSERT_CELL, "إدراج خلايا", R.drawable.tb_square_plus, () -> { }, KIND_CHEVRON, false);
         toolListRow(sheet, cellList, ToolsPanel.Control.DELETE_CELL, "حذف خلايا", R.drawable.tb_x, () -> { }, KIND_CHEVRON, false);
-        toolListRow(sheet, cellList, ToolsPanel.Control.CELL_STYLE, "نمط الخلية / إعدادات الخلفية", R.drawable.tb_layout_grid, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, cellList, ToolsPanel.Control.CELL_STYLE, "نمط الخلية / إعدادات الخلفية", R.drawable.tb_layout_grid, () -> pickCellStyle(), KIND_CHEVRON, false);
         toolListRow(sheet, cellList, ToolsPanel.Control.FILL_COLOUR, "تعبئة", R.drawable.tb_bucket, () -> pickRangeFill(), KIND_CHEVRON, false);
         toolListRow(sheet, cellList, ToolsPanel.Control.CELL_CLEAR, "مسح", R.drawable.tb_eraser, () -> toolClearShown(), KIND_CHEVRON, false);
         toolListRow(sheet, cellList, ToolsPanel.Control.CELL_PROTECT, "حماية الخلايا", R.drawable.tb_lock, () -> { }, KIND_CHEVRON, false);
@@ -2410,13 +2565,13 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolListRow(sheet, card, ToolsPanel.Control.INSERT_PICTURE_OVER, "صورة فوق الخلايا", R.drawable.tb_photo_up, () -> toolPictures(), KIND_CHEVRON, false);
         toolListRow(sheet, card, ToolsPanel.Control.INSERT_SHAPE, "شكل", R.drawable.tb_circle_square, () -> toolTexts(SheetText.Kind.SHAPE), KIND_CHEVRON, false);
         toolListRow(sheet, card, ToolsPanel.Control.INSERT_TEXTBOX, "مربع نص", R.drawable.tb_text_box, () -> toolTexts(SheetText.Kind.TEXT_BOX), KIND_CHEVRON, false);
-        toolListRow(sheet, card, ToolsPanel.Control.INSERT_CHART, "مخطط", R.drawable.tb_chart_bar, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, card, ToolsPanel.Control.INSERT_CHART, "مخطط", R.drawable.tb_chart_bar, () -> toolChart(), KIND_CHEVRON, false);
 
         LinearLayout noteCard = toolCard(body);
         toolListRow(sheet, noteCard, ToolsPanel.Control.INSERT_NOTE, "ملاحظة", R.drawable.tb_text_box, () -> toolNote(), KIND_PLAIN, false);
 
         LinearLayout formulaCard = toolCard(body);
-        toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_FUNCTION, "وظيفة", R.drawable.tb_number_123, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_FUNCTION, "وظيفة", R.drawable.tb_number_123, () -> toolFunction(), KIND_CHEVRON, false);
         toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_PIVOT, "الجدول المحوري", R.drawable.tb_layout_grid, () -> { }, KIND_PLAIN, false);
         toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_SIGNATURE, "توقيع", R.drawable.tb_pencil, () -> { }, KIND_CHEVRON, false);
         toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_HYPERLINK, "ارتباط تشعبي", R.drawable.tb_arrows_join, () -> toolLink(), KIND_CHEVRON, false);
@@ -2431,7 +2586,7 @@ public class MainActivity extends Activity implements GridView.Listener {
 
         LinearLayout card = toolCard(body);
         toolListRow(sheet, card, ToolsPanel.Control.DUPLICATES, "تمييز التكرارات", R.drawable.tb_copy, () -> toolDuplicates(), KIND_PLAIN, false);
-        toolListRow(sheet, card, ToolsPanel.Control.CONDITIONAL_FORMAT, "التنسيق الشرطي", R.drawable.tb_color_swatch, () -> { }, KIND_PLAIN, false);
+        toolListRow(sheet, card, ToolsPanel.Control.CONDITIONAL_FORMAT, "التنسيق الشرطي", R.drawable.tb_color_swatch, () -> toolCondition(), KIND_PLAIN, false);
         toolListRow(sheet, card, ToolsPanel.Control.TEXT_TO_COLUMNS, "النص إلى أعمدة", R.drawable.tb_columns_3, () -> { }, KIND_PLAIN, false);
         toolListRow(sheet, card, ToolsPanel.Control.VALIDATION, "التحقق من البيانات", R.drawable.tb_checklist, () -> { }, KIND_CHEVRON, false);
 
