@@ -6,7 +6,6 @@ import android.app.Dialog;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.graphics.Color;
@@ -69,11 +68,6 @@ import java.util.Locale;
 /** One screen: a top bar, sheet tabs, a value bar, the grid, and a floating bar with screen-only looks. */
 public class MainActivity extends Activity implements GridView.Listener {
 
-    /** Temporary: a grey line above the sheet in view mode shows the grid's size and the rows and columns drawn. Set to false to hide it. */
-    private static final boolean DEBUG_VIEW_INFO = true;
-    // The app's version name (from the build flags), shown in the grey line.
-    private String versionName = "";
-
     private static final String XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     // The most bytes read from a picked file; a bigger file is refused.
     private static final int MAX_FILE_BYTES = 100 * 1024 * 1024;
@@ -121,14 +115,11 @@ public class MainActivity extends Activity implements GridView.Listener {
     private FrameLayout startView;
     private EditText startSearch;
     private LinearLayout startList, screen, floating;
-    // The grey diagnostic line above the sheet (only with DEBUG_VIEW_INFO), shown in view mode only.
-    private TextView viewInfo;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         recent = RecentList.fromStored(getSharedPreferences(RECENT_PREFS, MODE_PRIVATE).getString(RECENT_KEY, null));
-        versionName = readVersionName();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.WHITE);
@@ -138,10 +129,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             return ins;
         });
         // Every layout of the screen checks the grid again, after the bars above it have been measured.
-        root.addOnLayoutChangeListener((lv, a1, a2, a3, a4, a5, a6, a7, a8) -> root.post(() -> {
-            keepGridTall();
-            updateViewInfo();
-        }));
+        root.addOnLayoutChangeListener((lv, a1, a2, a3, a4, a5, a6, a7, a8) -> root.post(() -> keepGridTall()));
 
         // Top bar: save copy, menu, share (export), redo, undo, next sheet. The sheets are picked from the tabs below.
         LinearLayout bar = new LinearLayout(this);
@@ -164,8 +152,6 @@ public class MainActivity extends Activity implements GridView.Listener {
         undoBtn.setOnClickListener(v -> undo());
         nextBtn = icon(R.drawable.tb_chevron_right, 0xFF222222, "الورقة التالية");
         nextBtn.setOnClickListener(v -> nextSheet());
-        Button refreshBtn = compactButton("تحديث");
-        refreshBtn.setOnClickListener(v -> refreshSheet());
         status = new TextView(this);
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         status.setPadding(dp(6), 0, dp(6), 0);
@@ -177,7 +163,6 @@ public class MainActivity extends Activity implements GridView.Listener {
         bar.addView(redoBtn);
         bar.addView(undoBtn);
         bar.addView(nextBtn);
-        bar.addView(refreshBtn);
         bar.addView(status, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
@@ -256,17 +241,6 @@ public class MainActivity extends Activity implements GridView.Listener {
         replaceRow.addView(replaceOneBtn);
         replaceRow.addView(replaceAllBtn);
         root.addView(replaceRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        // Temporary diagnostic line right above the sheet area (view mode only, see DEBUG_VIEW_INFO).
-        if (DEBUG_VIEW_INFO) {
-            viewInfo = new TextView(this);
-            viewInfo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            viewInfo.setTextColor(0xFF666666);
-            viewInfo.setBackgroundColor(0xFFE0E0E0);
-            viewInfo.setSingleLine(true);
-            viewInfo.setPadding(dp(6), dp(2), dp(6), dp(2));
-            root.addView(viewInfo, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        }
 
         grid = new GridView(this);
         grid.setListener(this);
@@ -641,35 +615,6 @@ public class MainActivity extends Activity implements GridView.Listener {
         updateReplaceRow();
         // Every mode change draws the grid again, so view mode never keeps an old or empty picture.
         if (RedrawRule.mustRedraw(RedrawRule.Trigger.MODE_CHANGED)) grid.redraw();
-    }
-
-    /** The version name of the installed app, or a question mark when the system does not give it. */
-    private String readVersionName() {
-        try {
-            String v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-            return v != null ? v : "?";
-        } catch (PackageManager.NameNotFoundException e) {
-            return "?";
-        }
-    }
-
-    /**
-     * The refresh button: lays the sheet out again, clears the picture cache and draws the current sheet.
-     * The sheet, the scroll position and the mode stay as they are. Nothing happens when no sheet is open.
-     */
-    private void refreshSheet() {
-        if (grid == null || !grid.hasSheet()) return;
-        grid.refresh();
-        keepGridTall();
-        grid.redraw();
-        updateViewInfo();
-    }
-
-    /** Updates the grey diagnostic line with the grid's size and the rows and columns it draws. Only when it changed. */
-    private void updateViewInfo() {
-        if (viewInfo == null || grid == null) return;
-        String text = ViewInfo.line(versionName, grid.getWidth(), grid.getHeight(), grid.shownRows(), grid.shownCols());
-        if (!text.contentEquals(viewInfo.getText())) viewInfo.setText(text);
     }
 
     /** The replace row shows only in edit mode, and only while the search row is open. */
@@ -1149,15 +1094,9 @@ public class MainActivity extends Activity implements GridView.Listener {
         if (open && RedrawRule.mustRedraw(RedrawRule.Trigger.SCREEN_SHOWN)) {
             grid.redraw();
             // The screen was hidden until now: the grid is drawn again once its first layout pass has run.
-            screen.post(() -> {
-                grid.redraw();
-                updateViewInfo();
-            });
+            screen.post(() -> grid.redraw());
             // And once more after the first frames, in case the first pass ran before the bars had their heights.
-            screen.postDelayed(() -> {
-                grid.redraw();
-                updateViewInfo();
-            }, 300);
+            screen.postDelayed(() -> grid.redraw(), 300);
         }
     }
 

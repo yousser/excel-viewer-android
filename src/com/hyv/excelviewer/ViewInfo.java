@@ -2,7 +2,7 @@ package com.hyv.excelviewer;
 
 /**
  * The grey diagnostic line above the sheet: the app version, the grid's size in pixels and how many rows and columns
- * it draws. It is shown only while MainActivity.DEBUG_VIEW_INFO is true. Pure Java, so the text is checked on the host JVM.
+ * it draws. The app no longer shows this line on screen; the class stays for the host JVM tests.
  */
 public final class ViewInfo {
 
