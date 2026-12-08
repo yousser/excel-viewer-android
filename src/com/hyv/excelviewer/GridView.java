@@ -44,6 +44,7 @@ public class GridView extends View {
     private static final int SEL_COLOR = 0xFF1A73E8;
     // A light tint over the selected row and column, under the text.
     private static final int BAND_TINT = 0x1A1A73E8;
+    private static final int PICK_TINT = 0x331A73E8;
 
     private final float density;
     private final float zoom;
@@ -163,6 +164,7 @@ public class GridView extends View {
         this.sheet = sh;
         filterCol = -1;
         filterValue = null;
+        pickR1 = -1;
         layout();
         selRow = shownNear(rowHidden, 0, 1);
         selCol = shownNear(colHidden, 0, 1);
@@ -233,6 +235,9 @@ public class GridView extends View {
 
     /** Shades the selected row and column header; the Tools panel can switch it off. */
     public boolean highlightSelection = true;
+
+    // The rectangle the user picked on this sheet (-1 when none).
+    private int pickR1 = -1, pickC1, pickR2, pickC2;
 
     public void setFitScreen(boolean on) {
         fitScreen = on;
@@ -560,6 +565,7 @@ public class GridView extends View {
         canvas.clipRect(area);
         canvas.translate(dx, dy);
         drawBackgrounds(canvas, r0, r1, c0, c1);
+        drawPicked(canvas);
         if (highlightSelection) drawSelectionBands(canvas, r0, r1, c0, c1);
         drawCellText(canvas, r0, r1, c0, c1);
         drawSelection(canvas);
@@ -594,6 +600,27 @@ public class GridView extends View {
     }
 
     /** A light tint over the selected row and column inside the part drawn, so the member sees where the selected cell sits. */
+    /** Tints a rectangle the user picked (a named range); the tint is cleared by clearPickedArea or a new sheet. */
+    private void drawPicked(Canvas canvas) {
+        if (pickR1 < 0) return;
+        fillP.setColor(PICK_TINT);
+        canvas.drawRect(bounds(pickR1, pickC1, pickR2, pickC2), fillP);
+    }
+
+    public void setPickedArea(int r1, int c1, int r2, int c2) {
+        pickR1 = clamp(Math.min(r1, r2), 0, rows - 1);
+        pickC1 = clamp(Math.min(c1, c2), 0, cols - 1);
+        pickR2 = clamp(Math.max(r1, r2), 0, rows - 1);
+        pickC2 = clamp(Math.max(c1, c2), 0, cols - 1);
+        invalidate();
+    }
+
+    public void clearPickedArea() {
+        if (pickR1 < 0) return;
+        pickR1 = -1;
+        invalidate();
+    }
+
     private void drawSelectionBands(Canvas canvas, int r0, int r1, int c0, int c1) {
         fillP.setColor(BAND_TINT);
         if (selRow >= r0 && selRow <= r1 && !rowHidden[selRow]) canvas.drawRect(bounds(selRow, c0, selRow, c1), fillP);

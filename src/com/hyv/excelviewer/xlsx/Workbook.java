@@ -79,6 +79,30 @@ public final class Workbook {
         Cell(int row, int col) { this.row = row; this.col = col; }
     }
 
+    /** A named range: a workbook name that points at one rectangle of one sheet. Corners are 0-based, top-left first. */
+    public static final class Name {
+        public final String name;
+        public final String scope; // sheet the name belongs to, or null for the whole workbook
+        public final String sheet; // sheet the rectangle is on
+        public final int r1, c1, r2, c2;
+
+        Name(String name, String scope, String sheet, int r1, int c1, int r2, int c2) {
+            this.name = name;
+            this.scope = scope;
+            this.sheet = sheet;
+            this.r1 = r1;
+            this.c1 = c1;
+            this.r2 = r2;
+            this.c2 = c2;
+        }
+
+        /** The rectangle as the file writes it: "B2" for one cell, "A1:C5" for a block. */
+        public String address() {
+            String a = colName(c1) + (r1 + 1);
+            return r1 == r2 && c1 == c2 ? a : a + ":" + colName(c2) + (r2 + 1);
+        }
+    }
+
     public static final class Sheet {
         public String name;
         public String path;
@@ -128,6 +152,8 @@ public final class Workbook {
     private final List<Style> styles = new ArrayList<>();
     private int[] theme = DEFAULT_THEME;
     public final List<Sheet> sheets = new ArrayList<>();
+    // Named ranges the file defines (hidden names and names with formulas are left out).
+    public final List<Name> names = new ArrayList<>();
     public boolean date1904;
     // Size in bytes of the file as it was read (the menu shows it).
     public int sourceSize;
@@ -214,6 +240,20 @@ public final class Workbook {
             sheets.add(sh);
         }
         if (sheets.isEmpty()) throw new IOException("no sheets");
+        NodeList dn = wbDoc.getElementsByTagName("definedName");
+        for (int i = 0; i < dn.getLength(); i++) {
+            Element d = (Element) dn.item(i);
+            if (flag(d.getAttribute("hidden")) || d.getAttribute("name").startsWith("_xlnm")) continue;
+            String scope = null;
+            try {
+                int li = Integer.parseInt(d.getAttribute("localSheetId").trim());
+                if (li >= 0 && li < sl.getLength()) scope = ((Element) sl.item(li)).getAttribute("name");
+            } catch (NumberFormatException e) {
+                continue; // a scope we cannot read: the name is left out
+            }
+            Name n = parseName(d.getAttribute("name"), scope, d.getTextContent());
+            if (n != null) names.add(n);
+        }
     }
 
     private byte[] need(String name) throws IOException {
@@ -226,6 +266,25 @@ public final class Workbook {
     static boolean hiddenSheet(Element s) {
         String st = s.getAttribute("state");
         return "hidden".equals(st) || "veryHidden".equals(st);
+    }
+
+    private static final Pattern NAME_REF = Pattern.compile(
+            "(?:'((?:[^']|'')+)'|([^'!,()=+\\-*/&<>\\s]+))!\\$?([A-Za-z]{1,3})\\$?(\\d+)(?::\\$?([A-Za-z]{1,3})\\$?(\\d+))?");
+
+    /**
+     * Reads what a defined name points at. Only a plain rectangle on one sheet counts ("Sheet1!$A$1:$C$5", "'My sheet'!$B$2");
+     * whole columns, formulas, lists of areas and errors give null.
+     */
+    static Name parseName(String name, String scope, String refersTo) {
+        if (name == null || name.isEmpty() || refersTo == null) return null;
+        Matcher m = NAME_REF.matcher(refersTo.trim());
+        if (!m.matches()) return null;
+        String sheet = m.group(1) != null ? m.group(1).replace("''", "'") : m.group(2);
+        int[] a = refToRowCol(m.group(3) + m.group(4));
+        int[] b = m.group(5) != null ? refToRowCol(m.group(5) + m.group(6)) : a;
+        if (a == null || b == null || a[0] < 0 || a[1] < 0 || b[0] < 0 || b[1] < 0) return null;
+        return new Name(name, scope, sheet, Math.min(a[0], b[0]), Math.min(a[1], b[1]),
+                Math.max(a[0], b[0]), Math.max(a[1], b[1]));
     }
 
     /** The part a sheet target names: absolute targets start at the root, the others are read from xl/. */

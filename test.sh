@@ -58,7 +58,8 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/test/com/hyv/excelviewer/xlsx/SortTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/HardeningTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/SumRangeTest.java" \
-    "$HERE/test/com/hyv/excelviewer/xlsx/ColumnFilterTest.java"
+    "$HERE/test/com/hyv/excelviewer/xlsx/ColumnFilterTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/NamedRangeTest.java"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.XlsxTest \
     "$HERE/test-data/sample.xlsx" "$OUT/roundtrip.xlsx"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.OpenChoiceTest
@@ -98,3 +99,4 @@ trap 'rm -rf "$OUT"' EXIT
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.HardeningTest "$HERE/test-data/sample.xlsx"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.SumRangeTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.ColumnFilterTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.NamedRangeTest

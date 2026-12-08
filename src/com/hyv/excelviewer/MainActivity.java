@@ -1693,6 +1693,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         if (wb.mergeRange(currentSheet(), g[0], g[1], g[2], g[3])) {
             rangeR = -1;
             rangeC = -1;
+            grid.clearPickedArea();
             toolDone(true, "تم دمج الخلايا", "");
         } else {
             Toast.makeText(this, "ما يمكن الدمج هنا: اختار أكثر من خانة، وخلي غير الخانة الأولى فيها قيمة", Toast.LENGTH_LONG).show();
@@ -1974,12 +1975,14 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolAdd(range, toolText(sheet, ToolsPanel.Control.RANGE_MARK, "علّم البداية", () -> {
             rangeR = grid.selRow();
             rangeC = grid.selCol();
+            grid.clearPickedArea();
             updateTotals();
             Toast.makeText(this, "اختار الآن الخانة الأخيرة وحل الأدوات تاني", Toast.LENGTH_LONG).show();
         }));
         toolAdd(range, toolText(sheet, ToolsPanel.Control.RANGE_CLEAR, "امسح المنطقة", () -> {
             rangeR = -1;
             rangeC = -1;
+            grid.clearPickedArea();
             updateTotals();
             Toast.makeText(this, "رجعنا للخانة المختارة", Toast.LENGTH_SHORT).show();
         }));
@@ -2062,7 +2065,49 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolListRow(sheet, sumCard, ToolsPanel.Control.DATA_RECALC, "إعادة الحساب", R.drawable.tb_rotate, () -> { }, KIND_PLAIN, false);
 
         LinearLayout nameCard = toolCard(body);
-        toolListRow(sheet, nameCard, ToolsPanel.Control.DATA_NAME, "الاسم", R.drawable.tb_letter_a, () -> { }, KIND_PLAIN, false);
+        toolListRow(sheet, nameCard, ToolsPanel.Control.DATA_NAME, "الاسم", R.drawable.tb_letter_a, () -> toolNames(), KIND_PLAIN, false);
+    }
+
+    private int sheetNamed(String name) {
+        for (int i = 0; i < wb.sheets.size(); i++) if (wb.sheets.get(i).name.equals(name)) return i;
+        return -1;
+    }
+
+    /** Lists the named ranges the file defines: the workbook ones and the ones of this sheet. Picking one selects it. */
+    private void toolNames() {
+        if (wb == null || currentSheet() == null) return;
+        final List<Workbook.Name> list = new ArrayList<>();
+        for (Workbook.Name n : wb.names) {
+            if (n.scope != null && !n.scope.equals(currentSheet().name)) continue;
+            if (sheetNamed(n.sheet) < 0) continue;
+            list.add(n);
+        }
+        if (list.isEmpty()) {
+            Toast.makeText(this, "ما فيه أسماء لمناطق في الملف", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String[] labels = new String[list.size()];
+        for (int i = 0; i < labels.length; i++) {
+            Workbook.Name n = list.get(i);
+            labels[i] = n.name + "  (" + n.address() + (n.sheet.equals(currentSheet().name) ? "" : "، ورقة " + n.sheet) + ")";
+        }
+        new AlertDialog.Builder(this).setTitle("الأسماء في الملف")
+                .setItems(labels, (d, i) -> pickName(list.get(i)))
+                .setNegativeButton("إلغاء", null).show();
+    }
+
+    /** Selects a named range: its top-left cell is the marked corner, its bottom-right cell the selected one. */
+    private void pickName(Workbook.Name n) {
+        int idx = sheetNamed(n.sheet);
+        if (idx < 0) return;
+        if (idx != sheetIndex) selectSheet(idx);
+        rangeR = n.r1;
+        rangeC = n.c1;
+        grid.setPickedArea(n.r1, n.c1, n.r2, n.c2);
+        grid.setSelection(n.r2, n.c2);
+        status.setText((wb.isDirty() ? "فيه تعديلات غير محفوظة. " : "") + "اتحددت المنطقة «" + n.name + "»: " + n.address()
+                + ". امسح المنطقة من الأدوات لما تخلص.");
+        updateTotals();
     }
 
     /** Opens one tab of the tools panel: the tab strip on top, then the tab's body. */

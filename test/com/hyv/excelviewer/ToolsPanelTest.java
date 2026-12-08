@@ -52,7 +52,7 @@ public final class ToolsPanelTest {
                 Control.VIEW_FULL_SCREEN, Control.VIEW_ROTATE, Control.VIEW_SEARCH, Control.VIEW_GO_TO,
                 Control.VIEW_HIGHLIGHT, Control.VIEW_HIDE_GRID, Control.SORT_ASC, Control.SORT_DESC,
                 Control.VIEW_TOTALS, Control.VIEW_HIDE_HEADINGS, Control.AUTO_SUM, Control.VIEW_FREEZE,
-                Control.VIEW_FILTER, Control.TABLE_FILTER};
+                Control.VIEW_FILTER, Control.TABLE_FILTER, Control.DATA_NAME};
         for (Control c : working) check(ToolsPanel.supported(c), c + " works");
 
         // Controls the app cannot do yet are greyed.
@@ -68,7 +68,7 @@ public final class ToolsPanelTest {
                 // Added to match the reference: shown greyed until they are built.
                 Control.VIEW_SHOW_SHEET,
                 Control.INSERT_NOTE, Control.INSERT_FUNCTION, Control.INSERT_PIVOT, Control.INSERT_SIGNATURE, Control.INSERT_HYPERLINK,
-                Control.DATA_RECALC, Control.DATA_NAME};
+                Control.DATA_RECALC};
         for (Control c : greyed) check(!ToolsPanel.supported(c), c + " is greyed");
 
         // A pick never closes the panel on the Home tab, a working or a greyed control; other tabs keep it open when greyed.
