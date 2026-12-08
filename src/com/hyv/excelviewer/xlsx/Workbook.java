@@ -1362,6 +1362,25 @@ public final class Workbook {
     }
 
     /**
+     * Adds up the numbers in a rectangle of the sheet, corners in any order, and returns {sum, count}. Text, blank
+     * and error cells are left out; a formula cell counts with the value it shows. Hidden rows count too, as in Excel.
+     * Nothing is written to the sheet. Pure Java, so it can be checked on the host JVM.
+     */
+    public static double[] sumRange(Sheet sh, int r1, int c1, int r2, int c2) {
+        double sum = 0;
+        int count = 0;
+        if (sh == null) return new double[]{0, 0};
+        int ra = Math.min(r1, r2), rb = Math.max(r1, r2), ca = Math.min(c1, c2), cb = Math.max(c1, c2);
+        for (Cell cell : sh.cells.values()) {
+            if (cell.row < ra || cell.row > rb || cell.col < ca || cell.col > cb) continue;
+            if (cell.type != T_NUM || Double.isNaN(cell.num) || Double.isInfinite(cell.num)) continue;
+            sum += cell.num;
+            count++;
+        }
+        return new double[]{sum, count};
+    }
+
+    /**
      * Sorts the rows of a rectangle by the column keyCol (inside the rectangle), ascending or descending. Blank key
      * cells always go last; numbers come before text and text before booleans (as in Excel). The sort is stable.
      * Returns true when the order changed. A block with formulas or error values is left as it is.
