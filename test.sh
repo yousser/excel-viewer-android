@@ -37,6 +37,7 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/test/com/hyv/excelviewer/EditHistoryTest.java" \
     "$HERE/test/com/hyv/excelviewer/SelectionEditTest.java" \
     "$HERE/test/com/hyv/excelviewer/GridZoomTest.java" \
+    "$HERE/test/com/hyv/excelviewer/SelectionFillTest.java" \
     "$HERE/test/com/hyv/excelviewer/ViewModeTest.java" \
     "$HERE/test/com/hyv/excelviewer/ViewModeBackTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/ViewHelpersTest.java" \
@@ -97,6 +98,7 @@ trap 'rm -rf "$OUT"' EXIT
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.EditHistoryTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.SelectionEditTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.GridZoomTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.SelectionFillTest "$HERE/test-data/sample.xlsx"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.ViewModeTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.ViewModeBackTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.ViewHelpersTest
