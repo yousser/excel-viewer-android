@@ -905,6 +905,340 @@ public final class Workbook {
         return xml.substring(0, end) + newRow + xml.substring(end);
     }
 
+    /** Border choices for a range. ALL and NONE set every edge of the cells; the others add an edge of the range. */
+    public enum BorderMode { NONE, ALL, OUTLINE, TOP, BOTTOM, LEFT, RIGHT }
+
+    /** The most cells one tool change may touch, so a huge range cannot make the file slow. */
+    public static final int MAX_RANGE_CELLS = 20000;
+
+    private static final Map<String, Integer> BUILTIN_FORMATS = new HashMap<>();
+    static {
+        BUILTIN_FORMATS.put("General", 0);
+        BUILTIN_FORMATS.put("0", 1);
+        BUILTIN_FORMATS.put("0.00", 2);
+        BUILTIN_FORMATS.put("#,##0", 3);
+        BUILTIN_FORMATS.put("#,##0.00", 4);
+        BUILTIN_FORMATS.put("0%", 9);
+        BUILTIN_FORMATS.put("0.00%", 10);
+    }
+
+    /** Style indexes already made for a (base, format, borders, wrap) choice, so a range reuses them. */
+    private final Map<String, Integer> restyled = new HashMap<>();
+
+    /** Border bits (1 left, 2 right, 4 top, 8 bottom) of one cell after a mode is applied to the range. */
+    static int borderBits(int current, int r, int c, int r1, int c1, int r2, int c2, BorderMode mode) {
+        switch (mode) {
+            case NONE: return 0;
+            case ALL: return 15;
+            case OUTLINE: {
+                int b = current;
+                if (r == r1) b |= 4;
+                if (r == r2) b |= 8;
+                if (c == c1) b |= 1;
+                if (c == c2) b |= 2;
+                return b;
+            }
+            case TOP: return r == r1 ? current | 4 : current;
+            case BOTTOM: return r == r2 ? current | 8 : current;
+            case LEFT: return c == c1 ? current | 1 : current;
+            case RIGHT: return c == c2 ? current | 2 : current;
+            default: return current;
+        }
+    }
+
+    /**
+     * The number format code after one more or one fewer decimal place, or null when the code cannot take the change
+     * (dates, text, quoted text, or nothing to take away).
+     */
+    static String withDecimal(String code, boolean more) {
+        if (code == null || CellFormat.isDateCode(code) || code.contains("@") || code.contains("\"")) return null;
+        if (code.equals("General")) return more ? "0.0" : null;
+        int semi = code.indexOf(';');
+        String first = semi < 0 ? code : code.substring(0, semi);
+        String rest = semi < 0 ? "" : code.substring(semi);
+        int i = first.lastIndexOf(']') + 1;
+        while (i < first.length() && first.charAt(i) != '0' && first.charAt(i) != '#') i++;
+        if (i >= first.length()) return null;
+        int j = i;
+        while (j < first.length() && "0#,".indexOf(first.charAt(j)) >= 0) j++;
+        String out;
+        if (j < first.length() && first.charAt(j) == '.') {
+            int k = j + 1;
+            while (k < first.length() && "0#".indexOf(first.charAt(k)) >= 0) k++;
+            int d = k - (j + 1);
+            if (more) {
+                out = first.substring(0, k) + "0" + first.substring(k);
+            } else {
+                if (d == 0) return null;
+                out = d == 1 ? first.substring(0, j) + first.substring(k) : first.substring(0, k - 1) + first.substring(k);
+            }
+        } else {
+            if (!more) return null;
+            out = first.substring(0, j) + ".0" + first.substring(j);
+        }
+        return out + rest;
+    }
+
+    private static String borderSide(String side, boolean on) {
+        return on ? "<" + side + " style=\"thin\"><color auto=\"1\"/></" + side + ">" : "<" + side + "/>";
+    }
+
+    /** The xf element with a number format, a border and a wrap setting replaced (-1 keeps the old value). */
+    private static String rewriteXf(String src, int fmtId, int borderId, int wrap) {
+        int gt = src.indexOf('>');
+        boolean selfClosing = src.charAt(gt - 1) == '/';
+        String head = selfClosing ? src.substring(0, gt - 1) : src.substring(0, gt);
+        String body = selfClosing ? "" : src.substring(gt + 1, src.lastIndexOf("</xf>"));
+        head = head.replaceAll("\\s+(numFmtId|applyNumberFormat|borderId|applyBorder)=\"[^\"]*\"", "");
+        if (fmtId >= 0) head += " numFmtId=\"" + fmtId + "\" applyNumberFormat=\"1\"";
+        if (borderId >= 0) head += " borderId=\"" + borderId + "\" applyBorder=\"1\"";
+        if (wrap >= 0) {
+            int a = body.indexOf("<alignment");
+            if (a >= 0) {
+                int end = body.indexOf('>', a);
+                String tag = body.substring(a, end + 1).replaceAll("\\s+wrapText=\"[^\"]*\"", "");
+                if (wrap == 1) tag = tag.replaceFirst("(/?>)$", " wrapText=\"1\"$1");
+                body = body.substring(0, a) + tag + body.substring(end + 1);
+            } else if (wrap == 1) {
+                body = "<alignment wrapText=\"1\"/>" + body;
+                head += " applyAlignment=\"1\"";
+            }
+        }
+        return head + ">" + body + "</xf>";
+    }
+
+    /**
+     * Adds a cell style to the styles part: the base style with a number format (null keeps it), border bits
+     * (-1 keeps them) and wrap (-1 keeps it, 0 off, 1 on). Returns the new style index, or base when the styles
+     * part cannot be extended. The new style is only added; the old one stays for other cells.
+     */
+    private int restyle(int base, String fmt, int bits, int wrap) {
+        if (base < 0 || base >= styles.size()) return base;
+        String key = base + "|" + fmt + "|" + bits + "|" + wrap;
+        Integer known = restyled.get(key);
+        if (known != null) return known;
+        byte[] stylesPart = entries.get("xl/styles.xml");
+        if (stylesPart == null) return base;
+        String xml = new String(stylesPart, StandardCharsets.UTF_8);
+        int fmtId = -1;
+        if (fmt != null) {
+            Integer builtin = BUILTIN_FORMATS.get(fmt);
+            Matcher existing = Pattern.compile("<numFmt numFmtId=\"(\\d+)\" formatCode=\"" + Pattern.quote(escape(fmt)) + "\"").matcher(xml);
+            if (builtin != null) {
+                fmtId = builtin;
+            } else if (existing.find()) {
+                fmtId = Integer.parseInt(existing.group(1));
+            } else {
+                int next = 164;
+                Matcher all = Pattern.compile("<numFmt numFmtId=\"(\\d+)\"").matcher(xml);
+                while (all.find()) next = Math.max(next, Integer.parseInt(all.group(1)) + 1);
+                String entry = "<numFmt numFmtId=\"" + next + "\" formatCode=\"" + escape(fmt) + "\"/>";
+                Matcher counted = Pattern.compile("<numFmts count=\"(\\d+)\"\\s*>").matcher(xml);
+                if (counted.find()) {
+                    int end = xml.indexOf("</numFmts>", counted.end());
+                    if (end < 0) return base;
+                    xml = xml.substring(0, counted.start()) + "<numFmts count=\"" + (Integer.parseInt(counted.group(1)) + 1)
+                            + "\">" + xml.substring(counted.end(), end) + entry + xml.substring(end);
+                } else if (xml.contains("<numFmts")) {
+                    return base;
+                } else {
+                    int fonts = xml.indexOf("<fonts");
+                    if (fonts < 0) return base;
+                    xml = xml.substring(0, fonts) + "<numFmts count=\"1\">" + entry + "</numFmts>" + xml.substring(fonts);
+                }
+                fmtId = next;
+            }
+        }
+        int borderId = -1;
+        if (bits >= 0) {
+            Matcher bc = Pattern.compile("<borders count=\"(\\d+)\"\\s*>").matcher(xml);
+            if (!bc.find()) return base;
+            int end = xml.indexOf("</borders>", bc.end());
+            if (end < 0) return base;
+            borderId = Integer.parseInt(bc.group(1));
+            String border = "<border>" + borderSide("left", (bits & 1) != 0) + borderSide("right", (bits & 2) != 0)
+                    + borderSide("top", (bits & 4) != 0) + borderSide("bottom", (bits & 8) != 0) + "<diagonal/></border>";
+            xml = xml.substring(0, bc.start()) + "<borders count=\"" + (borderId + 1) + "\">"
+                    + xml.substring(bc.end(), end) + border + xml.substring(end);
+        }
+        Matcher block = Pattern.compile("<cellXfs count=\"(\\d+)\"[^>]*>(.*?)</cellXfs>", Pattern.DOTALL).matcher(xml);
+        if (!block.find()) return base;
+        Matcher xfm = Pattern.compile("<xf\\b[^>]*?/>|<xf\\b[^>]*?>.*?</xf>", Pattern.DOTALL).matcher(block.group(2));
+        List<String> xfs = new ArrayList<>();
+        while (xfm.find()) xfs.add(xfm.group());
+        if (xfs.size() != styles.size() || Integer.parseInt(block.group(1)) != xfs.size()) return base;
+        int added = xfs.size();
+        String newXf = rewriteXf(xfs.get(base), fmtId, borderId, wrap);
+        String updatedBlock = block.group(0)
+                .replaceFirst("<cellXfs count=\"\\d+\"", "<cellXfs count=\"" + (added + 1) + "\"")
+                .replace("</cellXfs>", newXf + "</cellXfs>");
+        xml = xml.replace(block.group(0), updatedBlock);
+        entries.put("xl/styles.xml", xml.getBytes(StandardCharsets.UTF_8));
+        Style copy = styles.get(base).copy();
+        if (fmt != null) copy.numFmtCode = fmt;
+        if (bits >= 0) copy.borders = bits;
+        if (wrap >= 0) copy.wrap = wrap == 1;
+        styles.add(copy);
+        restyled.put(key, added);
+        return added;
+    }
+
+    /** Points one cell at a style index. The value and type of the cell stay as they are. */
+    private void setStyleIdx(Sheet sh, int r, int c, int idx) {
+        String ref = colName(c) + (r + 1);
+        Cell cell = sh.cell(r, c);
+        Matcher m = Pattern.compile("<c\\s+r=\"" + ref + "\"(?=[\\s/>])[^>]*>").matcher(sh.xml);
+        if (m.find()) {
+            String tag = m.group().replaceAll("\\s+s=\"[^\"]*\"", "").replaceFirst("(/?>)$", " s=\"" + idx + "\"$1");
+            sh.xml = sh.xml.substring(0, m.start()) + tag + sh.xml.substring(m.end());
+        } else {
+            sh.xml = insertCell(sh.xml, r, c, "<c r=\"" + ref + "\" s=\"" + idx + "\"/>");
+        }
+        if (cell == null) {
+            cell = new Cell(r, c);
+            sh.cells.put(key(r, c), cell);
+        }
+        cell.styleIdx = idx;
+        sh.maxRow = Math.max(sh.maxRow, r);
+        sh.maxCol = Math.max(sh.maxCol, c);
+        sh.dirty = true;
+    }
+
+    private interface Change { int styleFor(int base, int r, int c); }
+
+    /** Runs a style change on every cell of the rectangle with corners (ra, ca) and (rb, cb). True when a cell changed. */
+    private boolean changeRange(Sheet sh, int ra, int ca, int rb, int cb, Change change) {
+        int r1 = Math.min(ra, rb), r2 = Math.max(ra, rb), c1 = Math.min(ca, cb), c2 = Math.max(ca, cb);
+        if (sh == null || r1 < 0 || c1 < 0 || (long) (r2 - r1 + 1) * (c2 - c1 + 1) > MAX_RANGE_CELLS) return false;
+        boolean changed = false;
+        for (int r = r1; r <= r2; r++) {
+            for (int c = c1; c <= c2; c++) {
+                Cell cell = sh.cell(r, c);
+                int base = cell == null ? 0 : cell.styleIdx;
+                int idx = change.styleFor(base, r, c);
+                if (idx != base) {
+                    setStyleIdx(sh, r, c, idx);
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    /** Puts a border mode on a range. Returns true when a cell changed. */
+    public boolean setBorders(Sheet sh, int ra, int ca, int rb, int cb, BorderMode mode) {
+        final int r1 = Math.min(ra, rb), r2 = Math.max(ra, rb), c1 = Math.min(ca, cb), c2 = Math.max(ca, cb);
+        return changeRange(sh, ra, ca, rb, cb, (base, r, c) -> {
+            if (base >= styles.size()) return base;
+            int cur = styles.get(base).borders;
+            int next = borderBits(cur, r, c, r1, c1, r2, c2, mode);
+            return next == cur ? base : restyle(base, null, next, -1);
+        });
+    }
+
+    /** Puts a number format code on a range, for example "0.00", "#,##0.00", "0%" or "$#,##0.00". */
+    public boolean setNumberFormat(Sheet sh, int ra, int ca, int rb, int cb, String code) {
+        return changeRange(sh, ra, ca, rb, cb, (base, r, c) -> {
+            if (base >= styles.size() || code == null || code.equals(styles.get(base).numFmtCode)) return base;
+            return restyle(base, code, -1, -1);
+        });
+    }
+
+    /** One more (more true) or one fewer decimal place on every cell of a range that can take it. */
+    public boolean changeDecimals(Sheet sh, int ra, int ca, int rb, int cb, boolean more) {
+        return changeRange(sh, ra, ca, rb, cb, (base, r, c) -> {
+            if (base >= styles.size()) return base;
+            String next = withDecimal(styles.get(base).numFmtCode, more);
+            return next == null ? base : restyle(base, next, -1, -1);
+        });
+    }
+
+    /** Wrap text on or off for a range. */
+    public boolean setWrap(Sheet sh, int ra, int ca, int rb, int cb, boolean on) {
+        return changeRange(sh, ra, ca, rb, cb, (base, r, c) -> {
+            if (base >= styles.size() || styles.get(base).wrap == on) return base;
+            return restyle(base, null, -1, on ? 1 : 0);
+        });
+    }
+
+    /** The merged area that holds the cell (r, c), as r1, c1, r2, c2, or null. */
+    public static int[] mergeAt(Sheet sh, int r, int c) {
+        if (sh == null) return null;
+        for (int[] m : sh.merges) {
+            if (r >= m[0] && r <= m[2] && c >= m[1] && c <= m[3]) return m;
+        }
+        return null;
+    }
+
+    /**
+     * Merges a range into one cell. Refused when the range is one cell, overlaps another merge, or has a value in any
+     * cell but the top left one. Returns true when the merge was made.
+     */
+    public boolean mergeRange(Sheet sh, int ra, int ca, int rb, int cb) {
+        if (sh == null) return false;
+        int r1 = Math.min(ra, rb), r2 = Math.max(ra, rb), c1 = Math.min(ca, cb), c2 = Math.max(ca, cb);
+        if (r1 == r2 && c1 == c2) return false;
+        if (r1 < 0 || c1 < 0 || (long) (r2 - r1 + 1) * (c2 - c1 + 1) > MAX_RANGE_CELLS) return false;
+        for (int[] m : sh.merges) {
+            if (m[0] <= r2 && m[2] >= r1 && m[1] <= c2 && m[3] >= c1) return false;
+        }
+        for (int r = r1; r <= r2; r++) {
+            for (int c = c1; c <= c2; c++) {
+                if (r == r1 && c == c1) continue;
+                Cell cell = sh.cell(r, c);
+                if (cell != null && (cell.type != T_EMPTY || cell.formula != null)) return false;
+            }
+        }
+        String ref = colName(c1) + (r1 + 1) + ":" + colName(c2) + (r2 + 1);
+        String xml = sh.xml;
+        Matcher counted = Pattern.compile("<mergeCells count=\"(\\d+)\"\\s*>").matcher(xml);
+        if (counted.find()) {
+            int end = xml.indexOf("</mergeCells>", counted.end());
+            if (end < 0) return false;
+            sh.xml = xml.substring(0, counted.start()) + "<mergeCells count=\"" + (Integer.parseInt(counted.group(1)) + 1) + "\">"
+                    + xml.substring(counted.end(), end) + "<mergeCell ref=\"" + ref + "\"/>" + xml.substring(end);
+        } else {
+            if (xml.contains("<mergeCells")) return false;
+            String block = "<mergeCells count=\"1\"><mergeCell ref=\"" + ref + "\"/></mergeCells>";
+            Matcher after = Pattern.compile("<(phoneticPr|conditionalFormatting|dataValidations|hyperlinks|printOptions|pageMargins"
+                    + "|pageSetup|headerFooter|rowBreaks|colBreaks|customProperties|cellWatches|ignoredErrors|smartTags"
+                    + "|drawing|legacyDrawing|legacyDrawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)[\\s>/]")
+                    .matcher(xml);
+            int pos = after.find() ? after.start() : xml.lastIndexOf("</worksheet>");
+            if (pos < 0) return false;
+            sh.xml = xml.substring(0, pos) + block + xml.substring(pos);
+        }
+        sh.merges.add(new int[]{r1, c1, r2, c2});
+        sh.dirty = true;
+        return true;
+    }
+
+    /** Takes apart the merged area that holds the cell (r, c). Returns true when there was one. */
+    public boolean unmergeAt(Sheet sh, int r, int c) {
+        int[] found = mergeAt(sh, r, c);
+        if (sh == null || found == null) return false;
+        String ref = colName(found[1]) + (found[0] + 1) + ":" + colName(found[3]) + (found[2] + 1);
+        String xml = sh.xml;
+        Matcher counted = Pattern.compile("<mergeCells count=\"(\\d+)\"\\s*>").matcher(xml);
+        if (!counted.find()) return false;
+        int end = xml.indexOf("</mergeCells>", counted.end());
+        if (end < 0) return false;
+        String inner = xml.substring(counted.end(), end);
+        Matcher one = Pattern.compile("<mergeCell ref=\"" + Pattern.quote(ref) + "\"\\s*/>").matcher(inner);
+        if (!one.find()) return false;
+        int count = Integer.parseInt(counted.group(1)) - 1;
+        String innerLeft = inner.substring(0, one.start()) + inner.substring(one.end());
+        if (count <= 0) {
+            sh.xml = xml.substring(0, counted.start()) + xml.substring(end + "</mergeCells>".length());
+        } else {
+            sh.xml = xml.substring(0, counted.start()) + "<mergeCells count=\"" + count + "\">" + innerLeft
+                    + xml.substring(end);
+        }
+        sh.merges.remove(found);
+        sh.dirty = true;
+        return true;
+    }
+
     /** Writes the workbook back to .xlsx bytes. Untouched parts are copied as they were. */
     public byte[] toBytes() throws IOException {
         Map<String, byte[]> out = new LinkedHashMap<>(entries);

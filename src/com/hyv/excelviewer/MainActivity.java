@@ -75,6 +75,8 @@ public class MainActivity extends Activity implements GridView.Listener {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Workbook wb;
     private int sheetIndex;
+    // The corner a range starts from, set by the tools panel; -1 when no range is marked.
+    private int rangeR = -1, rangeC = -1;
     private boolean busy;
 
     private GridView grid;
@@ -870,6 +872,8 @@ public class MainActivity extends Activity implements GridView.Listener {
                 return fitItem;
             case SEARCH:
                 return barItem(label, res, 0xFF222222, v -> toggleSearch());
+            case TOOLS:
+                return barItem(label, res, 0xFF222222, v -> showTools());
             default:
                 return barItem(label, res, 0xFF222222, v -> showMenu());
         }
@@ -1187,6 +1191,8 @@ public class MainActivity extends Activity implements GridView.Listener {
     private void selectSheet(int idx) {
         if (wb == null || SheetTabs.valid(idx, wb.sheets.size()) < 0) return;
         sheetIndex = idx;
+        rangeR = -1;
+        rangeC = -1;
         Workbook.Sheet sh = wb.sheets.get(idx);
         grid.setLooks(looks, idx);
         nextBtn.setEnabled(wb.sheets.size() > 1);
@@ -1287,6 +1293,174 @@ public class MainActivity extends Activity implements GridView.Listener {
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         if (imm != null) imm.hideSoftInputFromWindow(valueBox.getWindowToken(), 0);
         keyboardUp = false;
+    }
+
+    /** The range the tools change: from the marked corner to the selected cell, or the selected cell alone. */
+    private int[] toolRange() {
+        int r = grid.selRow(), c = grid.selCol();
+        return new int[]{rangeR >= 0 ? rangeR : r, rangeR >= 0 ? rangeC : c, r, c};
+    }
+
+    private Workbook.Sheet currentSheet() { return wb.sheets.get(sheetIndex); }
+
+    /** After a tool ran: shows the change in the grid, or the reason nothing changed. */
+    private void toolDone(boolean changed, String done, String notDone) {
+        if (changed) {
+            grid.refresh();
+            status.setText(wb.isDirty() ? "فيه تعديلات غير محفوظة" : "");
+            Toast.makeText(this, done, Toast.LENGTH_SHORT).show();
+        } else {
+            Toast.makeText(this, notDone, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void toolBorders(Workbook.BorderMode mode) {
+        int[] g = toolRange();
+        toolDone(wb.setBorders(currentSheet(), g[0], g[1], g[2], g[3], mode), "تم وضع الحدود",
+                "ما تبدلش شي في الحدود، الخانات فيها حدود بحال هذا");
+    }
+
+    private void toolFormat(String code) {
+        int[] g = toolRange();
+        toolDone(wb.setNumberFormat(currentSheet(), g[0], g[1], g[2], g[3], code), "تم تغيير شكل الرقم",
+                "ما تبدلش شي، الخانات كاينة بهاد الشكل أصلا");
+    }
+
+    private void toolDecimal(boolean more) {
+        int[] g = toolRange();
+        toolDone(wb.changeDecimals(currentSheet(), g[0], g[1], g[2], g[3], more), "تم تغيير الأرقام العشرية",
+                "ما يمكن تغيير الأرقام العشرية في هذه الخانات");
+    }
+
+    private void toolWrap(boolean on) {
+        int[] g = toolRange();
+        toolDone(wb.setWrap(currentSheet(), g[0], g[1], g[2], g[3], on), on ? "تم تفعيل التفاف النص" : "تم إيقاف التفاف النص",
+                "ما تبدلش شي في التفاف النص");
+    }
+
+    private void toolMerge() {
+        int[] g = toolRange();
+        if (wb.mergeRange(currentSheet(), g[0], g[1], g[2], g[3])) {
+            rangeR = -1;
+            rangeC = -1;
+            toolDone(true, "تم دمج الخلايا", "");
+        } else {
+            Toast.makeText(this, "ما يمكن الدمج هنا: اختار أكثر من خانة، وخلي غير الخانة الأولى فيها قيمة", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void toolUnmerge() {
+        toolDone(wb.unmergeAt(currentSheet(), grid.selRow(), grid.selCol()), "تم فك الدمج", "هذه الخانة ما فيها دمج");
+    }
+
+    /** A section of the tools panel: a heading and buttons, two in a row. Each button closes the panel, then runs. */
+    private void toolSection(LinearLayout body, final Dialog sheet, String heading, String[] labels, Runnable[] actions) {
+        TextView h = new TextView(this);
+        h.setText(heading);
+        h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        h.setTextColor(0xFF666666);
+        h.setPadding(0, dp(12), 0, dp(4));
+        body.addView(h);
+        for (int i = 0; i < labels.length; i += 2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int k = i; k < Math.min(i + 2, labels.length); k++) {
+                final Runnable act = actions[k];
+                TextView b = new TextView(this);
+                b.setText(labels[k]);
+                b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+                b.setTextColor(0xFF222222);
+                b.setGravity(Gravity.CENTER);
+                b.setPadding(dp(8), dp(12), dp(8), dp(12));
+                b.setBackgroundColor(0xFFF2F2F2);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+                b.setOnClickListener(v -> {
+                    sheet.dismiss();
+                    act.run();
+                });
+                row.addView(b, lp);
+            }
+            body.addView(row);
+        }
+    }
+
+    /** The tools panel for view mode: borders, number formats, wrap and merge, and the range they change. */
+    private void showTools() {
+        if (wb == null || grid == null || !grid.hasSheet()) return;
+        final Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(16), dp(12), dp(16), dp(20));
+        body.setBackgroundColor(Color.WHITE);
+
+        TextView title = new TextView(this);
+        title.setText("أدوات الجدول");
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(0xFF222222);
+        body.addView(title);
+        int[] g = toolRange();
+        String here = Workbook.colName(g[3]) + (g[2] + 1);
+        TextView where = new TextView(this);
+        where.setText(rangeR >= 0 ? "المنطقة: من " + Workbook.colName(g[1]) + (g[0] + 1) + " إلى " + here
+                : "الخانة المختارة: " + here);
+        where.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        where.setTextColor(0xFF666666);
+        body.addView(where);
+
+        toolSection(body, sheet, "المنطقة",
+                new String[]{"علّم بداية المنطقة", "امسح المنطقة"},
+                new Runnable[]{
+                        () -> {
+                            rangeR = grid.selRow();
+                            rangeC = grid.selCol();
+                            Toast.makeText(this, "اختار الآن الخانة الأخيرة وحل الأدوات تاني", Toast.LENGTH_LONG).show();
+                        },
+                        () -> {
+                            rangeR = -1;
+                            rangeC = -1;
+                            Toast.makeText(this, "رجعنا للخانة المختارة", Toast.LENGTH_SHORT).show();
+                        }});
+        toolSection(body, sheet, "الحدود",
+                new String[]{"بلا حدود", "كل الخطوط", "حول المنطقة", "فوق", "تحت", "يمين", "يسار"},
+                new Runnable[]{
+                        () -> toolBorders(Workbook.BorderMode.NONE),
+                        () -> toolBorders(Workbook.BorderMode.ALL),
+                        () -> toolBorders(Workbook.BorderMode.OUTLINE),
+                        () -> toolBorders(Workbook.BorderMode.TOP),
+                        () -> toolBorders(Workbook.BorderMode.BOTTOM),
+                        () -> toolBorders(Workbook.BorderMode.RIGHT),
+                        () -> toolBorders(Workbook.BorderMode.LEFT)});
+        toolSection(body, sheet, "الرقم",
+                new String[]{"عام", "رقم", "فاصلة", "نسبة", "عملة $", "زيادة خانة عشرية", "نقص خانة عشرية"},
+                new Runnable[]{
+                        () -> toolFormat("General"),
+                        () -> toolFormat("0.00"),
+                        () -> toolFormat("#,##0.00"),
+                        () -> toolFormat("0%"),
+                        () -> toolFormat("$#,##0.00"),
+                        () -> toolDecimal(true),
+                        () -> toolDecimal(false)});
+        toolSection(body, sheet, "النص والدمج",
+                new String[]{"التفاف النص", "إيقاف التفاف", "دمج الخلايا", "فك الدمج"},
+                new Runnable[]{
+                        () -> toolWrap(true),
+                        () -> toolWrap(false),
+                        this::toolMerge,
+                        this::toolUnmerge});
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(body);
+        sheet.setContentView(scroll);
+        Window w = sheet.getWindow();
+        if (w != null) {
+            w.setGravity(Gravity.BOTTOM);
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setBackgroundDrawable(new ColorDrawable(Color.WHITE));
+        }
+        sheet.show();
     }
 
     /** The menu bottom sheet: the file name and size, a quick row, then the list of actions. */
