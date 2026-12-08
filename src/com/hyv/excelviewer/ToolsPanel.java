@@ -34,7 +34,7 @@ public final class ToolsPanel {
         BORDER_NONE, BORDER_ALL, BORDER_OUTER, BORDER_MORE,
         NUMBER_CURRENCY, NUMBER_PERCENT, NUMBER_COMMA, DECIMAL_LESS, DECIMAL_MORE, NUMBER_MORE,
         CELL_FORMAT_MORE, WRAP, MERGE,
-        DELETE_CELL, CELL_STYLE, CELL_CLEAR, CELL_PROTECT,
+        DELETE_CELL, CELL_STYLE, CELL_CLEAR, CELL_PROTECT, COPY_CELL, PASTE_CELL,
         ROW_ADD, ROW_DELETE, COLUMN_ADD, COLUMN_DELETE,
         TABLE_FILTER,
         KEYBOARD, CLOSE, TAB_HOME, RANGE_MARK, RANGE_CLEAR,
@@ -90,6 +90,7 @@ public final class ToolsPanel {
             case ROW_ADD: case ROW_DELETE: case COLUMN_ADD: case COLUMN_DELETE: case DELETE_CELL: case INSERT_CELL:
             case TEXT_TO_COLUMNS: case VALIDATION: case CELL_PROTECT:
             case INSERT_PIVOT: case EXPORT_PDF:
+            case COPY_CELL: case PASTE_CELL:
                 return true;
             default:
                 return false;

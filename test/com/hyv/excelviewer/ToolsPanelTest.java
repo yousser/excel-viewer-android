@@ -74,6 +74,8 @@ public final class ToolsPanelTest {
                 Control.INSERT_CELL, Control.DELETE_CELL,
                 // Built on the copy: text to columns, data rules and sheet protection.
                 Control.TEXT_TO_COLUMNS, Control.VALIDATION, Control.CELL_PROTECT,
+                // Built on the screen: copy one cell and paste it, with its formula moved by the offset.
+                Control.COPY_CELL, Control.PASTE_CELL,
                 // Built as a screen-only pivot of the marked range: it is shown, never written into the file.
                 Control.INSERT_PIVOT};
         for (Control c : built) check(ToolsPanel.supported(c) && ToolsPanel.reason(c).isEmpty(), c + " works, no reason");

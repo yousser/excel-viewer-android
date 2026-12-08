@@ -51,7 +51,7 @@ public final class AllOptionsTest {
             "ALIGN_TOP", "ALIGN_MIDDLE", "ALIGN_BOTTOM", "INDENT_LESS", "INDENT_MORE", "BORDER_MORE", "BORDER_NONE",
             "BORDER_OUTER", "BORDER_ALL", "DECIMAL_MORE", "DECIMAL_LESS", "NUMBER_COMMA", "NUMBER_PERCENT",
             "NUMBER_CURRENCY", "NUMBER_MORE", "MERGE", "WRAP", "INSERT_CELL", "DELETE_CELL", "CELL_STYLE", "CELL_CLEAR",
-            "CELL_PROTECT", "ROW_ADD", "ROW_DELETE", "COLUMN_ADD", "COLUMN_DELETE", "RANGE_MARK", "RANGE_CLEAR"};
+            "CELL_PROTECT", "COPY_CELL", "PASTE_CELL", "ROW_ADD", "ROW_DELETE", "COLUMN_ADD", "COLUMN_DELETE", "RANGE_MARK", "RANGE_CLEAR"};
     static final String[] INSERT = {"COLUMN_ADD", "ROW_ADD", "INSERT_CELL", "INSERT_PICTURE_CELL",
             "INSERT_PICTURE_OVER", "INSERT_SHAPE", "INSERT_TEXTBOX", "INSERT_CHART", "INSERT_NOTE", "INSERT_FUNCTION",
             "INSERT_PIVOT", "INSERT_HYPERLINK"};
@@ -79,7 +79,7 @@ public final class AllOptionsTest {
             Control.CELL_PROTECT, Control.TEXT_TO_COLUMNS, Control.VALIDATION, Control.DUPLICATES,
             Control.CONDITIONAL_FORMAT, Control.SORT_ASC, Control.SORT_DESC, Control.TABLE_FILTER, Control.VIEW_FILTER,
             Control.AUTO_SUM, Control.INSERT_FUNCTION, Control.INSERT_CHART, Control.INSERT_PIVOT,
-            Control.VIEW_SHOW_SHEET);
+            Control.VIEW_SHOW_SHEET, Control.COPY_CELL, Control.PASTE_CELL);
 
     /** Working options with their own host test, which test.sh runs under the name given. */
     static final String[][] OTHER_TESTS = {
@@ -101,6 +101,15 @@ public final class AllOptionsTest {
     static void warn(String what) {
         warnings++;
         System.out.println("WARN " + what);
+    }
+
+    /** The text of a copied cell, in the form the cell tests use: n: number, s: text, f: formula. */
+    static String cvText(Workbook.CellValue v) {
+        if (v == null) return "null";
+        if (v.formula != null) return v.formulaPlain ? "f:" + v.formula : "unsafe";
+        if (v.type == Workbook.T_NUM) return "n:" + (v.num == Math.rint(v.num) ? String.valueOf((long) v.num) : String.valueOf(v.num));
+        if (v.type == Workbook.T_STR) return "s:" + v.text;
+        return "_";
     }
 
     static String eq(Object want, Object got) {
@@ -462,6 +471,28 @@ public final class AllOptionsTest {
                     if (err == null) err = eq(hidden - 1, wb.hiddenSheets.size());
                     if (err == null) err = eq(shownBefore + 1, wb.sheets.size());
                 }
+                break;
+            }
+            case COPY_CELL: {
+                // Copy a formula cell, then paste it one row down and one column right: the references move with it.
+                if (!wb.restore(sh, R, C, new Workbook.CellValue(Workbook.T_EMPTY, 0, null, "A1+B1", true))) err = "formula not set";
+                Workbook.CellValue clip = wb.snapshot(sh, R, C);
+                Workbook.CellValue moved = SelectionEdit.pasteValue(clip, 1, 1);
+                if (moved == null) err = "paste refused for a safe formula";
+                if (err == null && !wb.restore(sh, R + 1, C + 1, moved)) err = "paste not written";
+                if (err == null) err = eq("f:" + "B2+C2", cvText(wb.snapshot(sh, R + 1, C + 1)));
+                break;
+            }
+            case PASTE_CELL: {
+                // A paste into a whole range fills every cell of it; a formula that cannot move safely is refused.
+                if (!wb.restore(sh, R, C, new Workbook.CellValue(Workbook.T_EMPTY, 0, null, "Sheet2!A1", true))) err = "formula not set";
+                Workbook.CellValue unsafe = wb.snapshot(sh, R, C);
+                if (err == null && SelectionEdit.pasteRange(unsafe, R, C, new int[]{R + 1, C, R + 2, C}) != null) err = "unsafe paste was not refused";
+                if (!wb.restore(sh, R, C, new Workbook.CellValue(Workbook.T_NUM, 7, null, null, false))) err = "number not set";
+                Workbook.CellValue[] block = SelectionEdit.pasteRange(wb.snapshot(sh, R, C), R, C, new int[]{R + 1, C, R + 2, C + 1});
+                if (err == null && (block == null || block.length != 4)) err = "paste block has the wrong size";
+                if (err == null && !wb.restore(sh, R + 1, C, block[0])) err = "paste not written";
+                if (err == null) err = eq("n:7", cvText(wb.snapshot(sh, R + 1, C)));
                 break;
             }
             default:
