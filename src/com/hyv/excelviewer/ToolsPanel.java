@@ -19,10 +19,8 @@ public final class ToolsPanel {
     public static final String[] TABS = {"البيانات", "إدراج", "عرض", "الصفحة الرئيسية"};
     public static final int HOME_TAB = TABS.length - 1;
 
-    /** The sections of the Home tab, top to bottom. */
-    public static final String[] SECTIONS = {
-            "تنسيق الخط", "نسخ التنسيق", "لون التعبئة", "محاذاة النص", "حدود",
-            "تنسيقات الأرقام", "تنسيق الخلايا", "ضبط الصف والعمود", "ضبط الجدول"};
+    /** The sections of the Home tab, top to bottom, as in the reference. */
+    public static final String[] SECTIONS = {"تنسيق الخط", "نسخ التنسيق"};
 
     /** Every control on the panel. */
     public enum Control {

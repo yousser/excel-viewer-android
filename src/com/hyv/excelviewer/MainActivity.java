@@ -1328,45 +1328,6 @@ public class MainActivity extends Activity implements GridView.Listener {
         }
     }
 
-    private void toolBorders(Workbook.BorderMode mode) {
-        int[] g = toolRange();
-        toolDone(wb.setBorders(currentSheet(), g[0], g[1], g[2], g[3], mode), "تم وضع الحدود",
-                "ما تبدلش شي في الحدود، الخانات فيها حدود بحال هذا");
-    }
-
-    private void toolFormat(String code) {
-        int[] g = toolRange();
-        toolDone(wb.setNumberFormat(currentSheet(), g[0], g[1], g[2], g[3], code), "تم تغيير شكل الرقم",
-                "ما تبدلش شي، الخانات كاينة بهاد الشكل أصلا");
-    }
-
-    private void toolDecimal(boolean more) {
-        int[] g = toolRange();
-        toolDone(wb.changeDecimals(currentSheet(), g[0], g[1], g[2], g[3], more), "تم تغيير الأرقام العشرية",
-                "ما يمكن تغيير الأرقام العشرية في هذه الخانات");
-    }
-
-    private void toolWrap(boolean on) {
-        int[] g = toolRange();
-        toolDone(wb.setWrap(currentSheet(), g[0], g[1], g[2], g[3], on), on ? "تم تفعيل التفاف النص" : "تم إيقاف التفاف النص",
-                "ما تبدلش شي في التفاف النص");
-    }
-
-    private void toolMerge() {
-        int[] g = toolRange();
-        if (wb.mergeRange(currentSheet(), g[0], g[1], g[2], g[3])) {
-            rangeR = -1;
-            rangeC = -1;
-            toolDone(true, "تم دمج الخلايا", "");
-        } else {
-            Toast.makeText(this, "ما يمكن الدمج هنا: اختار أكثر من خانة، وخلي غير الخانة الأولى فيها قيمة", Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void toolUnmerge() {
-        toolDone(wb.unmergeAt(currentSheet(), grid.selRow(), grid.selCol()), "تم فك الدمج", "هذه الخانة ما فيها دمج");
-    }
-
     /** Colours of the tools panel: a grey body with white cards, and greyed controls for what the app cannot do yet. */
     private static final int PANEL_GREY = 0xFFEFEFEF;
     private static final int PANEL_INK = 0xFF222222;
@@ -1442,6 +1403,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             card.addView(line, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
         }
         LinearLayout row = new LinearLayout(this);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         card.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
@@ -1498,7 +1460,10 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** The top strip of the tools panel: close, keyboard, then the tabs; only the Home tab opens. */
     private View toolStrip(final Dialog sheet) {
+        // The strip runs left to right whatever the language: the close and keyboard icons stay on the left,
+        // and the tabs follow in the order of the reference, with the Home tab at the right end.
         LinearLayout strip = new LinearLayout(this);
+        strip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         strip.setOrientation(LinearLayout.HORIZONTAL);
         strip.setGravity(Gravity.CENTER_VERTICAL);
         strip.setBackgroundColor(Color.WHITE);
@@ -1507,9 +1472,10 @@ public class MainActivity extends Activity implements GridView.Listener {
         strip.addView(close, new LinearLayout.LayoutParams(dp(44), dp(48)));
         ImageView keyboard = toolIcon(sheet, ToolsPanel.Control.KEYBOARD, R.drawable.tb_keyboard, PANEL_INK, () -> toolsKeyboard(), "فتح لوحة المفاتيح");
         strip.addView(keyboard, new LinearLayout.LayoutParams(dp(44), dp(48)));
-        HorizontalScrollView tabs = new HorizontalScrollView(this);
+        final HorizontalScrollView tabs = new HorizontalScrollView(this);
         tabs.setHorizontalScrollBarEnabled(false);
         LinearLayout row = new LinearLayout(this);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < ToolsPanel.TABS.length; i++) {
             final int index = i;
@@ -1534,11 +1500,13 @@ public class MainActivity extends Activity implements GridView.Listener {
             row.addView(tab, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
         tabs.addView(row);
+        // The Home tab is the last one at the right end: show that end when the tabs are wider than the screen.
+        tabs.post(() -> tabs.fullScroll(View.FOCUS_RIGHT));
         strip.addView(tabs, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         return strip;
     }
 
-    /** The Home tab of the tools panel, in the order of the reference: font, format painter, fill, alignment, borders, numbers, cells, rows and columns, table. */
+    /** The Home tab of the tools panel, as in the reference: the font section, then the format painter section. */
     private void showTools() {
         if (wb == null || grid == null || !grid.hasSheet()) return;
         final Dialog sheet = new Dialog(this);
@@ -1553,37 +1521,11 @@ public class MainActivity extends Activity implements GridView.Listener {
         topLine.setBackgroundColor(0xFFDDDDDD);
         root.addView(topLine, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
 
-        // The range the tools change, with the buttons that mark and clear it (range marking is not in the reference).
-        int[] g = toolRange();
-        String here = Workbook.colName(g[3]) + (g[2] + 1);
-        LinearLayout rangeLine = new LinearLayout(this);
-        rangeLine.setOrientation(LinearLayout.HORIZONTAL);
-        rangeLine.setGravity(Gravity.CENTER_VERTICAL);
-        rangeLine.setBackgroundColor(Color.WHITE);
-        rangeLine.setPadding(dp(8), 0, dp(4), 0);
-        TextView where = new TextView(this);
-        where.setText(rangeR >= 0 ? "المنطقة: من " + Workbook.colName(g[1]) + (g[0] + 1) + " إلى " + here
-                : "الخانة المختارة: " + here);
-        where.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        where.setTextColor(PANEL_LABEL);
-        rangeLine.addView(where, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        rangeLine.addView(toolText(sheet, ToolsPanel.Control.RANGE_MARK, "علّم البداية", () -> {
-            rangeR = grid.selRow();
-            rangeC = grid.selCol();
-            Toast.makeText(this, "اختار الآن الخانة الأخيرة وحل الأدوات تاني", Toast.LENGTH_LONG).show();
-        }));
-        rangeLine.addView(toolText(sheet, ToolsPanel.Control.RANGE_CLEAR, "امسح المنطقة", () -> {
-            rangeR = -1;
-            rangeC = -1;
-            Toast.makeText(this, "رجعنا للخانة المختارة", Toast.LENGTH_SHORT).show();
-        }));
-        root.addView(rangeLine, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(12), dp(0), dp(12), dp(16));
 
-        // Font
+        // Font. The rows read left to right on the screen, as in the reference picture.
         toolHeading(body, ToolsPanel.SECTIONS[0]);
         LinearLayout font = toolCard(body);
         LinearLayout r1 = toolRow(font);
@@ -1597,21 +1539,40 @@ public class MainActivity extends Activity implements GridView.Listener {
                 () -> toolFontFlag(Workbook.FontFlag.ITALIC, "الخط المائل"), "مائل"));
         toolAdd(r1, toolIcon(sheet, ToolsPanel.Control.BOLD, R.drawable.tb_bold, PANEL_INK,
                 () -> toolFontFlag(Workbook.FontFlag.BOLD, "الخط الغامق"), "غامق"));
+
+        // Font name: the app cannot change the font name yet, so the row is greyed.
         LinearLayout r2 = toolRow(font);
-        toolAdd(r2, toolIcon(sheet, ToolsPanel.Control.FONT_NAME, R.drawable.tb_chevron_right, PANEL_GREYED, () -> { }, "نوع الخط"));
-        toolAdd(r2, toolText(sheet, ToolsPanel.Control.FONT_NAME, "الخط", () -> { }));
-        toolAdd(r2, toolIcon(sheet, ToolsPanel.Control.FONT_NAME, R.drawable.tb_letter_a, PANEL_GREYED, () -> { }, "الخط"));
+        LinearLayout face = new LinearLayout(this);
+        face.setOrientation(LinearLayout.HORIZONTAL);
+        face.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView back = toolDecor(R.drawable.tb_chevron_right, PANEL_GREYED, "نوع الخط");
+        back.setRotation(180f);
+        face.addView(back, new LinearLayout.LayoutParams(dp(36), LinearLayout.LayoutParams.MATCH_PARENT));
+        TextView name = new TextView(this);
+        name.setText("Calibri");
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        name.setTextColor(PANEL_GREYED);
+        name.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        face.addView(name, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        r2.addView(face, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+        toolAdd(r2, toolLabel("خط"));
+        toolFixed(r2, toolDecor(R.drawable.tb_letter_a, PANEL_INK, "خط"), dp(44));
+
+        // Font size: the size box shows the size of the selected cell.
         LinearLayout r3 = toolRow(font);
-        toolAdd(r3, toolIcon(sheet, ToolsPanel.Control.FONT_SIZE_UP, R.drawable.tb_plus, PANEL_INK, () -> toolFontSize(1), "تكبير الخط"));
+        toolFixed(r3, toolIcon(sheet, ToolsPanel.Control.FONT_SIZE_UP, R.drawable.tb_plus, PANEL_INK, () -> toolFontSize(1), "تكبير الخط"), dp(44));
         TextView size = new TextView(this);
         size.setText(String.valueOf(Math.round(st.fontSize)));
         size.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         size.setTextColor(PANEL_INK);
         size.setGravity(Gravity.CENTER);
         size.setBackgroundColor(0xFFE6E6E6);
-        toolAdd(r3, size);
-        toolAdd(r3, toolIcon(sheet, ToolsPanel.Control.FONT_SIZE_DOWN, R.drawable.tb_minus, PANEL_INK, () -> toolFontSize(-1), "تصغير الخط"));
-        toolAdd(r3, toolDecor(R.drawable.tb_letter_case_upper, PANEL_INK, "حجم الخط"));
+        r3.addView(size, new LinearLayout.LayoutParams(dp(52), dp(34)));
+        toolFixed(r3, toolIcon(sheet, ToolsPanel.Control.FONT_SIZE_DOWN, R.drawable.tb_minus, PANEL_INK, () -> toolFontSize(-1), "تصغير الخط"), dp(44));
+        toolAdd(r3, toolLabel("حجم الخط"));
+        toolFixed(r3, toolDecor(R.drawable.tb_letter_case_upper, PANEL_INK, "حجم الخط"), dp(44));
+
+        // Colours: more colours, then the colour presets of the file.
         LinearLayout r4 = toolRow(font);
         toolAdd(r4, toolIcon(sheet, ToolsPanel.Control.COLOUR_MORE, R.drawable.tb_dots, PANEL_INK, () -> toolMoreColours(sheet), "ألوان أخرى"));
         int[] pick = {3, 2, 4, 1, 0};
@@ -1623,86 +1584,14 @@ public class MainActivity extends Activity implements GridView.Listener {
                     toolFontColor(ScreenLooks.FONT_COLOURS[idx], ScreenLooks.FONT_NAMES[idx]), "لون " + ScreenLooks.FONT_NAMES[idx]));
         }
 
-        // Format painter
+        // Format painter: not in the model yet, so greyed.
         toolHeading(body, ToolsPanel.SECTIONS[1]);
         LinearLayout painter = toolCard(body);
         LinearLayout pr = toolRow(painter);
-        toolAdd(pr, toolText(sheet, ToolsPanel.Control.FORMAT_PAINTER, "تنسيق الرسام", () -> { }));
-        toolAdd(pr, toolIcon(sheet, ToolsPanel.Control.FORMAT_PAINTER, R.drawable.tb_paint, PANEL_INK, () -> { }, "تنسيق الرسام"));
-
-        // Fill colour
-        toolHeading(body, ToolsPanel.SECTIONS[2]);
-        LinearLayout fill = toolCard(body);
-        LinearLayout fr = toolRow(fill);
-        toolAdd(fr, toolIcon(sheet, ToolsPanel.Control.FILL_COLOUR, R.drawable.tb_bucket, PANEL_INK, () -> { }, "لون التعبئة"));
-        toolAdd(fr, toolIcon(sheet, ToolsPanel.Control.FILL_COLOUR, R.drawable.tb_circle_off, PANEL_INK, () -> { }, "بلا تعبئة"));
-
-        // Alignment and indent
-        toolHeading(body, ToolsPanel.SECTIONS[3]);
-        LinearLayout align = toolCard(body);
-        LinearLayout a1 = toolRow(align);
-        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_LEFT, R.drawable.tb_align_left, PANEL_INK, () -> { }, "محاذاة يسار"));
-        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_CENTER, R.drawable.tb_align_center, PANEL_INK, () -> { }, "توسيط"));
-        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_RIGHT, R.drawable.tb_align_right, PANEL_INK, () -> { }, "محاذاة يمين"));
-        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_TOP, R.drawable.tb_layout_align_top, PANEL_INK, () -> { }, "محاذاة فوق"));
-        LinearLayout a2 = toolRow(align);
-        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.ALIGN_MIDDLE, R.drawable.tb_layout_align_middle, PANEL_INK, () -> { }, "محاذاة وسط"));
-        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.ALIGN_BOTTOM, R.drawable.tb_layout_align_bottom, PANEL_INK, () -> { }, "محاذاة تحت"));
-        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.INDENT_LESS, R.drawable.tb_indent_decrease, PANEL_INK, () -> { }, "تقليل المسافة"));
-        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.INDENT_MORE, R.drawable.tb_indent_increase, PANEL_INK, () -> { }, "زيادة المسافة"));
-
-        // Borders
-        toolHeading(body, ToolsPanel.SECTIONS[4]);
-        LinearLayout borders = toolCard(body);
-        LinearLayout b1 = toolRow(borders);
-        toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_NONE, R.drawable.tb_border_none, PANEL_INK,
-                () -> toolBorders(Workbook.BorderMode.NONE), "بلا حدود"));
-        toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_ALL, R.drawable.tb_border_all, PANEL_INK,
-                () -> toolBorders(Workbook.BorderMode.ALL), "كل الخطوط"));
-        toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_OUTER, R.drawable.tb_border_outer, PANEL_INK,
-                () -> toolBorders(Workbook.BorderMode.OUTLINE), "حول المنطقة"));
-        toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_MORE, R.drawable.tb_dots, PANEL_INK, () -> toolMoreBorders(sheet), "حدود أخرى"));
-
-        // Number formats
-        toolHeading(body, ToolsPanel.SECTIONS[5]);
-        LinearLayout numbers = toolCard(body);
-        LinearLayout n1 = toolRow(numbers);
-        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.NUMBER_CURRENCY, R.drawable.tb_currency_dollar, PANEL_INK,
-                () -> toolFormat("$#,##0.00"), "عملة $"));
-        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.NUMBER_PERCENT, R.drawable.tb_percentage, PANEL_INK,
-                () -> toolFormat("0%"), "نسبة"));
-        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.NUMBER_COMMA, R.drawable.tb_number_123, PANEL_INK,
-                () -> toolFormat("#,##0.00"), "فاصلة"));
-        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.DECIMAL_LESS, R.drawable.tb_decimal_minus, PANEL_INK,
-                () -> toolDecimal(false), "نقص خانة عشرية"));
-        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.DECIMAL_MORE, R.drawable.tb_decimal_plus, PANEL_INK,
-                () -> toolDecimal(true), "زيادة خانة عشرية"));
-        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.NUMBER_MORE, R.drawable.tb_dots, PANEL_INK, () -> toolMoreNumbers(sheet), "أشكال أخرى"));
-
-        // Cell format: wrap and merge change with the state of the selected cell
-        toolHeading(body, ToolsPanel.SECTIONS[6]);
-        LinearLayout cells = toolCard(body);
-        LinearLayout c1 = toolRow(cells);
-        toolAdd(c1, toolText(sheet, ToolsPanel.Control.WRAP, st.wrap ? "إيقاف التفاف" : "التفاف النص", () -> toolWrap(!st.wrap)));
-        boolean merged = Workbook.mergeAt(currentSheet(), grid.selRow(), grid.selCol()) != null;
-        toolAdd(c1, toolText(sheet, ToolsPanel.Control.MERGE, merged ? "فك الدمج" : "دمج الخلايا",
-                () -> { if (merged) toolUnmerge(); else toolMerge(); }));
-
-        // Rows, columns and table: not in the app yet, greyed
-        toolHeading(body, ToolsPanel.SECTIONS[7]);
-        LinearLayout rows = toolCard(body);
-        LinearLayout w1 = toolRow(rows);
-        toolAdd(w1, toolText(sheet, ToolsPanel.Control.ROW_ADD, "إدراج صف", () -> { }));
-        toolAdd(w1, toolText(sheet, ToolsPanel.Control.ROW_DELETE, "حذف صف", () -> { }));
-        LinearLayout w2 = toolRow(rows);
-        toolAdd(w2, toolText(sheet, ToolsPanel.Control.COLUMN_ADD, "إدراج عمود", () -> { }));
-        toolAdd(w2, toolText(sheet, ToolsPanel.Control.COLUMN_DELETE, "حذف عمود", () -> { }));
-
-        toolHeading(body, ToolsPanel.SECTIONS[8]);
-        LinearLayout table = toolCard(body);
-        LinearLayout t1 = toolRow(table);
-        toolAdd(t1, toolText(sheet, ToolsPanel.Control.TABLE_FILTER, "تصفية", () -> { }));
-        toolAdd(t1, toolText(sheet, ToolsPanel.Control.TABLE_SORT, "ترتيب", () -> { }));
+        TextView painterText = toolText(sheet, ToolsPanel.Control.FORMAT_PAINTER, "تنسيق الرسام", () -> { });
+        painterText.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        toolAdd(pr, painterText);
+        toolFixed(pr, toolIcon(sheet, ToolsPanel.Control.FORMAT_PAINTER, R.drawable.tb_paint, PANEL_INK, () -> { }, "تنسيق الرسام"), dp(44));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(PANEL_GREY);
@@ -1718,29 +1607,28 @@ public class MainActivity extends Activity implements GridView.Listener {
         sheet.show();
     }
 
+    /** A label of a row, on the right of its row, not a control. */
+    private TextView toolLabel(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t.setTextColor(PANEL_INK);
+        t.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        t.setPadding(dp(6), 0, dp(6), 0);
+        return t;
+    }
+
+    /** Adds an item of a fixed width to a row. */
+    private void toolFixed(LinearLayout row, View item, int widthPx) {
+        row.addView(item, new LinearLayout.LayoutParams(widthPx, LinearLayout.LayoutParams.MATCH_PARENT));
+    }
+
     /** The "..." of the font colours: the eight colours of the file, from a list. */
     private void toolMoreColours(Dialog sheet) {
         sheet.dismiss();
         final String[] names = ScreenLooks.FONT_NAMES;
         new AlertDialog.Builder(this).setTitle("لون الخط").setItems(names, (d, i) ->
                 toolFontColor(ScreenLooks.FONT_COLOURS[i], names[i])).show();
-    }
-
-    /** The "..." of the borders: one side of the range. */
-    private void toolMoreBorders(Dialog sheet) {
-        sheet.dismiss();
-        new AlertDialog.Builder(this).setTitle("حدود أخرى").setItems(new String[]{"فوق", "تحت", "يمين", "يسار"}, (d, i) -> {
-            Workbook.BorderMode[] modes = {Workbook.BorderMode.TOP, Workbook.BorderMode.BOTTOM, Workbook.BorderMode.RIGHT, Workbook.BorderMode.LEFT};
-            toolBorders(modes[i]);
-        }).show();
-    }
-
-    /** The "..." of the number formats: the common formats from a list. */
-    private void toolMoreNumbers(Dialog sheet) {
-        sheet.dismiss();
-        final String[] codes = {"General", "0.00", "#,##0.00", "0%", "$#,##0.00"};
-        new AlertDialog.Builder(this).setTitle("تنسيقات الأرقام").setItems(
-                new String[]{"عام", "رقم", "فاصلة", "نسبة", "عملة $"}, (d, i) -> toolFormat(codes[i])).show();
     }
 
     /** The menu bottom sheet: the file name and size, a quick row, then the list of actions. */

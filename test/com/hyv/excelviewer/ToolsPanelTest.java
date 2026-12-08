@@ -32,9 +32,8 @@ public final class ToolsPanelTest {
         check(ToolsPanel.tabSupported(ToolsPanel.HOME_TAB), "home tab opens");
         check(!ToolsPanel.tabSupported(0) && !ToolsPanel.tabSupported(1) && !ToolsPanel.tabSupported(2), "other tabs are greyed");
 
-        // Sections in the reference order.
-        String[] want = {"تنسيق الخط", "نسخ التنسيق", "لون التعبئة", "محاذاة النص", "حدود",
-                "تنسيقات الأرقام", "تنسيق الخلايا", "ضبط الصف والعمود", "ضبط الجدول"};
+        // Sections in the reference order: the font section, then the format painter section.
+        String[] want = {"تنسيق الخط", "نسخ التنسيق"};
         check(ToolsPanel.SECTIONS.length == want.length, "section count");
         for (int i = 0; i < want.length && i < ToolsPanel.SECTIONS.length; i++) {
             check(want[i].equals(ToolsPanel.SECTIONS[i]), "section " + i + " is " + want[i]);
