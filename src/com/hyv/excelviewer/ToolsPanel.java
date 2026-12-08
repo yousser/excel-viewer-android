@@ -62,13 +62,11 @@ public final class ToolsPanel {
         if (supported(c)) return "";
         switch (c) {
             case CELL_FORMAT_MORE: return "خيارات تنسيق الخلية الكاملة غير متاحة هنا بعد";
-            case ROW_ADD: case ROW_DELETE: case COLUMN_ADD: case COLUMN_DELETE: case DELETE_CELL: case INSERT_CELL:
-                return "تغيير الصفوف والأعمدة يُكتب في الملف، والتطبيق لا يكتب فيه";
-            case CELL_PROTECT: return "حماية الخلايا تحتاج تعديل الملف، وهي غير مدعومة الآن";
+            case CELL_PROTECT: return "حماية الخلايا تحتاج قفل الصفحة، وهي غير مدعومة الآن";
             case INSERT_SCAN: return "المسح بالكاميرا غير متاح هنا";
             case INSERT_PIVOT: return "الجدول المحوري الكامل يحتاج عملا كبيرا، وهو غير مدعوم الآن";
             case INSERT_SIGNATURE: return "التوقيع يُضاف إلى الملف، والتطبيق لا يكتب فيه";
-            case TEXT_TO_COLUMNS: return "تقسيم النص لأعمدة يُكتب في الملف، وهو غير مدعوم الآن";
+            case TEXT_TO_COLUMNS: return "تقسيم النص إلى أعمدة غير مدعوم بعد";
             case VALIDATION: return "قواعد إدخال البيانات غير قابلة للتغيير هنا بعد";
             case DATA_RECALC: return "إعادة الحساب تحتاج محرك حساب، وهي غير مدعومة الآن";
             default: return NOT_YET;
@@ -95,6 +93,7 @@ public final class ToolsPanel {
             case INSERT_NOTE: case INSERT_HYPERLINK: case INSERT_PICTURE_CELL: case INSERT_PICTURE_OVER:
             case INSERT_SHAPE: case INSERT_TEXTBOX:
             case FONT_NAME: case CELL_STYLE: case INSERT_CHART: case INSERT_FUNCTION: case CONDITIONAL_FORMAT:
+            case ROW_ADD: case ROW_DELETE: case COLUMN_ADD: case COLUMN_DELETE: case DELETE_CELL: case INSERT_CELL:
                 return true;
             default:
                 return false;

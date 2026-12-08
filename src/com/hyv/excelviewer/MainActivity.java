@@ -60,6 +60,7 @@ import com.hyv.excelviewer.xlsx.Duplicates;
 import com.hyv.excelviewer.xlsx.EntryKeyboard;
 import com.hyv.excelviewer.xlsx.RangeStats;
 import com.hyv.excelviewer.xlsx.ScreenLooks;
+import com.hyv.excelviewer.xlsx.SheetMove;
 import com.hyv.excelviewer.xlsx.SheetPictures;
 import com.hyv.excelviewer.xlsx.SheetText;
 import com.hyv.excelviewer.xlsx.Workbook;
@@ -468,7 +469,8 @@ public class MainActivity extends Activity implements GridView.Listener {
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType(XLSX_MIME);
-        i.putExtra(Intent.EXTRA_TITLE, "ملف-إكسل.xlsx");
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        i.putExtra(Intent.EXTRA_TITLE, ShareFile.copyName(copyName != null ? copyName : displayName(openedUri), today));
         startActivityForResult(i, REQ_SAVE);
     }
 
@@ -2093,6 +2095,70 @@ public class MainActivity extends Activity implements GridView.Listener {
         }
     }
 
+    /**
+     * Inserts or deletes rows, columns or cells in the working copy. The opened file is never written. A refused change
+     * says why and leaves the copy as it was. Undo steps and screen-only looks are dropped, since they point at old places.
+     */
+    private void toolMove(int mode, int r1, int r2, int c1, int c2) {
+        if (wb == null) return;
+        String why = SheetMove.move(wb, currentSheet(), mode, r1, r2, c1, c2);
+        if (why != null) {
+            Toast.makeText(this, why, Toast.LENGTH_LONG).show();
+            return;
+        }
+        history.clear();
+        looks.clear();
+        rangeR = -1;
+        rangeC = -1;
+        grid.clearPickedArea();
+        toolModelDone(true, "تم التعديل. خطوات التراجع السابقة ألغيت لأن أماكن الخلايا تغيرت", "");
+    }
+
+    /** The first and last row of the marked range, or of the selected cell alone. */
+    private int[] toolRowSpan() {
+        int[] g = toolRange();
+        return new int[]{Math.min(g[0], g[2]), Math.max(g[0], g[2])};
+    }
+
+    /** The first and last column of the marked range, or of the selected cell alone. */
+    private int[] toolColSpan() {
+        int[] g = toolRange();
+        return new int[]{Math.min(g[1], g[3]), Math.max(g[1], g[3])};
+    }
+
+    /** Inserts the selected rows above the selection, as many as are selected. */
+    private void toolRowsInsert() {
+        int[] s = toolRowSpan();
+        toolMove(SheetMove.ROWS_INSERT, s[0], s[1], 0, SheetMove.MAX_COLS - 1);
+    }
+
+    private void toolRowsDelete() {
+        int[] s = toolRowSpan();
+        toolMove(SheetMove.ROWS_DELETE, s[0], s[1], 0, SheetMove.MAX_COLS - 1);
+    }
+
+    private void toolColumnsInsert() {
+        int[] s = toolColSpan();
+        toolMove(SheetMove.COLS_INSERT, 0, SheetMove.MAX_ROWS - 1, s[0], s[1]);
+    }
+
+    private void toolColumnsDelete() {
+        int[] s = toolColSpan();
+        toolMove(SheetMove.COLS_DELETE, 0, SheetMove.MAX_ROWS - 1, s[0], s[1]);
+    }
+
+    /** Inserts empty cells in the selected block and moves the cells below it down, in the same columns. */
+    private void toolInsertCells() {
+        int[] r = toolRowSpan(), c = toolColSpan();
+        toolMove(SheetMove.MOVE_DOWN, r[0], r[1], c[0], c[1]);
+    }
+
+    /** Deletes the cells of the selected block and moves the cells below it up, in the same columns. */
+    private void toolDeleteCells() {
+        int[] r = toolRowSpan(), c = toolColSpan();
+        toolMove(SheetMove.MOVE_UP, r[0], r[1], c[0], c[1]);
+    }
+
     private void toolUnmerge() {
         toolModelDone(wb.unmergeAt(currentSheet(), grid.selRow(), grid.selCol()), "تم فك الدمج", "هذه الخانة ليس فيها دمج");
     }
@@ -2337,24 +2403,24 @@ public class MainActivity extends Activity implements GridView.Listener {
                 () -> { if (merged) toolUnmerge(); else toolMerge(); }));
         toolAdd(c1, toolText(sheet, ToolsPanel.Control.WRAP, st.wrap ? "إيقاف التفاف" : "التفاف النص", () -> toolWrap(!st.wrap)));
 
-        // The cell list, as in the reference: insert, delete, style, fill, clear and protection. None of these is in the app yet, so greyed.
+        // The cell list, as in the reference. Insert and delete change the working copy; protection is not in the app yet, so greyed.
         LinearLayout cellList = toolCard(body);
-        toolListRow(sheet, cellList, ToolsPanel.Control.INSERT_CELL, "إدراج خلايا", R.drawable.tb_square_plus, () -> { }, KIND_CHEVRON, false);
-        toolListRow(sheet, cellList, ToolsPanel.Control.DELETE_CELL, "حذف خلايا", R.drawable.tb_x, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, cellList, ToolsPanel.Control.INSERT_CELL, "إدراج خلايا", R.drawable.tb_square_plus, () -> toolInsertCells(), KIND_CHEVRON, false);
+        toolListRow(sheet, cellList, ToolsPanel.Control.DELETE_CELL, "حذف خلايا", R.drawable.tb_x, () -> toolDeleteCells(), KIND_CHEVRON, false);
         toolListRow(sheet, cellList, ToolsPanel.Control.CELL_STYLE, "نمط الخلية / إعدادات الخلفية", R.drawable.tb_layout_grid, () -> pickCellStyle(), KIND_CHEVRON, false);
         toolListRow(sheet, cellList, ToolsPanel.Control.FILL_COLOUR, "تعبئة", R.drawable.tb_bucket, () -> pickRangeFill(), KIND_CHEVRON, false);
         toolListRow(sheet, cellList, ToolsPanel.Control.CELL_CLEAR, "مسح", R.drawable.tb_eraser, () -> toolClearShown(), KIND_CHEVRON, false);
         toolListRow(sheet, cellList, ToolsPanel.Control.CELL_PROTECT, "حماية الخلايا", R.drawable.tb_lock, () -> { }, KIND_CHEVRON, false);
 
-        // Rows and columns: inserting and deleting are not in the app yet, so greyed.
+        // Rows and columns: inserting and deleting change the working copy, the selected rows or columns.
         toolHeading(body, ToolsPanel.SECTIONS[7]);
         LinearLayout rows = toolCard(body);
         LinearLayout w1 = toolRow(rows);
-        toolAdd(w1, toolIconText(sheet, ToolsPanel.Control.ROW_ADD, "إدراج صف", R.drawable.tb_row_insert_bottom, () -> { }));
-        toolAdd(w1, toolIconText(sheet, ToolsPanel.Control.ROW_DELETE, "حذف صف", R.drawable.tb_row_remove, () -> { }));
+        toolAdd(w1, toolIconText(sheet, ToolsPanel.Control.ROW_ADD, "إدراج صف", R.drawable.tb_row_insert_bottom, () -> toolRowsInsert()));
+        toolAdd(w1, toolIconText(sheet, ToolsPanel.Control.ROW_DELETE, "حذف صف", R.drawable.tb_row_remove, () -> toolRowsDelete()));
         LinearLayout w2 = toolRow(rows);
-        toolAdd(w2, toolIconText(sheet, ToolsPanel.Control.COLUMN_ADD, "إدراج عمود", R.drawable.tb_column_insert_right, () -> { }));
-        toolAdd(w2, toolIconText(sheet, ToolsPanel.Control.COLUMN_DELETE, "حذف عمود", R.drawable.tb_column_remove, () -> { }));
+        toolAdd(w2, toolIconText(sheet, ToolsPanel.Control.COLUMN_ADD, "إدراج عمود", R.drawable.tb_column_insert_right, () -> toolColumnsInsert()));
+        toolAdd(w2, toolIconText(sheet, ToolsPanel.Control.COLUMN_DELETE, "حذف عمود", R.drawable.tb_column_remove, () -> toolColumnsDelete()));
 
         // The range line: where the tools apply, with the buttons that mark and clear it (range marking is not in the reference).
         int[] g = toolRange();
@@ -2553,9 +2619,9 @@ public class MainActivity extends Activity implements GridView.Listener {
     private void toolsInsert(final Dialog sheet, LinearLayout body) {
         toolTiles(body,
                 toolTile(sheet, ToolsPanel.Control.INSERT_SCAN, R.drawable.tb_scan, "مسح ضوئي للإدخال", () -> { }),
-                toolTile(sheet, ToolsPanel.Control.COLUMN_ADD, R.drawable.tb_column_insert_right, "عمود", () -> { }),
-                toolTile(sheet, ToolsPanel.Control.ROW_ADD, R.drawable.tb_row_insert_bottom, "صف", () -> { }),
-                toolTile(sheet, ToolsPanel.Control.INSERT_CELL, R.drawable.tb_square_plus, "خلية", () -> { }));
+                toolTile(sheet, ToolsPanel.Control.COLUMN_ADD, R.drawable.tb_column_insert_right, "عمود", () -> toolColumnsInsert()),
+                toolTile(sheet, ToolsPanel.Control.ROW_ADD, R.drawable.tb_row_insert_bottom, "صف", () -> toolRowsInsert()),
+                toolTile(sheet, ToolsPanel.Control.INSERT_CELL, R.drawable.tb_square_plus, "خلية", () -> toolInsertCells()));
 
         LinearLayout card = toolCard(body);
         toolListRow(sheet, card, ToolsPanel.Control.INSERT_PICTURE_CELL, "صورة في الخلية", R.drawable.tb_photo, () -> toolPictures(), KIND_CHEVRON, false);

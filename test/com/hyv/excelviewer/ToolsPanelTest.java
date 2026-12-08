@@ -63,17 +63,17 @@ public final class ToolsPanelTest {
         for (Control c : working) check(ToolsPanel.supported(c), c + " works");
 
         // Controls the app cannot do yet are greyed.
-        Control[] greyed = {Control.CELL_FORMAT_MORE, Control.ROW_ADD, Control.ROW_DELETE,
-                Control.COLUMN_ADD, Control.COLUMN_DELETE,
-                Control.DELETE_CELL, Control.CELL_PROTECT,
-                Control.INSERT_CELL, Control.INSERT_SCAN,
+        Control[] greyed = {Control.CELL_FORMAT_MORE, Control.CELL_PROTECT, Control.INSERT_SCAN,
                 Control.TEXT_TO_COLUMNS, Control.VALIDATION,
                 // Added to match the reference: shown greyed until they are built.
                 Control.INSERT_PIVOT, Control.INSERT_SIGNATURE,
                 Control.DATA_RECALC};
         // Built this round: a device font face, the cell styles, a chart preview, the range figures and a row mark.
         Control[] built = {Control.FONT_NAME, Control.CELL_STYLE, Control.INSERT_CHART, Control.INSERT_FUNCTION,
-                Control.CONDITIONAL_FORMAT};
+                Control.CONDITIONAL_FORMAT,
+                // Built with the copy-only moves: rows, columns and cells are inserted and deleted in the working copy.
+                Control.ROW_ADD, Control.ROW_DELETE, Control.COLUMN_ADD, Control.COLUMN_DELETE,
+                Control.INSERT_CELL, Control.DELETE_CELL};
         for (Control c : built) check(ToolsPanel.supported(c) && ToolsPanel.reason(c).isEmpty(), c + " works, no reason");
         for (Control c : greyed) check(!ToolsPanel.supported(c), c + " is greyed");
 
@@ -121,7 +121,7 @@ public final class ToolsPanelTest {
             check(ToolsPanel.closesOnPick(c) == closes, c + " closes the panel only when it is one of the two deliberate closes");
         }
         // A greyed control on any tab keeps the panel open, and says why.
-        for (Control c : new Control[]{Control.INSERT_SCAN, Control.INSERT_CELL, Control.DATA_RECALC, Control.VALIDATION}) {
+        for (Control c : new Control[]{Control.INSERT_SCAN, Control.CELL_PROTECT, Control.DATA_RECALC, Control.VALIDATION}) {
             check(!ToolsPanel.supported(c) && !ToolsPanel.closesOnPick(c) && !ToolsPanel.reason(c).isEmpty(),
                     c + " greyed: panel stays open and the reason is shown");
         }
