@@ -34,6 +34,45 @@ public final class ScreenLooks {
         public Integer indent;
         /** "sub", "super" or "none" on screen only; null keeps the file's (always none). */
         public String script;
+        /** A device font family from FONT_FACES; null keeps the file's default face. */
+        public String fontFace;
+    }
+
+    /** Device font families the screen can show. The first entry ("") is the device default. */
+    public static final String[] FONT_FACES = {"", "sans-serif", "serif", "monospace", "sans-serif-condensed"};
+    public static final String[] FONT_FACE_NAMES = {"خط الجهاز", "خط بسيط", "خط بأطراف", "خط بعرض ثابت", "خط مضغوط"};
+
+    /** Ready-made looks for the Cell style list. Each one changes only the fields it names. */
+    public static final String[] PRESET_NAMES = {"عنوان", "عنوان فرعي", "تمييز بالأصفر", "ملاحظة", "تحذير"};
+
+    public static Look preset(int index) {
+        Look p = new Look();
+        switch (index) {
+            case 0: p.bold = true; p.fontSize = 18f; break;
+            case 1: p.bold = true; p.fontSize = 13f; p.fontColor = 0xFF1E88E5; break;
+            case 2: p.fillColor = 0xFFFFF176; break;
+            case 3: p.italic = true; p.fontColor = 0xFF757575; break;
+            case 4: p.bold = true; p.fontColor = 0xFFE53935; p.fillColor = 0xFFEF9A9A; break;
+            default: break;
+        }
+        return p;
+    }
+
+    /** Copies every field the source sets into the target. Used for presets and the cell style list. */
+    public static void overlay(Look from, Look into) {
+        if (from.bold != null) into.bold = from.bold;
+        if (from.fontColor != null) into.fontColor = from.fontColor;
+        if (from.fillColor != null) into.fillColor = from.fillColor;
+        if (from.wrap != null) into.wrap = from.wrap;
+        if (from.halign != null) into.halign = from.halign;
+        if (from.italic != null) into.italic = from.italic;
+        if (from.underline != null) into.underline = from.underline;
+        if (from.strike != null) into.strike = from.strike;
+        if (from.valign != null) into.valign = from.valign;
+        if (from.fontSize != null) into.fontSize = from.fontSize;
+        if (from.indent != null) into.indent = from.indent;
+        if (from.script != null) into.script = from.script;
+        if (from.fontFace != null) into.fontFace = from.fontFace;
     }
 
     /** The most cells one range change may touch. Bigger ranges are refused, as the workbook refuses them. */
@@ -118,6 +157,7 @@ public final class ScreenLooks {
         if (look.fontSize != null) s.fontSize = look.fontSize;
         if (look.indent != null) s.indent = look.indent;
         if (look.script != null) s.script = look.script;
+        if (look.fontFace != null) s.fontFace = look.fontFace;
         return s;
     }
 

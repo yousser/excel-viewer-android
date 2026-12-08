@@ -48,6 +48,8 @@ public final class Workbook {
         public int indent = 0;
         /** "sub", "super" or "none". The file never sets it; only a screen look does. */
         public String script = "none";
+        /** Screen-only font family (for example "serif"); null shows the device default. Never written to the file. */
+        public String fontFace;
         public int borders = 0; // bit 1 left, 2 right, 4 top, 8 bottom
 
         public boolean isDate() { return CellFormat.isDateCode(numFmtCode); }
@@ -69,6 +71,7 @@ public final class Workbook {
             s.readingOrder = readingOrder;
             s.indent = indent;
             s.script = script;
+            s.fontFace = fontFace;
             s.borders = borders;
             return s;
         }

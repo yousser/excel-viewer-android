@@ -801,7 +801,8 @@ public class GridView extends View {
         // A subscript or superscript is drawn smaller; the baseline shift is in drawText.
         tp.setTextSize(st.fontSize * 4f / 3f * zoom * scriptScale(st));
         int style = (st.bold ? Typeface.BOLD : 0) | (st.italic ? Typeface.ITALIC : 0);
-        tp.setTypeface(Typeface.create(Typeface.DEFAULT, style));
+        Typeface face = st.fontFace == null || st.fontFace.isEmpty() ? Typeface.DEFAULT : Typeface.create(st.fontFace, Typeface.NORMAL);
+        tp.setTypeface(Typeface.create(face, style));
         tp.setUnderlineText(st.underline);
         tp.setStrikeThruText(st.strike);
         return tp;
