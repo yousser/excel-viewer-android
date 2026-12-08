@@ -63,7 +63,6 @@ public final class ToolsPanel {
         switch (c) {
             case CELL_FORMAT_MORE: return "خيارات تنسيق الخلية الكاملة غير متاحة هنا بعد";
             case INSERT_SCAN: return "المسح بالكاميرا غير متاح هنا";
-            case INSERT_PIVOT: return "الجدول المحوري الكامل يحتاج عملا كبيرا، وهو غير مدعوم الآن";
             case INSERT_SIGNATURE: return "التوقيع يُضاف إلى الملف، والتطبيق لا يكتب فيه";
             case DATA_RECALC: return "إعادة الحساب تحتاج محرك حساب، وهي غير مدعومة الآن";
             default: return NOT_YET;
@@ -92,6 +91,7 @@ public final class ToolsPanel {
             case FONT_NAME: case CELL_STYLE: case INSERT_CHART: case INSERT_FUNCTION: case CONDITIONAL_FORMAT:
             case ROW_ADD: case ROW_DELETE: case COLUMN_ADD: case COLUMN_DELETE: case DELETE_CELL: case INSERT_CELL:
             case TEXT_TO_COLUMNS: case VALIDATION: case CELL_PROTECT:
+            case INSERT_PIVOT:
                 return true;
             default:
                 return false;

@@ -63,6 +63,7 @@ import com.hyv.excelviewer.xlsx.ScreenLooks;
 import com.hyv.excelviewer.xlsx.SheetMove;
 import com.hyv.excelviewer.xlsx.SheetRules;
 import com.hyv.excelviewer.xlsx.SheetPictures;
+import com.hyv.excelviewer.xlsx.SheetPivot;
 import com.hyv.excelviewer.xlsx.SheetText;
 import com.hyv.excelviewer.xlsx.Workbook;
 
@@ -1570,6 +1571,41 @@ public class MainActivity extends Activity implements GridView.Listener {
                 .setPositiveButton("حسنا", null).show();
     }
 
+    /** Most lines a pivot shows on screen; the total line always adds up every line. */
+    private static final int PIVOT_LINES = 50;
+
+    /**
+     * A pivot of the marked range, shown only: the first row is the header, the first column gives the lines and the
+     * last column gives the figures. Nothing is written into the file.
+     */
+    private void toolPivot() {
+        if (!toolRangeReady()) return;
+        int[] g = toolRange();
+        List<SheetPivot.Group> groups = SheetPivot.build(currentSheet(), g[0], g[1], g[2], g[3]);
+        if (groups.isEmpty()) {
+            Toast.makeText(this, "المنطقة تحتاج صفا للعناوين وصفا للبيانات على الأقل", Toast.LENGTH_LONG).show();
+            return;
+        }
+        StringBuilder text = new StringBuilder();
+        int shown = Math.min(groups.size(), PIVOT_LINES);
+        for (int i = 0; i < shown; i++) text.append(pivotLine(groups.get(i))).append('\n');
+        text.append(pivotLine(SheetPivot.total(groups)));
+        String note = (shown < groups.size() ? "يظهر أول " + PIVOT_LINES + " سطرا. " : "")
+                + "الجدول يظهر هنا فقط، ولا يُكتب في الملف، والملف الأصلي لا يتغير.";
+        new AlertDialog.Builder(this).setTitle("الجدول المحوري")
+                .setMessage(text + "\n\n" + note)
+                .setPositiveButton("حسنا", null).show();
+    }
+
+    /** One line of a pivot: the label, its row count, and the sum and average when it has numbers. */
+    private static String pivotLine(SheetPivot.Group grp) {
+        String line = grp.label + ": " + grp.rows + " صف";
+        if (grp.numbers > 0) {
+            line += "، المجموع " + RangeStats.format(grp.sum) + "، المتوسط " + RangeStats.format(grp.average());
+        }
+        return line;
+    }
+
     /** Most bars a preview shows; a longer range shows its first rows only, and the box says so. */
     private static final int CHART_BARS = 40;
 
@@ -2636,7 +2672,7 @@ public class MainActivity extends Activity implements GridView.Listener {
 
         LinearLayout formulaCard = toolCard(body);
         toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_FUNCTION, "وظيفة", R.drawable.tb_number_123, () -> toolFunction(), KIND_CHEVRON, false);
-        toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_PIVOT, "الجدول المحوري", R.drawable.tb_layout_grid, () -> { }, KIND_PLAIN, false);
+        toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_PIVOT, "الجدول المحوري (للعرض فقط)", R.drawable.tb_layout_grid, () -> toolPivot(), KIND_CHEVRON, false);
         toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_SIGNATURE, "توقيع", R.drawable.tb_pencil, () -> { }, KIND_CHEVRON, false);
         toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_HYPERLINK, "ارتباط تشعبي", R.drawable.tb_arrows_join, () -> toolLink(), KIND_CHEVRON, false);
     }

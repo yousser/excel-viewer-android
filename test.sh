@@ -75,7 +75,8 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/test/com/hyv/excelviewer/xlsx/RangeStatsTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/ScreenPresetTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/SheetMoveTest.java" \
-    "$HERE/test/com/hyv/excelviewer/xlsx/SheetRulesTest.java"
+    "$HERE/test/com/hyv/excelviewer/xlsx/SheetRulesTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/SheetPivotTest.java"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.XlsxTest \
     "$HERE/test-data/sample.xlsx" "$OUT/roundtrip.xlsx"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.OpenChoiceTest
@@ -129,4 +130,5 @@ trap 'rm -rf "$OUT"' EXIT
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.ScreenPresetTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.SheetMoveTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.SheetRulesTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.SheetPivotTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.ManifestPermissionsTest "$HERE"
