@@ -84,8 +84,102 @@ public final class Workbook {
         public double num;
         public String text;
         public String formula; // null when the cell has no formula
+        public boolean formulaPlain; // true for an ordinary formula (no shared or array form): the only kind copied or filled
 
         Cell(int row, int col) { this.row = row; this.col = col; }
+    }
+
+    /**
+     * The content of one cell (value or formula, not style), kept apart from the sheet so it can be
+     * copied, pasted and put back by undo. Values are read with the same fields as Cell.
+     */
+    public static final class CellValue {
+        public static final CellValue EMPTY = new CellValue(T_EMPTY, 0, null, null, false);
+        public final int type;
+        public final double num;
+        public final String text;
+        public final String formula; // null when the cell has no formula
+        public final boolean formulaPlain;
+
+        public CellValue(int type, double num, String text, String formula, boolean formulaPlain) {
+            this.type = type;
+            this.num = num;
+            this.text = text;
+            this.formula = formula;
+            this.formulaPlain = formulaPlain;
+        }
+    }
+
+    /** The content of a cell as it is now; an empty cell gives CellValue.EMPTY. */
+    public CellValue snapshot(Sheet sh, int r, int c) {
+        Cell cell = sh.cell(r, c);
+        if (cell == null) return CellValue.EMPTY;
+        return new CellValue(cell.type, cell.num, cell.text, cell.formula, cell.formulaPlain);
+    }
+
+    /**
+     * Puts a saved content back into a cell, keeping the cell's style. Returns false, and writes nothing,
+     * when the content is a formula that is not a plain one (those are never copied or restored).
+     */
+    public boolean restore(Sheet sh, int r, int c, CellValue v) {
+        if (v.formula != null && !v.formulaPlain) return false;
+        Cell existing = sh.cell(r, c);
+        int style = existing == null ? 0 : existing.styleIdx;
+        if (v.formula != null) {
+            writeFormula(sh, r, c, style, v.formula);
+            return true;
+        }
+        switch (v.type) {
+            case T_NUM: writeCell(sh, r, c, style, T_NUM, v.num, null); break;
+            case T_BOOL: writeCell(sh, r, c, style, T_BOOL, v.num, null); break;
+            case T_STR: writeCell(sh, r, c, style, T_STR, 0, v.text == null ? "" : v.text); break;
+            case T_ERR: writeCell(sh, r, c, style, T_ERR, 0, v.text == null ? "#N/A" : v.text); break;
+            default: writeCell(sh, r, c, style, T_EMPTY, 0, null); break;
+        }
+        return true;
+    }
+
+    /**
+     * Writes a formula with no saved result, so the file recalculates it when it is opened in a spreadsheet
+     * program. This viewer does not calculate formulas, so such a cell shows blank here until then.
+     */
+    private void writeFormula(Sheet sh, int r, int c, int style, String formula) {
+        String ref = colName(c) + (r + 1);
+        String attrs = style != 0 ? " s=\"" + style + "\"" : "";
+        String cellXml = "<c r=\"" + ref + "\"" + attrs + "><f>" + escape(formula) + "</f></c>";
+        Cell cell = new Cell(r, c);
+        cell.styleIdx = style;
+        cell.type = T_EMPTY;
+        cell.formula = formula;
+        cell.formulaPlain = true;
+        putCell(sh, r, c, cellXml, cell);
+        requestFullCalcOnLoad();
+    }
+
+    /** Asks the spreadsheet program to recalculate all formulas on open, once a formula has been written. */
+    private void requestFullCalcOnLoad() {
+        byte[] raw = entries.get("xl/workbook.xml");
+        if (raw == null) return;
+        String updated = withFullCalcOnLoad(new String(raw, StandardCharsets.UTF_8));
+        if (updated != null) entries.put("xl/workbook.xml", updated.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** The workbook part with fullCalcOnLoad set on its calculation settings; null when it cannot be set. */
+    static String withFullCalcOnLoad(String xml) {
+        if (xml.contains("fullCalcOnLoad=\"1\"")) return xml;
+        Matcher m = Pattern.compile("<calcPr\\b[^>]*?/?>").matcher(xml);
+        if (m.find()) {
+            String tag = m.group();
+            String fixed = tag.contains("fullCalcOnLoad=")
+                    ? tag.replaceFirst("fullCalcOnLoad=\"[^\"]*\"", "fullCalcOnLoad=\"1\"")
+                    : tag.replaceFirst("<calcPr", "<calcPr fullCalcOnLoad=\"1\"");
+            return xml.substring(0, m.start()) + fixed + xml.substring(m.end());
+        }
+        // calcPr comes before these elements in the workbook part; without them it goes at the end.
+        Matcher after = Pattern.compile("<(oleSize|customWorkbookViews|pivotCaches|smartTagPr|webPublishing|fileRecoveryPr|webPublishObjects|extLst)\\b").matcher(xml);
+        int pos = after.find() ? after.start() : xml.lastIndexOf("</workbook>");
+        if (pos < 0) return null;
+        return xml.substring(0, pos) + "<calcPr fullCalcOnLoad=\"1\"/>" + xml.substring(pos);
     }
 
     /** A named range: a workbook name that points at one rectangle of one sheet. Corners are 0-based, top-left first. */
@@ -848,7 +942,10 @@ public final class Workbook {
     private void readCellValue(Cell cell, Element ce, Sheet sh) {
         String t = ce.getAttribute("t");
         NodeList fl = ce.getElementsByTagName("f");
-        if (fl.getLength() > 0) cell.formula = fl.item(0).getTextContent();
+        if (fl.getLength() > 0) {
+            cell.formula = fl.item(0).getTextContent();
+            cell.formulaPlain = !((Element) fl.item(0)).hasAttribute("t");
+        }
         NodeList vl = ce.getElementsByTagName("v");
         String v = vl.getLength() > 0 ? vl.item(0).getTextContent() : null;
         switch (t) {
@@ -1097,8 +1194,20 @@ public final class Workbook {
         if (type == T_EMPTY) cellXml = "<c r=\"" + ref + "\"" + attrs + "/>";
         else if (type == T_NUM) cellXml = "<c r=\"" + ref + "\"" + attrs + "><v>" + CellFormat.plainNumber(num) + "</v></c>";
         else if (type == T_BOOL) cellXml = "<c r=\"" + ref + "\"" + attrs + " t=\"b\"><v>" + (num != 0 ? 1 : 0) + "</v></c>";
+        else if (type == T_ERR) cellXml = "<c r=\"" + ref + "\"" + attrs + " t=\"e\"><v>" + escape(text) + "</v></c>";
         else cellXml = "<c r=\"" + ref + "\"" + attrs + " t=\"inlineStr\"><is><t xml:space=\"preserve\">" + escape(text) + "</t></is></c>";
 
+        Cell cell = new Cell(r, c);
+        cell.styleIdx = style;
+        cell.type = type == T_EMPTY ? T_EMPTY : type == T_NUM ? T_NUM : type == T_BOOL ? T_BOOL : type == T_ERR ? T_ERR : T_STR;
+        cell.num = num;
+        cell.text = text;
+        putCell(sh, r, c, cellXml, cell);
+    }
+
+    /** Replaces the element of one cell in the sheet (or inserts it) and records the cell in the sheet's map. */
+    private void putCell(Sheet sh, int r, int c, String cellXml, Cell cell) {
+        String ref = colName(c) + (r + 1);
         Pattern p = Pattern.compile("<c\\s+r=\"" + ref + "\"(?=[\\s/>])[^>]*?(?:/>|>.*?</c>)", Pattern.DOTALL);
         Matcher m = p.matcher(sh.xml);
         if (m.find()) {
@@ -1106,11 +1215,6 @@ public final class Workbook {
         } else {
             sh.xml = insertCell(sh.xml, r, c, cellXml);
         }
-        Cell cell = new Cell(r, c);
-        cell.styleIdx = style;
-        cell.type = type == T_EMPTY ? T_EMPTY : type == T_NUM ? T_NUM : type == T_BOOL ? T_BOOL : T_STR;
-        cell.num = num;
-        cell.text = text;
         sh.cells.put(key(r, c), cell);
         sh.maxRow = Math.max(sh.maxRow, r);
         sh.maxCol = Math.max(sh.maxCol, c);

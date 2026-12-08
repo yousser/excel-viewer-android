@@ -41,6 +41,7 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/test/com/hyv/excelviewer/xlsx/StyleFromFileTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/CellSearchTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/CellReplaceTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/CellCopyTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/PhoneViewTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/EmptySheetTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/StandardFilesTest.java" \
@@ -101,6 +102,7 @@ trap 'rm -rf "$OUT"' EXIT
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.RecentMenuTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.CellSearchTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.CellReplaceTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.CellCopyTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.PhoneViewTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.EmptySheetTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.StandardFilesTest "$HERE/test-data/standard"
