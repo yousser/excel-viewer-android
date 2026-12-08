@@ -61,6 +61,7 @@ import com.hyv.excelviewer.xlsx.EntryKeyboard;
 import com.hyv.excelviewer.xlsx.RangeStats;
 import com.hyv.excelviewer.xlsx.ScreenLooks;
 import com.hyv.excelviewer.xlsx.SheetMove;
+import com.hyv.excelviewer.xlsx.SheetRules;
 import com.hyv.excelviewer.xlsx.SheetPictures;
 import com.hyv.excelviewer.xlsx.SheetText;
 import com.hyv.excelviewer.xlsx.Workbook;
@@ -2410,7 +2411,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolListRow(sheet, cellList, ToolsPanel.Control.CELL_STYLE, "نمط الخلية / إعدادات الخلفية", R.drawable.tb_layout_grid, () -> pickCellStyle(), KIND_CHEVRON, false);
         toolListRow(sheet, cellList, ToolsPanel.Control.FILL_COLOUR, "تعبئة", R.drawable.tb_bucket, () -> pickRangeFill(), KIND_CHEVRON, false);
         toolListRow(sheet, cellList, ToolsPanel.Control.CELL_CLEAR, "مسح", R.drawable.tb_eraser, () -> toolClearShown(), KIND_CHEVRON, false);
-        toolListRow(sheet, cellList, ToolsPanel.Control.CELL_PROTECT, "حماية الخلايا", R.drawable.tb_lock, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, cellList, ToolsPanel.Control.CELL_PROTECT, "حماية الخلايا", R.drawable.tb_lock, () -> toolProtect(), KIND_CHEVRON, false);
 
         // Rows and columns: inserting and deleting change the working copy, the selected rows or columns.
         toolHeading(body, ToolsPanel.SECTIONS[7]);
@@ -2650,8 +2651,8 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout card = toolCard(body);
         toolListRow(sheet, card, ToolsPanel.Control.DUPLICATES, "تمييز التكرارات", R.drawable.tb_copy, () -> toolDuplicates(), KIND_PLAIN, false);
         toolListRow(sheet, card, ToolsPanel.Control.CONDITIONAL_FORMAT, "التنسيق الشرطي", R.drawable.tb_color_swatch, () -> toolCondition(), KIND_PLAIN, false);
-        toolListRow(sheet, card, ToolsPanel.Control.TEXT_TO_COLUMNS, "النص إلى أعمدة", R.drawable.tb_columns_3, () -> { }, KIND_PLAIN, false);
-        toolListRow(sheet, card, ToolsPanel.Control.VALIDATION, "التحقق من البيانات", R.drawable.tb_checklist, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, card, ToolsPanel.Control.TEXT_TO_COLUMNS, "النص إلى أعمدة", R.drawable.tb_columns_3, () -> toolSplitText(), KIND_PLAIN, false);
+        toolListRow(sheet, card, ToolsPanel.Control.VALIDATION, "التحقق من البيانات", R.drawable.tb_checklist, () -> toolValidation(), KIND_CHEVRON, false);
 
         LinearLayout sumCard = toolCard(body);
         toolListRow(sheet, sumCard, ToolsPanel.Control.AUTO_SUM, "جمع تلقائي", R.drawable.tb_sum, () -> toolAutoSum(), KIND_PLAIN, false);
@@ -2727,6 +2728,120 @@ public class MainActivity extends Activity implements GridView.Listener {
     }
 
     /** Marks the repeated values of one column with a tint. The marks only show on the screen; the file is not changed. */
+    /** The rectangle of the marked range (or the selected cell), top-left first: row, column, row, column. */
+    private int[] toolBox() {
+        int[] g = toolRange();
+        return new int[]{Math.min(g[0], g[2]), Math.min(g[1], g[3]), Math.max(g[0], g[2]), Math.max(g[1], g[3])};
+    }
+
+    /** Text to columns on the copy: the first column of the marked range is split at the chosen separator. */
+    private void toolSplitText() {
+        if (!toolRangeReady()) return;
+        new AlertDialog.Builder(this).setTitle("النص إلى أعمدة")
+                .setItems(SheetRules.NAMES, (d, which) -> {
+                    if (which == SheetRules.SEP_OTHER) toolAskSeparator();
+                    else toolApplySplit(SheetRules.SEPARATORS[which]);
+                })
+                .setNegativeButton("إلغاء", null).show();
+    }
+
+    private void toolAskSeparator() {
+        final EditText input = new EditText(this);
+        input.setHint("اكتب الحرف");
+        new AlertDialog.Builder(this).setTitle("النص إلى أعمدة")
+                .setView(input)
+                .setPositiveButton("تطبيق", (d, w) -> {
+                    String sep = input.getText().toString();
+                    if (sep.length() != 1) Toast.makeText(this, "اكتب حرفا واحدا", Toast.LENGTH_LONG).show();
+                    else toolApplySplit(sep);
+                })
+                .setNegativeButton("إلغاء", null).show();
+    }
+
+    private void toolApplySplit(String sep) {
+        int[] b = toolBox();
+        String why = SheetRules.splitText(wb, currentSheet(), b[0], b[2], b[1], b[3], sep);
+        if (why != null) {
+            Toast.makeText(this, why, Toast.LENGTH_LONG).show();
+            return;
+        }
+        history.clear();
+        toolModelDone(true, "تم تقسيم النص إلى الأعمدة المجاورة", "");
+    }
+
+    /** Data rules on the copy: a list of values, or a whole number between two limits. */
+    private void toolValidation() {
+        if (!toolRangeReady()) return;
+        new AlertDialog.Builder(this).setTitle("التحقق من البيانات")
+                .setItems(new String[]{"قائمة قيم", "رقم صحيح بين حدّين"}, (d, which) -> {
+                    if (which == 0) toolAskListValues();
+                    else toolAskWholeLimits();
+                })
+                .setNegativeButton("إلغاء", null).show();
+    }
+
+    private void toolAskListValues() {
+        final EditText input = new EditText(this);
+        input.setHint("القيم مفصولة بفاصلة، مثل: نعم، لا");
+        new AlertDialog.Builder(this).setTitle("قائمة القيم")
+                .setView(input)
+                .setPositiveButton("تطبيق", (d, w) -> {
+                    int[] b = toolBox();
+                    toolApplyRule(SheetRules.addList(currentSheet(), b[0], b[1], b[2], b[3], input.getText().toString()));
+                })
+                .setNegativeButton("إلغاء", null).show();
+    }
+
+    private void toolAskWholeLimits() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        final EditText low = new EditText(this);
+        low.setHint("الحد الأدنى");
+        low.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);
+        final EditText high = new EditText(this);
+        high.setHint("الحد الأعلى");
+        high.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);
+        box.addView(low);
+        box.addView(high);
+        new AlertDialog.Builder(this).setTitle("رقم صحيح بين حدّين")
+                .setView(box)
+                .setPositiveButton("تطبيق", (d, w) -> {
+                    int[] b = toolBox();
+                    toolApplyRule(SheetRules.addWhole(currentSheet(), b[0], b[1], b[2], b[3],
+                            low.getText().toString(), high.getText().toString()));
+                })
+                .setNegativeButton("إلغاء", null).show();
+    }
+
+    private void toolApplyRule(String why) {
+        if (why != null) {
+            Toast.makeText(this, why, Toast.LENGTH_LONG).show();
+            return;
+        }
+        history.clear();
+        toolModelDone(true, "تمت إضافة قاعدة التحقق للمنطقة", "");
+    }
+
+    /** Sheet protection on the copy, with no password. Shows the state and asks before it changes. */
+    private void toolProtect() {
+        if (wb == null || currentSheet() == null) return;
+        final boolean on = SheetRules.isProtected(currentSheet());
+        String msg = on ? "هذه الصفحة محمية في النسخة. هل تريد إزالة الحماية؟"
+                : "هل تريد حماية هذه الصفحة في النسخة؟ لا تُستخدم كلمة سر.";
+        new AlertDialog.Builder(this).setTitle("حماية الخلايا")
+                .setMessage(msg + "\n\nالحماية تظهر عند فتح الملف في برنامج الجداول، والتطبيق نفسه لا يمنع التعديل.")
+                .setPositiveButton(on ? "أزل الحماية" : "احمِ الصفحة", (d, w) -> {
+                    String why = SheetRules.protect(currentSheet(), !on);
+                    if (why != null) {
+                        Toast.makeText(this, why, Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    history.clear();
+                    toolModelDone(true, on ? "أُزيلت الحماية في النسخة" : "تمت حماية الصفحة في النسخة", "");
+                })
+                .setNegativeButton("إلغاء", null).show();
+    }
+
     private void toolDuplicates() {
         if (wb == null || currentSheet() == null) return;
         if (grid.hasMarkedRows()) {
