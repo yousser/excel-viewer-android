@@ -15,6 +15,7 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/src/com/hyv/excelviewer/RecentMenu.java" \
     "$HERE/src/com/hyv/excelviewer/MenuRows.java" \
     "$HERE/src/com/hyv/excelviewer/PrintHtml.java" \
+    "$HERE/src/com/hyv/excelviewer/PdfPages.java" \
     "$HERE/src/com/hyv/excelviewer/BarButtons.java" \
     "$HERE/src/com/hyv/excelviewer/SheetTabs.java" \
     "$HERE/src/com/hyv/excelviewer/ShareFile.java" \
@@ -47,6 +48,7 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/test/com/hyv/excelviewer/BarButtonsTest.java" \
     "$HERE/test/com/hyv/excelviewer/SheetTabsTest.java" \
     "$HERE/test/com/hyv/excelviewer/ShareFileTest.java" \
+    "$HERE/test/com/hyv/excelviewer/PdfExportTest.java" \
     "$HERE/test/com/hyv/excelviewer/RedrawRuleTest.java" \
     "$HERE/test/com/hyv/excelviewer/GridSizeTest.java" \
     "$HERE/test/com/hyv/excelviewer/ViewInfoTest.java" \
@@ -115,6 +117,7 @@ trap 'rm -rf "$OUT"' EXIT
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.BarButtonsTest "$HERE"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.SheetTabsTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.ShareFileTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.PdfExportTest "$HERE/test-data/sample.xlsx"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.TypedInputTest "$HERE/test-data/sample.xlsx"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.WesternDigitsTest "$HERE/test-data/sample.xlsx"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.StyleEditTest "$HERE/test-data/sample.xlsx"
