@@ -44,7 +44,10 @@ public class GridView extends View {
 
     private final float density;
     private final float zoom;
-    private final float headerW, headerH, pad;
+    // The header sizes when the headings show; headerW and headerH drop to 0 when they are hidden.
+    private final float fullHeaderW, fullHeaderH, pad;
+    private float headerW, headerH;
+    private boolean headingsShown = true;
 
     private Workbook wb;
     private Workbook.Sheet sheet;
@@ -84,8 +87,10 @@ public class GridView extends View {
         super(ctx);
         density = ctx.getResources().getDisplayMetrics().density;
         zoom = density * 0.9f;
-        headerW = 40 * density;
-        headerH = 24 * density;
+        fullHeaderW = 40 * density;
+        fullHeaderH = 24 * density;
+        headerW = fullHeaderW;
+        headerH = fullHeaderH;
         pad = 4 * density;
         fillP.setStyle(Paint.Style.FILL);
         linesP.setColor(GRID_COLOR);
@@ -162,6 +167,17 @@ public class GridView extends View {
         cache.clear();
         layout();
         invalidate();
+    }
+
+    /** True while the row and column headings show. */
+    public boolean headingsShown() { return headingsShown; }
+
+    /** Shows or hides the row and column headings; the cells keep their place in the sheet. */
+    public void setHeadingsShown(boolean on) {
+        headingsShown = on;
+        headerW = on ? fullHeaderW : 0;
+        headerH = on ? fullHeaderH : 0;
+        refresh();
     }
 
     public int selRow() { return selRow; }
