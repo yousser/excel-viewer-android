@@ -1530,23 +1530,49 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** The range the tools change: from the marked corner to the selected cell, or the selected cell alone. */
     private int[] toolRange() {
+        // A range dragged on the grid, or picked by a heading, comes first.
+        if (grid.rangeOn()) return grid.selectedRect();
         int r = grid.selRow(), c = grid.selCol();
         return new int[]{rangeR >= 0 ? rangeR : r, rangeR >= 0 ? rangeC : c, r, c};
+    }
+
+    /** True when a range is set: marked on the Home tab, or dragged or picked by a heading on the grid. */
+    private boolean hasRange() { return rangeR >= 0 || grid.rangeOn(); }
+
+    /** The range as {r1, c1, r2, c2} with the top-left corner first. */
+    private int[] selectedRange() {
+        int[] g = toolRange();
+        return SelectionEdit.rect(g[0], g[1], g[2], g[3]);
     }
 
     private Workbook.Sheet currentSheet() { return wb.sheets.get(sheetIndex); }
 
     /** While the total switch is on, the status line shows the total of the marked range; off, it clears that. */
     private void updateTotals() {
-        if (wb == null || status == null || !showTotals) return;
+        if (wb == null || status == null) return;
+        // A range dragged on the grid shows its totals even when the switch is off.
+        if (!showTotals && !grid.rangeOn()) {
+            if (totalLine) {
+                totalLine = false;
+                status.setText(wb.isDirty() ? "هناك تعديلات غير محفوظة" : "");
+            }
+            return;
+        }
         String base = wb.isDirty() ? "هناك تعديلات غير محفوظة. " : "";
-        if (rangeR < 0) {
+        totalLine = true;
+        if (!hasRange()) {
             status.setText(base + "حدّد منطقة لتظهر المجموع");
             return;
         }
-        int[] g = toolRange();
+        int[] g = selectedRange();
         double[] s = Workbook.sumRange(currentSheet(), g[0], g[1], g[2], g[3]);
-        status.setText(base + "المجموع: " + plainNumber(s[0]) + "، عدد الأرقام: " + (int) s[1]);
+        long cells = SelectionEdit.cellCount(g);
+        status.setText(base + "عدد الخانات: " + cells + "، المجموع: " + plainNumber(s[0]) + "، عدد الأرقام: " + (int) s[1]);
+    }
+
+    @Override
+    public void onRangeChanged(boolean on, int anchorRow, int anchorCol) {
+        updateTotals();
     }
 
     /** A total written with at most six decimals and no trailing zeros, for showing only. */
@@ -1597,7 +1623,7 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** Checks that a marked range is set, and that it is not bigger than the screen-only look can cover. */
     private boolean toolRangeReady() {
         if (wb == null) return false;
-        if (rangeR < 0) {
+        if (!hasRange()) {
             Toast.makeText(this, "حدّد المنطقة أولا من الصفحة الرئيسية: خانة البداية ثم الأخيرة", Toast.LENGTH_LONG).show();
             return false;
         }
@@ -1743,7 +1769,7 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** Shows the total of the marked range in a box. Nothing is written into the file. */
     private void toolAutoSum() {
-        if (rangeR < 0) {
+        if (!hasRange()) {
             Toast.makeText(this, "حدّد المنطقة أولا من الصفحة الرئيسية: خانة البداية ثم الأخيرة", Toast.LENGTH_LONG).show();
             return;
         }
@@ -2163,7 +2189,7 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** Copies the display format of the selected cell (font, fill, alignment, wrap) to the marked range, on screen only. */
     private void toolFormatPainter() {
         if (wb == null) return;
-        if (rangeR < 0) {
+        if (!hasRange()) {
             Toast.makeText(this, "حدّد المنطقة التي تريد نسخ التنسيق إليها أولا", Toast.LENGTH_LONG).show();
             return;
         }
@@ -2264,7 +2290,7 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** Sorts the marked range by the column of the selected cell (or its first column when the cell is outside). */
     private void toolSort(boolean ascending) {
-        if (rangeR < 0) {
+        if (!hasRange()) {
             Toast.makeText(this, "حدّد المنطقة أولا من الصفحة الرئيسية: خانة البداية ثم الأخيرة", Toast.LENGTH_LONG).show();
             return;
         }
@@ -2274,6 +2300,127 @@ public class MainActivity extends Activity implements GridView.Listener {
         int keyCol = grid.selCol() >= ca && grid.selCol() <= cb ? grid.selCol() : ca;
         boolean changed = wb.sortRows(currentSheet(), ra, ca, rb, cb, keyCol, ascending);
         toolModelDone(changed, "تم ترتيب المنطقة", "لم يتغير شيء: المنطقة مرتبة أصلا، أو فيها معادلات");
+    }
+
+    /** Shown when a copy or paste or fill is tried in a view-only copy. */
+    private static final String VIEW_ONLY_NOTE = "هذه النسخة مفتوحة للعرض. افتح وضع التعديل لتغيير الخانات";
+
+    /** The cell content kept by Copy, inside the app only (the system clipboard is not used), and where it was copied from. */
+    private Workbook.CellValue clipValue;
+    private int clipRow, clipCol;
+    /** True while the status line shows a total, so that it is cleared when the total goes away. */
+    private boolean totalLine;
+
+    /** Copies the selected cell's value and formula into the app's own memory. Nothing is written. */
+    private void toolCopy() {
+        if (wb == null) return;
+        saveEdit();
+        int r = grid.selRow(), c = grid.selCol();
+        clipValue = wb.snapshot(currentSheet(), r, c);
+        clipRow = r;
+        clipCol = c;
+        Toast.makeText(this, "تم نسخ الخانة " + Workbook.colName(c) + (r + 1) + ". اختر الخانات ثم اضغط لصق", Toast.LENGTH_LONG).show();
+    }
+
+    /** Pastes the copied cell into the selected cells; a formula moves its references as a copy does. */
+    private void toolPaste() {
+        if (wb == null) return;
+        if (clipValue == null) {
+            Toast.makeText(this, "انسخ خانة أولا، ثم اختر الخانات واضغط لصق", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!mode.typingChangesCells()) {
+            Toast.makeText(this, VIEW_ONLY_NOTE, Toast.LENGTH_LONG).show();
+            return;
+        }
+        saveEdit();
+        if (SheetRules.isProtected(currentSheet())) {
+            Toast.makeText(this, SheetRules.LOCKED_SHEET, Toast.LENGTH_LONG).show();
+            return;
+        }
+        int[] t = selectedRange();
+        Workbook.CellValue[] block = SelectionEdit.pasteRange(clipValue, clipRow, clipCol, t);
+        if (block == null) {
+            Toast.makeText(this, "لا يمكن لصق هذه الخانة هنا: الاختيار كبير جدا، أو مراجع المعادلة تخرج عن الصفحة. لم يتغير شيء.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        List<EditHistory.Edit> edits = writeBlock(sheetIndex, t, block, t[3] - t[1] + 1);
+        history.recordStep(edits);
+        reloadValueBar();
+        toolModelDone(!edits.isEmpty(), "تم اللصق", "لم يتغير شيء");
+    }
+
+    /**
+     * Fill handle released: each column of the selection continues into the rows below it (numbers with a step,
+     * or the last cell, with formulas moved by their rows). The filled rows become the selection.
+     */
+    @Override
+    public void onFillDown(int[] sel, int targetRow) {
+        if (wb == null) return;
+        saveEdit();
+        if (!mode.typingChangesCells()) {
+            Toast.makeText(this, VIEW_ONLY_NOTE, Toast.LENGTH_LONG).show();
+            return;
+        }
+        Workbook.Sheet sh = currentSheet();
+        if (SheetRules.isProtected(sh)) {
+            Toast.makeText(this, SheetRules.LOCKED_SHEET, Toast.LENGTH_LONG).show();
+            return;
+        }
+        int[] area = SelectionEdit.fillArea(sel, targetRow);
+        if (area == null) return;
+        if (!SelectionEdit.fits(area, SelectionEdit.MAX_FILL_CELLS)) {
+            Toast.makeText(this, SelectionEdit.REFUSE_TOO_MANY, Toast.LENGTH_LONG).show();
+            return;
+        }
+        int count = area[2] - area[0] + 1, w = sel[3] - sel[1] + 1, h = sel[2] - sel[0] + 1;
+        Workbook.CellValue[] block = new Workbook.CellValue[count * w];
+        for (int c = 0; c < w; c++) {
+            Workbook.CellValue[] src = new Workbook.CellValue[h];
+            for (int r = 0; r < h; r++) src[r] = wb.snapshot(sh, sel[0] + r, sel[1] + c);
+            Workbook.CellValue[] fill = SelectionEdit.fillCells(src, count);
+            if (fill == null) {
+                Toast.makeText(this, "لا يمكن ملء هذه المعادلات إلى الأسفل لأن مراجعها تخرج عن الصفحة. لم يتغير شيء.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            for (int k = 0; k < count; k++) block[k * w + c] = fill[k];
+        }
+        List<EditHistory.Edit> edits = writeBlock(sheetIndex, area, block, w);
+        history.recordStep(edits);
+        grid.selectRect(sel[0], sel[1], area[2], sel[3]);
+        reloadValueBar();
+        toolModelDone(!edits.isEmpty(), "تم ملء الخانات إلى الأسفل", "لم يتغير شيء");
+    }
+
+    /** Writes contents into a rectangle {r1, c1, r2, c2} in row order; block holds one content per cell, w cells wide. Returns the undo edits. */
+    private List<EditHistory.Edit> writeBlock(int sheetIdx, int[] t, Workbook.CellValue[] block, int w) {
+        List<EditHistory.Edit> edits = new ArrayList<>();
+        boolean failed = false;
+        for (int r = t[0]; r <= t[2]; r++) {
+            for (int c = t[1]; c <= t[3]; c++) {
+                EditHistory.Edit e = writeCell(sheetIdx, r, c, block[(r - t[0]) * w + (c - t[1])]);
+                if (e == null) failed = true;
+                else edits.add(e);
+            }
+        }
+        if (failed) Toast.makeText(this, "تعذر الكتابة في بعض الخانات", Toast.LENGTH_LONG).show();
+        return edits;
+    }
+
+    /** Writes one cell's content and returns its undo edit with exact snapshots, or null when it was refused. */
+    private EditHistory.Edit writeCell(int sheetIdx, int r, int c, Workbook.CellValue v) {
+        Workbook.Sheet sh = wb.sheets.get(sheetIdx);
+        String before = wb.editText(sh.cell(r, c));
+        Workbook.CellValue beforeValue = wb.snapshot(sh, r, c);
+        if (v == null || !wb.restore(sh, r, c, v)) return null;
+        return new EditHistory.Edit(sheetIdx, r, c, before, wb.editText(sh.cell(r, c)), beforeValue, wb.snapshot(sh, r, c));
+    }
+
+    /** After cells were written by a tool: reload the value bar for the active cell, so that an old text is not written back. */
+    private void reloadValueBar() {
+        loadedSheet = -1;
+        onSelectionChanged(grid.selRow(), grid.selCol());
+        updateHistoryButtons();
     }
 
     /** Go to a cell typed by the member, such as B12. */
@@ -2527,7 +2674,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout rangeCard = toolCard(body);
         LinearLayout range = toolRow(rangeCard);
         TextView where = new TextView(this);
-        where.setText(rangeR >= 0 ? "المنطقة: من " + Workbook.colName(g[1]) + (g[0] + 1) + " إلى " + here
+        where.setText(hasRange() ? "المنطقة: من " + Workbook.colName(g[1]) + (g[0] + 1) + " إلى " + here
                 : "الخانة المختارة: " + here);
         where.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         where.setTextColor(PANEL_LABEL);
@@ -2546,6 +2693,8 @@ public class MainActivity extends Activity implements GridView.Listener {
             updateTotals();
             Toast.makeText(this, "عدنا إلى الخانة المختارة", Toast.LENGTH_SHORT).show();
         }));
+        toolAdd(range, toolText(sheet, ToolsPanel.Control.COPY_CELL, "نسخ", () -> toolCopy()));
+        toolAdd(range, toolText(sheet, ToolsPanel.Control.PASTE_CELL, "لصق", () -> toolPaste()));
     }
 
     /** The View tab: four tiles, then the rows of the view options. */
@@ -3311,7 +3460,11 @@ public class MainActivity extends Activity implements GridView.Listener {
         boolean failed = false;
         for (EditHistory.Edit e : step) {
             Workbook.Sheet sh = wb.sheets.get(e.sheet);
-            if (wb.setValue(sh, e.row, e.col, back ? e.before : e.after) != null) failed = true;
+            // An edit that kept exact snapshots (copy, paste, fill) puts the snapshot back; a typed edit writes its text.
+            Workbook.CellValue exact = back ? e.beforeValue : e.afterValue;
+            boolean ok = exact != null ? wb.restore(sh, e.row, e.col, exact)
+                    : wb.setValue(sh, e.row, e.col, back ? e.before : e.after) == null;
+            if (!ok) failed = true;
         }
         if (failed) Toast.makeText(this, "تعذر التراجع عن بعض الخانات", Toast.LENGTH_LONG).show();
         EditHistory.Edit first = step.get(0);
