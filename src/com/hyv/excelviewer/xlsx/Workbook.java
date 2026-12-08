@@ -36,7 +36,7 @@ public final class Workbook {
 
     public static final class Style {
         public String numFmtCode = "General";
-        public boolean bold, italic, wrap;
+        public boolean bold, italic, underline, strike, wrap;
         public float fontSize = 11f;
         public int fontColor = 0xFF000000;
         public int fillColor = 0; // 0 means no fill
@@ -53,6 +53,8 @@ public final class Workbook {
             s.numFmtCode = numFmtCode;
             s.bold = bold;
             s.italic = italic;
+            s.underline = underline;
+            s.strike = strike;
             s.wrap = wrap;
             s.fontSize = fontSize;
             s.fontColor = fontColor;
@@ -310,6 +312,9 @@ public final class Workbook {
     private static void readFont(Style st, Element f, int[] theme, int[] palette) {
         st.bold = onElement(f, "b");
         st.italic = onElement(f, "i");
+        st.strike = onElement(f, "strike");
+        NodeList ul = f.getElementsByTagName("u");
+        st.underline = ul.getLength() > 0 && !"none".equals(((Element) ul.item(0)).getAttribute("val")) && onElement(f, "u");
         NodeList sz = f.getElementsByTagName("sz");
         if (sz.getLength() > 0) {
             try { st.fontSize = Float.parseFloat(((Element) sz.item(0)).getAttribute("val")); } catch (NumberFormatException ignored) { }
@@ -983,19 +988,71 @@ public final class Workbook {
         return on ? "<" + side + " style=\"thin\"><color auto=\"1\"/></" + side + ">" : "<" + side + "/>";
     }
 
-    /** The xf element with a number format, a border and a wrap setting replaced (-1 keeps the old value). */
-    private static String rewriteXf(String src, int fmtId, int borderId, int wrap) {
+    /** What one style change sets. The defaults (null, -1) keep the old value of that part. */
+    static final class Restyle {
+        String fmt;                 // number format code, null keeps it
+        int bits = -1;              // border bits, -1 keeps them
+        int wrap = -1;              // -1 keeps it, 0 off, 1 on
+        int bold = -1, italic = -1, underline = -1, strike = -1; // -1 keeps it, 0 off, 1 on
+        double size = -1;           // font size in points, -1 keeps it
+        Integer color;              // font colour as ARGB, null keeps it
+
+        boolean font() {
+            return bold >= 0 || italic >= 0 || underline >= 0 || strike >= 0 || size >= 0 || color != null;
+        }
+
+        String key() {
+            return fmt + "|" + bits + "|" + wrap + "|" + bold + "|" + italic + "|" + underline + "|" + strike
+                    + "|" + size + "|" + color;
+        }
+    }
+
+    /**
+     * The font element with some parts replaced: a flag set to 0 or 1 is taken out and put back as asked, the size
+     * and colour are replaced when given. Everything else in the font (name, family, scheme) stays as it was.
+     */
+    static String fontWith(String font, Restyle edit) {
+        int gt = font.indexOf('>');
+        boolean selfClosing = font.charAt(gt - 1) == '/';
+        String head = selfClosing ? font.substring(0, gt - 1) : font.substring(0, gt);
+        String body = selfClosing ? "" : font.substring(gt + 1, font.lastIndexOf("</font>"));
+        StringBuilder add = new StringBuilder();
+        if (edit.bold >= 0) { body = withoutTag(body, "b"); if (edit.bold == 1) add.append("<b/>"); }
+        if (edit.italic >= 0) { body = withoutTag(body, "i"); if (edit.italic == 1) add.append("<i/>"); }
+        if (edit.underline >= 0) { body = withoutTag(body, "u"); if (edit.underline == 1) add.append("<u/>"); }
+        if (edit.strike >= 0) { body = withoutTag(body, "strike"); if (edit.strike == 1) add.append("<strike/>"); }
+        if (edit.size >= 0) {
+            body = withoutTag(body, "sz");
+            double s = edit.size;
+            add.append("<sz val=\"").append(s == Math.rint(s) ? String.valueOf((long) s) : String.valueOf(s)).append("\"/>");
+        }
+        if (edit.color != null) {
+            body = withoutTag(body, "color");
+            add.append("<color rgb=\"").append(String.format("%08X", edit.color)).append("\"/>");
+        }
+        return head + ">" + body + add + "</font>";
+    }
+
+    /** The font parts of one kind (an empty tag or a tag with text) taken out of a font body. */
+    private static String withoutTag(String body, String tag) {
+        return body.replaceAll("<" + tag + "\\b[^>]*/>|<" + tag + "\\b[^>]*>[^<]*</" + tag + ">", "");
+    }
+
+    /** The xf element with a number format, a border, a wrap setting and a font replaced (-1 keeps the old value). */
+    private static String rewriteXf(String src, int fmtId, int borderId, int wrap, int fontId) {
         int gt = src.indexOf('>');
         boolean selfClosing = src.charAt(gt - 1) == '/';
         String head = selfClosing ? src.substring(0, gt - 1) : src.substring(0, gt);
         String body = selfClosing ? "" : src.substring(gt + 1, src.lastIndexOf("</xf>"));
-        // Only the attributes this change replaces are taken out; the others (number format, border) stay.
-        String replaced = (fmtId >= 0 ? "numFmtId|applyNumberFormat|" : "") + (borderId >= 0 ? "borderId|applyBorder|" : "");
+        // Only the attributes this change replaces are taken out; the others (number format, border, font) stay.
+        String replaced = (fmtId >= 0 ? "numFmtId|applyNumberFormat|" : "") + (borderId >= 0 ? "borderId|applyBorder|" : "")
+                + (fontId >= 0 ? "fontId|applyFont|" : "");
         if (!replaced.isEmpty()) {
             head = head.replaceAll("\\s+(" + replaced.substring(0, replaced.length() - 1) + ")=\"[^\"]*\"", "");
         }
         if (fmtId >= 0) head += " numFmtId=\"" + fmtId + "\" applyNumberFormat=\"1\"";
         if (borderId >= 0) head += " borderId=\"" + borderId + "\" applyBorder=\"1\"";
+        if (fontId >= 0) head += " fontId=\"" + fontId + "\" applyFont=\"1\"";
         if (wrap >= 0) {
             int a = body.indexOf("<alignment");
             if (a >= 0) {
@@ -1016,9 +1073,11 @@ public final class Workbook {
      * (-1 keeps them) and wrap (-1 keeps it, 0 off, 1 on). Returns the new style index, or base when the styles
      * part cannot be extended. The new style is only added; the old one stays for other cells.
      */
-    private int restyle(int base, String fmt, int bits, int wrap) {
+    private int restyle(int base, Restyle edit) {
         if (base < 0 || base >= styles.size()) return base;
-        String key = base + "|" + fmt + "|" + bits + "|" + wrap;
+        String fmt = edit.fmt;
+        int bits = edit.bits, wrap = edit.wrap;
+        String key = base + "|" + edit.key();
         Integer known = restyled.get(key);
         if (known != null) return known;
         byte[] stylesPart = entries.get("xl/styles.xml");
@@ -1072,7 +1131,25 @@ public final class Workbook {
         while (xfm.find()) xfs.add(xfm.group());
         if (xfs.size() != styles.size() || Integer.parseInt(block.group(1)) != xfs.size()) return base;
         int added = xfs.size();
-        String newXf = rewriteXf(xfs.get(base), fmtId, borderId, wrap);
+        int fontId = -1;
+        if (edit.font()) {
+            // A font change adds one font to the fonts part; the old font stays for the other cells.
+            Matcher fb = Pattern.compile("(<fonts\\b[^>]*>)(.*?)</fonts>", Pattern.DOTALL).matcher(xml);
+            if (!fb.find()) return base;
+            Matcher fc = Pattern.compile("count=\"(\\d+)\"").matcher(fb.group(1));
+            if (!fc.find()) return base;
+            Matcher bf = Pattern.compile("\\bfontId=\"(\\d+)\"").matcher(xfs.get(base));
+            int baseFont = bf.find() ? Integer.parseInt(bf.group(1)) : 0;
+            Matcher fm = Pattern.compile("<font\\b[^>]*?/>|<font\\b[^>]*?>.*?</font>", Pattern.DOTALL).matcher(fb.group(2));
+            List<String> fonts = new ArrayList<>();
+            while (fm.find()) fonts.add(fm.group());
+            if (fonts.size() != Integer.parseInt(fc.group(1)) || baseFont >= fonts.size()) return base;
+            fontId = fonts.size();
+            String open = fb.group(1).replaceFirst("count=\"\\d+\"", "count=\"" + (fontId + 1) + "\"");
+            xml = xml.substring(0, fb.start()) + open + fb.group(2) + fontWith(fonts.get(baseFont), edit)
+                    + "</fonts>" + xml.substring(fb.end());
+        }
+        String newXf = rewriteXf(xfs.get(base), fmtId, borderId, wrap, fontId);
         String updatedBlock = block.group(0)
                 .replaceFirst("<cellXfs count=\"\\d+\"", "<cellXfs count=\"" + (added + 1) + "\"")
                 .replace("</cellXfs>", newXf + "</cellXfs>");
@@ -1082,6 +1159,12 @@ public final class Workbook {
         if (fmt != null) copy.numFmtCode = fmt;
         if (bits >= 0) copy.borders = bits;
         if (wrap >= 0) copy.wrap = wrap == 1;
+        if (edit.bold >= 0) copy.bold = edit.bold == 1;
+        if (edit.italic >= 0) copy.italic = edit.italic == 1;
+        if (edit.underline >= 0) copy.underline = edit.underline == 1;
+        if (edit.strike >= 0) copy.strike = edit.strike == 1;
+        if (edit.size >= 0) copy.fontSize = (float) edit.size;
+        if (edit.color != null) copy.fontColor = edit.color;
         styles.add(copy);
         restyled.put(key, added);
         return added;
@@ -1136,7 +1219,10 @@ public final class Workbook {
             if (base >= styles.size()) return base;
             int cur = styles.get(base).borders;
             int next = borderBits(cur, r, c, r1, c1, r2, c2, mode);
-            return next == cur ? base : restyle(base, null, next, -1);
+            if (next == cur) return base;
+            Restyle e = new Restyle();
+            e.bits = next;
+            return restyle(base, e);
         });
     }
 
@@ -1144,7 +1230,52 @@ public final class Workbook {
     public boolean setNumberFormat(Sheet sh, int ra, int ca, int rb, int cb, String code) {
         return changeRange(sh, ra, ca, rb, cb, (base, r, c) -> {
             if (base >= styles.size() || code == null || code.equals(styles.get(base).numFmtCode)) return base;
-            return restyle(base, code, -1, -1);
+            Restyle e = new Restyle();
+            e.fmt = code;
+            return restyle(base, e);
+        });
+    }
+
+    /** The font parts a tool can switch on a range: bold, italic, underline and strike-through. */
+    public enum FontFlag { BOLD, ITALIC, UNDERLINE, STRIKE }
+
+    /** Switches one font flag on or off for a range. Returns true when a cell changed. */
+    public boolean setFontFlag(Sheet sh, int ra, int ca, int rb, int cb, FontFlag flag, boolean on) {
+        return changeRange(sh, ra, ca, rb, cb, (base, r, c) -> {
+            if (base >= styles.size()) return base;
+            Style s = styles.get(base);
+            boolean cur = flag == FontFlag.BOLD ? s.bold : flag == FontFlag.ITALIC ? s.italic
+                    : flag == FontFlag.UNDERLINE ? s.underline : s.strike;
+            if (cur == on) return base;
+            Restyle e = new Restyle();
+            int v = on ? 1 : 0;
+            switch (flag) {
+                case BOLD: e.bold = v; break;
+                case ITALIC: e.italic = v; break;
+                case UNDERLINE: e.underline = v; break;
+                default: e.strike = v; break;
+            }
+            return restyle(base, e);
+        });
+    }
+
+    /** Sets the font size in points for a range. Returns true when a cell changed. */
+    public boolean setFontSize(Sheet sh, int ra, int ca, int rb, int cb, double size) {
+        return changeRange(sh, ra, ca, rb, cb, (base, r, c) -> {
+            if (base >= styles.size() || styles.get(base).fontSize == (float) size) return base;
+            Restyle e = new Restyle();
+            e.size = size;
+            return restyle(base, e);
+        });
+    }
+
+    /** Sets the font colour (ARGB) for a range. Returns true when a cell changed. */
+    public boolean setFontColor(Sheet sh, int ra, int ca, int rb, int cb, int argb) {
+        return changeRange(sh, ra, ca, rb, cb, (base, r, c) -> {
+            if (base >= styles.size() || styles.get(base).fontColor == argb) return base;
+            Restyle e = new Restyle();
+            e.color = argb;
+            return restyle(base, e);
         });
     }
 
@@ -1153,7 +1284,10 @@ public final class Workbook {
         return changeRange(sh, ra, ca, rb, cb, (base, r, c) -> {
             if (base >= styles.size()) return base;
             String next = withDecimal(styles.get(base).numFmtCode, more);
-            return next == null ? base : restyle(base, next, -1, -1);
+            if (next == null) return base;
+            Restyle e = new Restyle();
+            e.fmt = next;
+            return restyle(base, e);
         });
     }
 
@@ -1161,7 +1295,9 @@ public final class Workbook {
     public boolean setWrap(Sheet sh, int ra, int ca, int rb, int cb, boolean on) {
         return changeRange(sh, ra, ca, rb, cb, (base, r, c) -> {
             if (base >= styles.size() || styles.get(base).wrap == on) return base;
-            return restyle(base, null, -1, on ? 1 : 0);
+            Restyle e = new Restyle();
+            e.wrap = on ? 1 : 0;
+            return restyle(base, e);
         });
     }
 

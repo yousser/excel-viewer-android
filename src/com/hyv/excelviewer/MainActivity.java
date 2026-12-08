@@ -1385,22 +1385,96 @@ public class MainActivity extends Activity implements GridView.Listener {
         }
     }
 
-    /** The tools panel for view mode: borders, number formats, wrap and merge, and the range they change. */
+    /** Bold, italic, underline or strike-through for the range: the opposite of the selected cell's state. */
+    private void toolFontFlag(Workbook.FontFlag flag, String name) {
+        int[] g = toolRange();
+        Workbook.Style s = wb.styleAt(currentSheet(), grid.selRow(), grid.selCol());
+        boolean cur = flag == Workbook.FontFlag.BOLD ? s.bold : flag == Workbook.FontFlag.ITALIC ? s.italic
+                : flag == Workbook.FontFlag.UNDERLINE ? s.underline : s.strike;
+        boolean on = !cur;
+        toolDone(wb.setFontFlag(currentSheet(), g[0], g[1], g[2], g[3], flag, on),
+                on ? "تم تفعيل " + name : "تم إيقاف " + name, "ما تبدلش شي في هاد الخانات");
+    }
+
+    /** The font size one step bigger or smaller than the selected cell's, kept between 6 and 72 points. */
+    private void toolFontSize(int step) {
+        int[] g = toolRange();
+        Workbook.Style s = wb.styleAt(currentSheet(), grid.selRow(), grid.selCol());
+        int next = Math.max(6, Math.min(72, Math.round(s.fontSize) + step));
+        toolDone(wb.setFontSize(currentSheet(), g[0], g[1], g[2], g[3], next), "تم تغيير حجم الخط: " + next,
+                step > 0 ? "الخط وصل للحجم الكبير الممكن (72)" : "الخط وصل للحجم الصغير الممكن (6)");
+    }
+
+    /** The font colour for the range. */
+    private void toolFontColor(int argb, String name) {
+        int[] g = toolRange();
+        toolDone(wb.setFontColor(currentSheet(), g[0], g[1], g[2], g[3], argb), "تم تغيير لون الخط إلى " + name,
+                "الخانات فيها هاد اللون أصلا");
+    }
+
+    /** The keyboard icon in the tools panel: the panel has closed, and the keyboard opens for the selected cell. */
+    private void toolsKeyboard() {
+        if (mode.isEditing()) showInput();
+        else startEdit();
+    }
+
+    /** The tab strip of the tools panel. Only tabs with working options are shown: for now only the Home tab. */
+    private View toolTabs() {
+        LinearLayout strip = new LinearLayout(this);
+        strip.setOrientation(LinearLayout.HORIZONTAL);
+        TextView home = new TextView(this);
+        home.setText("الرئيسية");
+        home.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        home.setTypeface(Typeface.DEFAULT_BOLD);
+        home.setTextColor(0xFF217346);
+        home.setGravity(Gravity.CENTER);
+        home.setPadding(dp(12), dp(10), dp(12), dp(8));
+        home.setContentDescription("تبويب الرئيسية");
+        LinearLayout tab = new LinearLayout(this);
+        tab.setOrientation(LinearLayout.VERTICAL);
+        tab.addView(home, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        View bar = new View(this);
+        bar.setBackgroundColor(0xFF217346);
+        tab.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(3)));
+        strip.addView(tab, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return strip;
+    }
+
+    /** The tools panel for view mode: a header with the keyboard and close icons, the Home tab with font, borders, number formats, wrap and merge, and the range they change. */
     private void showTools() {
         if (wb == null || grid == null || !grid.hasSheet()) return;
         final Dialog sheet = new Dialog(this);
         sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(16), dp(12), dp(16), dp(20));
+        body.setPadding(dp(16), dp(8), dp(16), dp(20));
         body.setBackgroundColor(Color.WHITE);
 
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(this);
         title.setText("أدوات الجدول");
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(0xFF222222);
-        body.addView(title);
+        head.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        ImageButton keyboard = icon(R.drawable.tb_keyboard, 0xFF222222, "فتح لوحة المفاتيح");
+        keyboard.setOnClickListener(v -> {
+            sheet.dismiss();
+            toolsKeyboard();
+        });
+        head.addView(keyboard);
+        ImageButton close = icon(R.drawable.tb_x, 0xFF222222, "إغلاق الأدوات");
+        close.setOnClickListener(v -> sheet.dismiss());
+        head.addView(close);
+        body.addView(head);
+
+        body.addView(toolTabs());
+        View line = new View(this);
+        line.setBackgroundColor(0xFFDDDDDD);
+        body.addView(line, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+
         int[] g = toolRange();
         String here = Workbook.colName(g[3]) + (g[2] + 1);
         TextView where = new TextView(this);
@@ -1423,6 +1497,22 @@ public class MainActivity extends Activity implements GridView.Listener {
                             rangeC = -1;
                             Toast.makeText(this, "رجعنا للخانة المختارة", Toast.LENGTH_SHORT).show();
                         }});
+        toolSection(body, sheet, "الخط",
+                new String[]{"غامق", "مائل", "تسطير", "مشطوب", "تكبير الخط", "تصغير الخط"},
+                new Runnable[]{
+                        () -> toolFontFlag(Workbook.FontFlag.BOLD, "الخط الغامق"),
+                        () -> toolFontFlag(Workbook.FontFlag.ITALIC, "الخط المائل"),
+                        () -> toolFontFlag(Workbook.FontFlag.UNDERLINE, "التسطير"),
+                        () -> toolFontFlag(Workbook.FontFlag.STRIKE, "الشطب"),
+                        () -> toolFontSize(1),
+                        () -> toolFontSize(-1)});
+        toolSection(body, sheet, "لون الخط",
+                new String[]{ScreenLooks.FONT_NAMES[0], ScreenLooks.FONT_NAMES[1], ScreenLooks.FONT_NAMES[2], ScreenLooks.FONT_NAMES[3]},
+                new Runnable[]{
+                        () -> toolFontColor(ScreenLooks.FONT_COLOURS[0], ScreenLooks.FONT_NAMES[0]),
+                        () -> toolFontColor(ScreenLooks.FONT_COLOURS[1], ScreenLooks.FONT_NAMES[1]),
+                        () -> toolFontColor(ScreenLooks.FONT_COLOURS[2], ScreenLooks.FONT_NAMES[2]),
+                        () -> toolFontColor(ScreenLooks.FONT_COLOURS[3], ScreenLooks.FONT_NAMES[3])});
         toolSection(body, sheet, "الحدود",
                 new String[]{"بلا حدود", "كل الخطوط", "حول المنطقة", "فوق", "تحت", "يمين", "يسار"},
                 new Runnable[]{

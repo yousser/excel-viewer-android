@@ -554,6 +554,8 @@ public class GridView extends View {
         tp.setTextSize(st.fontSize * 4f / 3f * zoom);
         int style = (st.bold ? Typeface.BOLD : 0) | (st.italic ? Typeface.ITALIC : 0);
         tp.setTypeface(Typeface.create(Typeface.DEFAULT, style));
+        tp.setUnderlineText(st.underline);
+        tp.setStrikeThruText(st.strike);
         return tp;
     }
 
