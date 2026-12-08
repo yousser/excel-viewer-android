@@ -6,7 +6,15 @@ SDK="${ANDROID_HOME:-/home/node/android-sdk}"
 JDK="${JDK:-${JAVA_HOME:-/home/node/tools/jdk}}"
 BT=$SDK/build-tools/35.0.0
 PLAT=$SDK/platforms/android-35/android.jar
-KS="${KS:-/home/node/tools/debug.keystore}"
+KS="${KS:-}"
+# Signing needs a real keystore and its passwords. There is no fallback key:
+# every version must be signed with the same key so it installs over the last.
+if [ -z "$KS" ] || [ ! -f "$KS" ]; then
+  echo "build.sh: KS must point to the signing keystore file" >&2; exit 1
+fi
+: "${ANDROID_KEYSTORE_PASSWORD:?build.sh: the keystore password is not set}"
+: "${ANDROID_KEY_PASSWORD:?build.sh: the key password is not set}"
+: "${ANDROID_KEY_ALIAS:?build.sh: the key alias is not set}"
 export JAVA_HOME=$JDK
 export PATH=$JDK/bin:$PATH
 OUT=$ROOT/build
@@ -22,11 +30,8 @@ javac -encoding UTF-8 --release 8 -classpath "$PLAT" -d "$OUT/classes" @"$OUT/so
 "$BT/d8" --release --min-api 24 --lib "$PLAT" --output "$OUT" $(sed "s#^\./#$OUT/classes/#" "$OUT/classlist.txt")
 (cd "$OUT" && python3 -I -c "import zipfile;z=zipfile.ZipFile('base.apk','a',zipfile.ZIP_DEFLATED);z.write('classes.dex','classes.dex');z.close()")
 "$BT/zipalign" -f -p 4 "$OUT/base.apk" "$OUT/aligned.apk"
-if [ ! -f "$KS" ]; then
-  "$JDK/bin/keytool" -genkeypair -keystore "$KS" -storepass android -keypass android \
-      -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-fi
-"$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
-    --ks-key-alias androiddebugkey --out "$OUT/excel-viewer-debug.apk" "$OUT/aligned.apk"
+# Passwords come from the environment (env: form), never from the command line.
+"$BT/apksigner" sign --ks "$KS" --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+    --ks-key-alias "$ANDROID_KEY_ALIAS" --out "$OUT/excel-viewer-debug.apk" "$OUT/aligned.apk"
 "$BT/apksigner" verify --verbose "$OUT/excel-viewer-debug.apk"
 echo "APK: $OUT/excel-viewer-debug.apk"

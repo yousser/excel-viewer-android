@@ -29,12 +29,24 @@ jobs:
           "$SDKM" "platforms;android-35" "build-tools;35.0.0"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
 
-      - name: Create a debug keystore in the runner temp folder
+      - name: Restore the app signing key from the repository secrets
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -keypass android \
-            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
-          echo "KS=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
+          set -euo pipefail
+          missing=""
+          for v in ANDROID_KEYSTORE_B64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!v:-}" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Signing secrets are missing:$missing. Add them in the repository settings. The build will not sign with a random key."
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/app-signing.keystore"
+          echo "KS=$RUNNER_TEMP/app-signing.keystore" >> "$GITHUB_ENV"
 
       - name: Run host tests
         run: |
@@ -42,7 +54,11 @@ jobs:
           mkdir -p test-output
           ./test.sh 2>&1 | tee test-output/test-log.txt
 
-      - name: Build the debug APK
+      - name: Build and sign the APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           ./build.sh
 
@@ -50,7 +66,7 @@ jobs:
         run: |
           set -o pipefail
           BT="$ANDROID_HOME/build-tools/35.0.0"
-          "$BT/apksigner" verify --verbose build/excel-viewer-debug.apk | tee test-output/signature.txt
+          "$BT/apksigner" verify --verbose --print-certs build/excel-viewer-debug.apk | tee test-output/signature.txt
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" test-output/signature.txt
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" test-output/signature.txt
 
