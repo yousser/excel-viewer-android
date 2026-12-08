@@ -116,7 +116,6 @@ public class MainActivity extends Activity implements GridView.Listener {
     private LinearLayout editRow, viewRow, searchRow, replaceRow;
     private EditText searchBox, replaceBox;
     private FrameLayout valueFrame;
-    private View valueCover;
     // Start screen (no file open): the recent files, a search box and the red + button.
     private RecentList recent = new RecentList();
     private FrameLayout startView;
@@ -206,13 +205,12 @@ public class MainActivity extends Activity implements GridView.Listener {
             commitValue();
             return true;
         });
-        // In view mode a transparent cover takes the tap, so the value bar never gets focus or the keyboard.
+        // In view mode the value bar is not focusable (see applyMode), so it never gets focus or the keyboard.
+        // A tap on the formula line only selects; it never starts editing. The edit button starts editing.
+        // No view covers it here: a match-parent cover inside this wrap-height frame made the frame take the whole
+        // remaining screen height in view mode, which pushed the info line and the sheet to 0 height.
         valueFrame = new FrameLayout(this);
         valueFrame.addView(valueBox, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
-        valueCover = new View(this);
-        // A tap on the formula line only selects; it never starts editing. The edit button starts editing.
-        valueCover.setOnClickListener(v -> mode.on(ViewMode.Event.TAP_VALUE_BAR));
-        valueFrame.addView(valueCover, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         vb.addView(refLabel, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         vb.addView(valueFrame, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(vb, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -625,7 +623,7 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /**
      * Shows the right bar and the right value bar for the mode. In view mode the value bar is read-only:
-     * the cover takes the tap, and the value bar cannot take focus or show the keyboard.
+     * the value bar cannot take focus or show the keyboard.
      */
     private void applyMode() {
         boolean editing = mode.isEditing();
@@ -634,7 +632,6 @@ public class MainActivity extends Activity implements GridView.Listener {
         valueBox.setFocusable(editing);
         valueBox.setFocusableInTouchMode(editing);
         valueBox.setCursorVisible(editing);
-        valueCover.setVisibility(editing ? View.GONE : View.VISIBLE);
         if (!editing) {
             valueBox.clearFocus();
             hideKeyboard();
