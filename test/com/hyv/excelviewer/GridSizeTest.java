@@ -35,6 +35,13 @@ public final class GridSizeTest {
         check("fallback keeps the minimum on a tiny screen", 120, GridSize.fallbackHeight(100, 300, 264, 120));
         check("fallback is never 0 with a minimum", true, GridSize.fallbackHeight(0, 5000, 5000, 1) > 0);
 
+        // The bars are the children except the grid, so a grid with no height does not make them the whole screen.
+        check("bars are the children except the grid", 600, GridSize.barsHeight(new int[]{200, 100, 0, 300}, 2));
+        check("hidden children count as 0 and negatives are ignored", 300, GridSize.barsHeight(new int[]{300, 0, -1, 0}, 1));
+        check("bars with no grid index sum every child", 600, GridSize.barsHeight(new int[]{200, 100, 0, 300}, -1));
+        // With the grid at 0 on a 2000 px screen, 600 px of bars and 264 px of room: the grid gets the 1136 px left.
+        check("fallback with measured bars leaves the room", 1136, GridSize.fallbackHeight(2000, 600, 264, 120));
+
         // Sweep: the fallback is above 0 whenever the minimum is, so a fallback applied once never triggers again.
         boolean allPositive = true;
         for (int screen = 0; screen <= 3000; screen += 150) {

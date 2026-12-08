@@ -27,6 +27,18 @@ public final class GridSize {
     }
 
     /**
+     * The height of the bars above and below the grid: the sum of every child's measured height except the grid's own.
+     * Measured from the children, not from the screen minus the grid, so it stays right while the grid has no height.
+     */
+    public static int barsHeight(int[] childHeightsPx, int gridIndex) {
+        int sum = 0;
+        for (int i = 0; i < childHeightsPx.length; i++) {
+            if (i != gridIndex) sum += Math.max(0, childHeightsPx[i]);
+        }
+        return sum;
+    }
+
+    /**
      * The grid height when it cannot be measured: the screen height minus the bars and the room kept under the grid.
      * Never less than minPx, so the result is above 0 whenever minPx is above 0.
      */

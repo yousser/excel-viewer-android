@@ -1095,8 +1095,16 @@ public class MainActivity extends Activity implements GridView.Listener {
      */
     private void keepGridTall() {
         if (grid == null || wb == null) return;
-        // The grid is the last child of the screen: everything above it is the bars, plus the bottom room.
-        int barsPx = screen.getHeight() - screen.getPaddingTop() - screen.getPaddingBottom() - grid.getHeight();
+        // The bars are measured child by child (the grid excluded), so they are right even while the grid has no height.
+        int count = screen.getChildCount();
+        int[] heights = new int[count];
+        int gridIndex = -1;
+        for (int i = 0; i < count; i++) {
+            View child = screen.getChildAt(i);
+            if (child == grid) gridIndex = i;
+            heights[i] = child.getVisibility() == View.GONE ? 0 : child.getHeight();
+        }
+        int barsPx = GridSize.barsHeight(heights, gridIndex);
         int previous = lastBarsPx;
         lastBarsPx = barsPx;
         boolean loaded = grid.hasSheet();
@@ -1107,8 +1115,8 @@ public class MainActivity extends Activity implements GridView.Listener {
             gridFallback = true;
         }
         if (gridFallback) {
-            int screenPx = getResources().getDisplayMetrics().heightPixels;
-            lp.height = GridSize.fallbackHeight(screenPx, barsPx, screen.getPaddingBottom(), dp(120));
+            // The screen's own height (not the display's) minus the bars and the room under the grid.
+            lp.height = GridSize.fallbackHeight(screen.getHeight(), barsPx, screen.getPaddingBottom(), dp(120));
             grid.setLayoutParams(lp);
         } else {
             grid.redraw();
