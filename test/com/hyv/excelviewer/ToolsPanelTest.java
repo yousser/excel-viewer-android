@@ -63,7 +63,11 @@ public final class ToolsPanelTest {
                 Control.VIEW_FILTER, Control.VIEW_TOTALS, Control.VIEW_FREEZE,
                 Control.INSERT_CELL, Control.INSERT_SCAN, Control.INSERT_PICTURE_CELL, Control.INSERT_PICTURE_OVER,
                 Control.INSERT_SHAPE, Control.INSERT_TEXTBOX, Control.INSERT_CHART,
-                Control.DUPLICATES, Control.CONDITIONAL_FORMAT, Control.TEXT_TO_COLUMNS, Control.VALIDATION, Control.AUTO_SUM};
+                Control.DUPLICATES, Control.CONDITIONAL_FORMAT, Control.TEXT_TO_COLUMNS, Control.VALIDATION, Control.AUTO_SUM,
+                // Added to match the reference: shown greyed until they are built.
+                Control.VIEW_HIDE_HEADINGS, Control.VIEW_SHOW_SHEET,
+                Control.INSERT_NOTE, Control.INSERT_FUNCTION, Control.INSERT_PIVOT, Control.INSERT_SIGNATURE, Control.INSERT_HYPERLINK,
+                Control.DATA_RECALC, Control.DATA_NAME};
         for (Control c : greyed) check(!ToolsPanel.supported(c), c + " is greyed");
 
         System.out.println("ToolsPanelTest: " + failed + " failed");

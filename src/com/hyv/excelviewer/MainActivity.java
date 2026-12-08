@@ -1893,6 +1893,8 @@ public class MainActivity extends Activity implements GridView.Listener {
             cur.showGrid = !cur.showGrid;
             grid.refresh();
         }, KIND_SWITCH, !currentSheet().showGrid);
+        toolListRow(sheet, card, ToolsPanel.Control.VIEW_HIDE_HEADINGS, "إخفاء العناوين", R.drawable.tb_layout_grid, () -> { }, KIND_SWITCH, false);
+        toolListRow(sheet, card, ToolsPanel.Control.VIEW_SHOW_SHEET, "إظهار الورقة", R.drawable.tb_file_spreadsheet, () -> { }, KIND_PLAIN, false);
     }
 
     /** The Insert tab: four tiles, then the rows of the things that can go into a sheet. None of them work yet. */
@@ -1909,6 +1911,15 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolListRow(sheet, card, ToolsPanel.Control.INSERT_SHAPE, "شكل", R.drawable.tb_circle_square, () -> { }, KIND_CHEVRON, false);
         toolListRow(sheet, card, ToolsPanel.Control.INSERT_TEXTBOX, "مربع نص", R.drawable.tb_text_box, () -> { }, KIND_CHEVRON, false);
         toolListRow(sheet, card, ToolsPanel.Control.INSERT_CHART, "مخطط", R.drawable.tb_chart_bar, () -> { }, KIND_CHEVRON, false);
+
+        LinearLayout noteCard = toolCard(body);
+        toolListRow(sheet, noteCard, ToolsPanel.Control.INSERT_NOTE, "ملاحظة", R.drawable.tb_text_box, () -> { }, KIND_PLAIN, false);
+
+        LinearLayout formulaCard = toolCard(body);
+        toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_FUNCTION, "وظيفة", R.drawable.tb_number_123, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_PIVOT, "الجدول المحوري", R.drawable.tb_layout_grid, () -> { }, KIND_PLAIN, false);
+        toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_SIGNATURE, "توقيع", R.drawable.tb_pencil, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_HYPERLINK, "ارتباط تشعبي", R.drawable.tb_arrows_join, () -> { }, KIND_CHEVRON, false);
     }
 
     /** The Data tab: the sort tiles work; the filter tile, and the rows below it, do not yet. */
@@ -1923,7 +1934,13 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolListRow(sheet, card, ToolsPanel.Control.CONDITIONAL_FORMAT, "التنسيق الشرطي", R.drawable.tb_color_swatch, () -> { }, KIND_PLAIN, false);
         toolListRow(sheet, card, ToolsPanel.Control.TEXT_TO_COLUMNS, "النص إلى أعمدة", R.drawable.tb_columns_3, () -> { }, KIND_PLAIN, false);
         toolListRow(sheet, card, ToolsPanel.Control.VALIDATION, "التحقق من البيانات", R.drawable.tb_checklist, () -> { }, KIND_CHEVRON, false);
-        toolListRow(sheet, card, ToolsPanel.Control.AUTO_SUM, "جمع تلقائي", R.drawable.tb_sum, () -> { }, KIND_PLAIN, false);
+
+        LinearLayout sumCard = toolCard(body);
+        toolListRow(sheet, sumCard, ToolsPanel.Control.AUTO_SUM, "جمع تلقائي", R.drawable.tb_sum, () -> { }, KIND_PLAIN, false);
+        toolListRow(sheet, sumCard, ToolsPanel.Control.DATA_RECALC, "إعادة الحساب", R.drawable.tb_rotate, () -> { }, KIND_PLAIN, false);
+
+        LinearLayout nameCard = toolCard(body);
+        toolListRow(sheet, nameCard, ToolsPanel.Control.DATA_NAME, "الاسم", R.drawable.tb_letter_a, () -> { }, KIND_PLAIN, false);
     }
 
     /** Opens one tab of the tools panel: the tab strip on top, then the tab's body. */
