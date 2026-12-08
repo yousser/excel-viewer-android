@@ -1341,11 +1341,11 @@ public class MainActivity extends Activity implements GridView.Listener {
     private int toolsTab = ToolsPanel.HOME_TAB;
 
     /**
-     * A tap in the tools panel: the panel closes on a pick of the Home tab (and on a working control of any tab);
-     * a greyed control says it is not supported yet; a working one then runs.
+     * A tap in the tools panel: on the Home tab a pick keeps the panel open; on the other tabs a working control
+     * closes it; a greyed control says it is not supported yet; a working one then runs.
      */
     private void toolTap(final Dialog sheet, ToolsPanel.Control c, Runnable act) {
-        if (ToolsPanel.closesOnPick(toolsTab, c)) closeToolsPanel(sheet);
+        if (ToolsPanel.closesOnPick(toolsTab, c)) sheet.dismiss();
         if (!ToolsPanel.supported(c)) {
             Toast.makeText(this, ToolsPanel.NOT_YET, Toast.LENGTH_SHORT).show();
             return;
@@ -1355,15 +1355,6 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** The tools panel that is open now, so that no older panel can stay on the screen under a new one. */
     private Dialog toolsSheet;
-
-    /** Closes the tools panel: the given one, and any other panel still open. */
-    private void closeToolsPanel(Dialog sheet) {
-        if (sheet != null) sheet.dismiss();
-        if (toolsSheet != null) {
-            toolsSheet.dismiss();
-            toolsSheet = null;
-        }
-    }
 
     /** An icon in a row of the tools panel. Greyed when the app cannot do it; the colour is used for the icon when it works. */
     private ImageView toolIcon(final Dialog sheet, final ToolsPanel.Control c, int res, int colour, final Runnable act, String desc) {
@@ -1575,7 +1566,7 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /**
      * A row of a card: at the left a switch, a chevron or nothing; then the label, right-aligned; then the icon.
-     * A switch row flips in place and keeps the panel open; the other rows close the panel, then run.
+     * A switch row flips in place and keeps the panel open; the other rows run as a tap in the panel does (see toolTap).
      */
     private void toolListRow(final Dialog sheet, LinearLayout card, final ToolsPanel.Control c, String label, int res,
                              final Runnable act, int kind, boolean on) {
@@ -2026,7 +2017,6 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** The "..." of the font colours: the eight colours of the file, from a list. */
     private void toolMoreColours(Dialog sheet) {
-        sheet.dismiss();
         final String[] names = ScreenLooks.FONT_NAMES;
         new AlertDialog.Builder(this).setTitle("لون الخط").setItems(names, (d, i) ->
                 toolFontColor(ScreenLooks.FONT_COLOURS[i], names[i])).show();
@@ -2034,7 +2024,6 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** The "..." of the borders: one side of the range. */
     private void toolMoreBorders(Dialog sheet) {
-        sheet.dismiss();
         new AlertDialog.Builder(this).setTitle("حدود أخرى").setItems(new String[]{"فوق", "تحت", "يمين", "يسار"}, (d, i) -> {
             Workbook.BorderMode[] modes = {Workbook.BorderMode.TOP, Workbook.BorderMode.BOTTOM, Workbook.BorderMode.RIGHT, Workbook.BorderMode.LEFT};
             toolBorders(modes[i]);
@@ -2043,7 +2032,6 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** The "..." of the number formats: the common formats from a list. */
     private void toolMoreNumbers(Dialog sheet) {
-        sheet.dismiss();
         final String[] codes = {"General", "0.00", "#,##0.00", "0%", "$#,##0.00"};
         new AlertDialog.Builder(this).setTitle("تنسيقات الأرقام").setItems(
                 new String[]{"عام", "رقم", "فاصلة", "نسبة", "عملة $"}, (d, i) -> toolFormat(codes[i])).show();

@@ -73,11 +73,11 @@ public final class ToolsPanel {
     }
 
     /**
-     * True when a tap on the control closes the panel. On the Home tab every pick closes it, a greyed control included
-     * (it then says it is not supported yet). On the other tabs only a working control closes it, as before.
+     * True when a tap on the control closes the panel. On the Home tab a pick never closes it, so the panel stays open.
+     * On the other tabs only a working control closes it, as before.
      */
     public static boolean closesOnPick(int tab, Control c) {
-        return tab == HOME_TAB || supported(c);
+        return tab != HOME_TAB && supported(c);
     }
 
     /** True when a tab can be opened: all four tabs open, the Home tab first. */

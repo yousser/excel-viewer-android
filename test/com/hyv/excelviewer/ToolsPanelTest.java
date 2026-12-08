@@ -70,11 +70,11 @@ public final class ToolsPanelTest {
                 Control.DATA_RECALC, Control.DATA_NAME};
         for (Control c : greyed) check(!ToolsPanel.supported(c), c + " is greyed");
 
-        // A pick closes the panel on the Home tab, a greyed control included; other tabs keep it open when greyed.
-        check(ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.BOLD), "Home pick that works closes");
-        check(ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.UNDERLINE), "Home underline closes");
-        check(ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.BORDER_ALL), "Home borders close");
-        check(ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.SUBSCRIPT), "Home greyed pick closes");
+        // A pick never closes the panel on the Home tab, a working or a greyed control; other tabs keep it open when greyed.
+        check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.BOLD), "Home pick that works stays open");
+        check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.UNDERLINE), "Home underline stays open");
+        check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.BORDER_ALL), "Home borders stay open");
+        check(!ToolsPanel.closesOnPick(ToolsPanel.HOME_TAB, Control.SUBSCRIPT), "Home greyed pick stays open");
         check(ToolsPanel.closesOnPick(ToolsPanel.VIEW_TAB, Control.VIEW_SEARCH), "View search tile closes");
         check(!ToolsPanel.closesOnPick(ToolsPanel.VIEW_TAB, Control.VIEW_FILTER), "View greyed pick stays open");
 
