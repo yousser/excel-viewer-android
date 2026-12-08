@@ -114,6 +114,9 @@ public final class Workbook {
         public final Map<Integer, Double> colWidths = new HashMap<>(); // in characters
         public final Map<Integer, Double> rowHeights = new HashMap<>(); // in points
         public final List<int[]> merges = new ArrayList<>(); // r1, c1, r2, c2 (0-based)
+        // Read-only text of notes (legacy comments) and hyperlinks, keyed by Workbook.key. Nothing here is opened or written.
+        public final Map<Long, String> notes = new HashMap<>();
+        public final Map<Long, String> links = new HashMap<>();
         public final Set<Integer> hiddenCols = new HashSet<>(); // marked hidden in the file (0-based)
         public final Set<Integer> hiddenRows = new HashSet<>();
         // Rows the file lists in its row list; with zeroHeight set, every other row is hidden by default.
@@ -241,7 +244,13 @@ public final class Workbook {
             sh.name = s.getAttribute("name");
             sh.path = path;
             sh.xml = plainXml(new String(sb, StandardCharsets.UTF_8));
-            parseSheet(sh, parseXml(sb));
+            Document sd = parseXml(sb);
+            parseSheet(sh, sd);
+            try {
+                parseNotesAndLinks(sh, path, sd);
+            } catch (Exception ignored) {
+                // A damaged notes or links part leaves those lists empty; the sheet still opens.
+            }
             if (hidden) hiddenSheets.add(sh);
             else sheets.add(sh);
         }
@@ -301,6 +310,68 @@ public final class Workbook {
         if (a == null || b == null || a[0] < 0 || a[1] < 0 || b[0] < 0 || b[1] < 0) return null;
         return new Name(name, scope, sheet, Math.min(a[0], b[0]), Math.min(a[1], b[1]),
                 Math.max(a[0], b[0]), Math.max(a[1], b[1]));
+    }
+
+    /** Longest note or link text kept for display; longer text is cut and marked. */
+    static final int TEXT_LIMIT = 2000;
+    private static final String REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    /**
+     * Reads the notes and hyperlinks of one sheet. Targets are resolved from the sheet's relationship part, so a
+     * link is kept as text only. A sheet without either simply gets empty lists.
+     */
+    private void parseNotesAndLinks(Sheet sh, String sheetPath, Document sd) throws Exception {
+        int slash = sheetPath.lastIndexOf('/');
+        String dir = sheetPath.substring(0, slash + 1);
+        byte[] rb = entries.get(dir + "_rels/" + sheetPath.substring(slash + 1) + ".rels");
+        Map<String, String> targets = new HashMap<>();
+        String commentsPath = null;
+        if (rb != null) {
+            NodeList rl = parseXml(rb).getElementsByTagName("Relationship");
+            for (int i = 0; i < rl.getLength(); i++) {
+                Element r = (Element) rl.item(i);
+                String target = r.getAttribute("Target");
+                if (target.isEmpty()) continue;
+                targets.put(r.getAttribute("Id"), target);
+                if (!"External".equalsIgnoreCase(r.getAttribute("TargetMode"))
+                        && r.getAttribute("Type").endsWith("/comments") && commentsPath == null) {
+                    commentsPath = partPath((target.startsWith("/") ? "" : "/" + dir) + target);
+                }
+            }
+        }
+        if (commentsPath != null && entries.get(commentsPath) != null) {
+            try {
+                NodeList cl = parseXml(entries.get(commentsPath)).getElementsByTagName("comment");
+                for (int i = 0; i < cl.getLength(); i++) {
+                    Element cm = (Element) cl.item(i);
+                    int[] rc = refToRowCol(cm.getAttribute("ref"));
+                    if (rc == null) continue;
+                    NodeList tl = cm.getElementsByTagName("text");
+                    if (tl.getLength() == 0) continue;
+                    String text = textOf((Element) tl.item(0)).trim();
+                    if (!text.isEmpty()) sh.notes.put(key(rc[0], rc[1]), cutText(text));
+                }
+            } catch (Exception ignored) {
+                // A damaged notes part leaves no notes; the links below are still read.
+                sh.notes.clear();
+            }
+        }
+        NodeList hl = sd.getElementsByTagName("hyperlink");
+        for (int i = 0; i < hl.getLength(); i++) {
+            Element h = (Element) hl.item(i);
+            int[] rc = refToRowCol(h.getAttribute("ref").split(":")[0]);
+            if (rc == null) continue;
+            String rid = h.getAttribute("r:id");
+            if (rid.isEmpty()) rid = h.getAttributeNS(REL_NS, "id");
+            String text = "";
+            if (!rid.isEmpty() && targets.containsKey(rid)) text = targets.get(rid);
+            else if (h.hasAttribute("location") && !h.getAttribute("location").isEmpty()) text = "داخل الملف: " + h.getAttribute("location");
+            if (!text.isEmpty()) sh.links.put(key(rc[0], rc[1]), cutText(text.trim()));
+        }
+    }
+
+    private static String cutText(String text) {
+        return text.length() > TEXT_LIMIT ? text.substring(0, TEXT_LIMIT) + "…" : text;
     }
 
     /** The part a sheet target names: absolute targets start at the root, the others are read from xl/. */

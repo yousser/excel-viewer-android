@@ -72,11 +72,9 @@ public final class ToolsPanel {
             case INSERT_PICTURE_CELL: case INSERT_PICTURE_OVER: return "لا يمكن إضافة الصور هنا، فالتطبيق لا يرسم الصور";
             case INSERT_SHAPE: case INSERT_TEXTBOX: return "هذا الخيار يحتاج رسم كامل للأشكال، وهو غير مدعوم الآن";
             case INSERT_CHART: return "الرسوم البيانية تحتاج رسماً كاملاً، وهي غير مدعومة الآن";
-            case INSERT_NOTE: return "الملاحظات لا تُكتب في الملف، وعرض قراءتها غير متاح هنا بعد";
             case INSERT_FUNCTION: return "لا تُحسب الدوال هنا، فالتطبيق لا يملك محرك حساب كاملا";
             case INSERT_PIVOT: return "الجدول المحوري الكامل يحتاج عملا كبيرا، وهو غير مدعوم الآن";
             case INSERT_SIGNATURE: return "التوقيع يحتاج إضافة صورة للملف، وهو غير مدعوم الآن";
-            case INSERT_HYPERLINK: return "لا يمكن إضافة الارتباطات هنا، وعرضها غير متاح بعد";
             case CONDITIONAL_FORMAT: return "التنسيق الشرطي يحتاج تعديل الملف، وهو غير مدعوم الآن";
             case TEXT_TO_COLUMNS: return "تقسيم النص لأعمدة يُكتب في الملف، وهو غير مدعوم الآن";
             case VALIDATION: return "قواعد إدخال البيانات غير قابلة للتغيير هنا بعد";
@@ -101,6 +99,7 @@ public final class ToolsPanel {
             case SORT_ASC: case SORT_DESC:
             case VIEW_TOTALS: case VIEW_HIDE_HEADINGS: case AUTO_SUM: case VIEW_FREEZE:
             case VIEW_FILTER: case TABLE_FILTER: case DATA_NAME: case VIEW_SHOW_SHEET: case DUPLICATES:
+            case INSERT_NOTE: case INSERT_HYPERLINK:
                 return true;
             default:
                 return false;

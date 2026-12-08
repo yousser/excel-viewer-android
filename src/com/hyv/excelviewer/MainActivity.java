@@ -2111,7 +2111,25 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolListRow(sheet, card, ToolsPanel.Control.VIEW_SHOW_SHEET, "إظهار الورقة", R.drawable.tb_file_spreadsheet, () -> toolShowSheet(), KIND_PLAIN, false);
     }
 
-    /** The Insert tab: four tiles, then the rows of the things that can go into a sheet. None of them work yet. */
+    /** Shows the note of the selected cell as text. The file is not changed. */
+    private void toolNote() {
+        if (wb == null || currentSheet() == null) return;
+        String text = currentSheet().notes.get(Workbook.key(grid.selRow(), grid.selCol()));
+        new AlertDialog.Builder(this).setTitle("ملاحظة في الخلية " + Workbook.colName(grid.selCol()) + (grid.selRow() + 1))
+                .setMessage(text == null ? "لا توجد ملاحظة في هذه الخلية" : text)
+                .setPositiveButton("إغلاق", null).show();
+    }
+
+    /** Shows the hyperlink of the selected cell as text only. The link is never opened from here. */
+    private void toolLink() {
+        if (wb == null || currentSheet() == null) return;
+        String text = currentSheet().links.get(Workbook.key(grid.selRow(), grid.selCol()));
+        new AlertDialog.Builder(this).setTitle("ارتباط تشعبي في الخلية " + Workbook.colName(grid.selCol()) + (grid.selRow() + 1))
+                .setMessage(text == null ? "لا يوجد ارتباط في هذه الخلية" : text)
+                .setPositiveButton("إغلاق", null).show();
+    }
+
+    /** The Insert tab: four tiles, then the rows of the things that can go into a sheet. Note and link are read-only. */
     private void toolsInsert(final Dialog sheet, LinearLayout body) {
         toolTiles(body,
                 toolTile(sheet, ToolsPanel.Control.INSERT_SCAN, R.drawable.tb_scan, "مسح ضوئي للإدخال", () -> { }),
@@ -2127,13 +2145,13 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolListRow(sheet, card, ToolsPanel.Control.INSERT_CHART, "مخطط", R.drawable.tb_chart_bar, () -> { }, KIND_CHEVRON, false);
 
         LinearLayout noteCard = toolCard(body);
-        toolListRow(sheet, noteCard, ToolsPanel.Control.INSERT_NOTE, "ملاحظة", R.drawable.tb_text_box, () -> { }, KIND_PLAIN, false);
+        toolListRow(sheet, noteCard, ToolsPanel.Control.INSERT_NOTE, "ملاحظة", R.drawable.tb_text_box, () -> toolNote(), KIND_PLAIN, false);
 
         LinearLayout formulaCard = toolCard(body);
         toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_FUNCTION, "وظيفة", R.drawable.tb_number_123, () -> { }, KIND_CHEVRON, false);
         toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_PIVOT, "الجدول المحوري", R.drawable.tb_layout_grid, () -> { }, KIND_PLAIN, false);
         toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_SIGNATURE, "توقيع", R.drawable.tb_pencil, () -> { }, KIND_CHEVRON, false);
-        toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_HYPERLINK, "ارتباط تشعبي", R.drawable.tb_arrows_join, () -> { }, KIND_CHEVRON, false);
+        toolListRow(sheet, formulaCard, ToolsPanel.Control.INSERT_HYPERLINK, "ارتباط تشعبي", R.drawable.tb_arrows_join, () -> toolLink(), KIND_CHEVRON, false);
     }
 
     /** The Data tab: the sort and filter tiles work; the rows below them do not yet. */
