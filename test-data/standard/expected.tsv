@@ -1,0 +1,15 @@
+# file	sheet	count	first_ref	first_kind	first_value	last_ref	last_kind	last_value
+decimals_negatives.xlsx	0	6	A1	n	-12.75	C2	n	3.14159
+dates.xlsx	0	3	A1	n	46363.0	C1	n	45351.5
+dates_iso.xlsx	0	3	A1	n	46363.0	C1	n	45351.5
+zero_height_rows.xlsx	0	5	A1	s	سطر 1	A5	s	سطر مخفي
+zero_height_default.xlsx	0	2	A1	s	أول	A2	s	ثاني
+two_sheets_hidden.xlsx	0	3	A1	s	ألف	B2	n	10.0
+two_sheets_hidden.xlsx	1	3	A1	s	باء	A3	s	صف بارتفاع صفر
+arabic_numbers.xlsx	0	4	A1	s	الطلب 42	B3	s	نعم
+merged.xlsx	0	3	A1	s	دمج الخلايا	A3	n	9.0
+hidden_rows_cols.xlsx	0	5	A1	s	ظاهر	A3	s	بعد
+two_sheets_first_empty.xlsx	0	0	-	-	-	-	-	-
+two_sheets_first_empty.xlsx	1	2	A1	s	الورقة الثانية	B2	n	7.0
+row200.xlsx	0	2	A200	s	صف 200	B200	n	42.0
+colZ.xlsx	0	2	Z1	s	عمود Z	Z5	n	8.5

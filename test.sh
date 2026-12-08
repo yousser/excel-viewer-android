@@ -1,0 +1,82 @@
+#!/bin/sh
+# Compiles the workbook engine and its tests for the host JVM, then runs them against test-data/sample.xlsx.
+# Needs no Android SDK. Output goes to a temporary folder that is removed afterwards.
+set -e
+HERE="$(cd "$(dirname "$0")" && pwd)"
+JDK="${JDK:-${JAVA_HOME:-/home/node/tools/jdk}}"
+OUT="$(mktemp -d)"
+trap 'rm -rf "$OUT"' EXIT
+"$JDK/bin/javac" --release 8 -encoding UTF-8 -d "$OUT" \
+    "$HERE"/src/com/hyv/excelviewer/xlsx/*.java \
+    "$HERE/src/com/hyv/excelviewer/OpenChoice.java" \
+    "$HERE/src/com/hyv/excelviewer/EditHistory.java" \
+    "$HERE/src/com/hyv/excelviewer/ViewMode.java" \
+    "$HERE/src/com/hyv/excelviewer/RecentList.java" \
+    "$HERE/src/com/hyv/excelviewer/MenuRows.java" \
+    "$HERE/src/com/hyv/excelviewer/PrintHtml.java" \
+    "$HERE/src/com/hyv/excelviewer/BarButtons.java" \
+    "$HERE/src/com/hyv/excelviewer/SheetTabs.java" \
+    "$HERE/src/com/hyv/excelviewer/ShareFile.java" \
+    "$HERE/src/com/hyv/excelviewer/RedrawRule.java" \
+    "$HERE/src/com/hyv/excelviewer/GridSize.java" \
+    "$HERE/test/com/hyv/excelviewer/MenuTest.java" \
+    "$HERE/test/com/hyv/excelviewer/RecentListTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/XlsxTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/ValueDisplayTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/ScreenLooksTest.java" \
+    "$HERE/test/com/hyv/excelviewer/OpenChoiceTest.java" \
+    "$HERE/test/com/hyv/excelviewer/EditHistoryTest.java" \
+    "$HERE/test/com/hyv/excelviewer/ViewModeTest.java" \
+    "$HERE/test/com/hyv/excelviewer/ViewModeBackTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/ViewHelpersTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/StyleFromFileTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/CellSearchTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/CellReplaceTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/PhoneViewTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/EmptySheetTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/StandardFilesTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/RowVisibilityTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/DateCellsTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/SheetSwitchTest.java" \
+    "$HERE/test/com/hyv/excelviewer/IconsTest.java" \
+    "$HERE/test/com/hyv/excelviewer/BarButtonsTest.java" \
+    "$HERE/test/com/hyv/excelviewer/SheetTabsTest.java" \
+    "$HERE/test/com/hyv/excelviewer/ShareFileTest.java" \
+    "$HERE/test/com/hyv/excelviewer/RedrawRuleTest.java" \
+    "$HERE/test/com/hyv/excelviewer/GridSizeTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/FitViewTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/ViewPathTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/ViewScaleTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/TypedInputTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/WesternDigitsTest.java"
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.XlsxTest \
+    "$HERE/test-data/sample.xlsx" "$OUT/roundtrip.xlsx"
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.OpenChoiceTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.ValueDisplayTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.ScreenLooksTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.EditHistoryTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.ViewModeTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.ViewModeBackTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.ViewHelpersTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.StyleFromFileTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.RecentListTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.CellSearchTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.CellReplaceTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.PhoneViewTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.EmptySheetTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.StandardFilesTest "$HERE/test-data/standard"
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.IconsTest "$HERE"
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.RowVisibilityTest "$HERE/test-data/standard"
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.DateCellsTest "$HERE/test-data/standard"
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.SheetSwitchTest "$HERE/test-data/standard"
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.MenuTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.FitViewTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.RedrawRuleTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.GridSizeTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.ViewPathTest "$HERE/test-data/sample.xlsx" "$HERE/test-data/standard"
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.ViewScaleTest "$HERE/test-data/sample.xlsx" "$HERE/test-data/standard"
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.BarButtonsTest "$HERE"
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.SheetTabsTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.ShareFileTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.TypedInputTest "$HERE/test-data/sample.xlsx"
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.WesternDigitsTest "$HERE/test-data/sample.xlsx"

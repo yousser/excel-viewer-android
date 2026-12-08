@@ -1,0 +1,1584 @@
+package com.hyv.excelviewer;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.Dialog;
+import android.content.ClipData;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.print.PrintManager;
+import android.provider.OpenableColumns;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.hyv.excelviewer.xlsx.CellFormat;
+import com.hyv.excelviewer.xlsx.CellReplace;
+import com.hyv.excelviewer.xlsx.CellSearch;
+import com.hyv.excelviewer.xlsx.EntryKeyboard;
+import com.hyv.excelviewer.xlsx.ScreenLooks;
+import com.hyv.excelviewer.xlsx.Workbook;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/** One screen: a top bar, sheet tabs, a value bar, the grid, and a floating bar with screen-only looks. */
+public class MainActivity extends Activity implements GridView.Listener {
+
+    private static final String XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    private static final int REQ_OPEN = 1, REQ_SAVE = 2;
+    private static final String RECENT_PREFS = "recent", RECENT_KEY = "list";
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private Workbook wb;
+    private int sheetIndex;
+    private boolean busy;
+
+    private GridView grid;
+    private TextView refLabel, status;
+    private EditText valueBox;
+    private LinearLayout tabs;
+    private byte[] pendingSave;
+    // The file the member opened; an export is never written to this same file, so the original stays as it was.
+    private Uri openedUri;
+    /** The name the member gave the copy (no ending needed); null until renamed. */
+    private String copyName;
+    /** The copy last saved in this app's folder, so a rename can change its name on disk. */
+    private File lastCopy;
+    private WebView printView;
+    // The cell the value bar was last loaded from; its typed text is written there on move, save or open.
+    private int loadedSheet = -1, loadedRow, loadedCol;
+    // Undo and redo of typed values, and the screen-only bold and colours (never written to the file).
+    private final EditHistory history = new EditHistory();
+    private final ScreenLooks looks = new ScreenLooks();
+    private ImageButton undoBtn, redoBtn, nextBtn;
+    private TextView boldItem, merge, fitItem;
+    private View fillLine, fontLine;
+    private boolean keyboardUp;
+    // The bars' height at the last grid pass, and whether the grid is held at the fallback height (not weighted).
+    private int lastBarsPx = -1;
+    private boolean gridFallback;
+    // View mode (the default) or edit mode; in view mode the value bar is read-only and typing changes nothing.
+    private final ViewMode mode = new ViewMode();
+    private LinearLayout editRow, viewRow, searchRow, replaceRow;
+    private EditText searchBox, replaceBox;
+    private FrameLayout valueFrame;
+    private View valueCover;
+    // Start screen (no file open): the recent files, a search box and the red + button.
+    private RecentList recent = new RecentList();
+    private FrameLayout startView;
+    private EditText startSearch;
+    private LinearLayout startList, screen, floating;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        recent = RecentList.fromStored(getSharedPreferences(RECENT_PREFS, MODE_PRIVATE).getString(RECENT_KEY, null));
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.WHITE);
+        root.setPadding(0, 0, 0, dp(88)); // room under the grid for the floating bar (two-line labels)
+        root.setOnApplyWindowInsetsListener((v, ins) -> {
+            if (Build.VERSION.SDK_INT >= 30) keyboardUp = ins.isVisible(WindowInsets.Type.ime());
+            return ins;
+        });
+        // Every layout of the screen checks the grid again, after the bars above it have been measured.
+        root.addOnLayoutChangeListener((lv, a1, a2, a3, a4, a5, a6, a7, a8) -> root.post(this::keepGridTall));
+
+        // Top bar: save copy, menu, share (export), redo, undo, next sheet. The sheets are picked from the tabs below.
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(4), dp(4), dp(4), dp(4));
+        ImageButton check = icon(R.drawable.tb_device_floppy, 0xFF2E7D32, "حفظ نسخة");
+        GradientDrawable pill = new GradientDrawable();
+        pill.setColor(0xFFE8F5E9);
+        pill.setCornerRadius(dp(18));
+        check.setBackground(pill);
+        check.setOnClickListener(v -> saveCopy());
+        ImageButton menu = icon(R.drawable.tb_menu_2, 0xFF222222, "القائمة");
+        menu.setOnClickListener(v -> showMenu());
+        ImageButton share = icon(R.drawable.tb_share, 0xFF222222, "مشاركة");
+        share.setOnClickListener(v -> shareCopy());
+        redoBtn = icon(R.drawable.tb_arrow_forward_up, 0xFF222222, "إعادة");
+        redoBtn.setOnClickListener(v -> redo());
+        undoBtn = icon(R.drawable.tb_arrow_back_up, 0xFF222222, "تراجع");
+        undoBtn.setOnClickListener(v -> undo());
+        nextBtn = icon(R.drawable.tb_chevron_right, 0xFF222222, "الورقة التالية");
+        nextBtn.setOnClickListener(v -> nextSheet());
+        status = new TextView(this);
+        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        status.setPadding(dp(6), 0, dp(6), 0);
+        status.setSingleLine(true);
+        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        bar.addView(check);
+        bar.addView(menu);
+        bar.addView(share);
+        bar.addView(redoBtn);
+        bar.addView(undoBtn);
+        bar.addView(nextBtn);
+        bar.addView(status, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        hs.addView(tabs);
+        root.addView(hs, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout vb = new LinearLayout(this);
+        vb.setOrientation(LinearLayout.HORIZONTAL);
+        vb.setGravity(Gravity.CENTER_VERTICAL);
+        refLabel = new TextView(this);
+        refLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        refLabel.setMinWidth(dp(64));
+        refLabel.setGravity(Gravity.CENTER);
+        refLabel.setBackgroundColor(0xFFEEEEEE);
+        valueBox = new EditText(this);
+        valueBox.setSingleLine(true);
+        valueBox.setInputType(InputType.TYPE_CLASS_TEXT);
+        valueBox.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        valueBox.setImeOptions(EditorInfo.IME_ACTION_NEXT);
+        valueBox.setHint("اكتب القيمة ثم Enter");
+        valueBox.setOnEditorActionListener((v, actionId, ev) -> {
+            commitValue();
+            return true;
+        });
+        // In view mode a transparent cover takes the tap, so the value bar never gets focus or the keyboard.
+        valueFrame = new FrameLayout(this);
+        valueFrame.addView(valueBox, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        valueCover = new View(this);
+        // A tap on the formula line only selects; it never starts editing. The edit button starts editing.
+        valueCover.setOnClickListener(v -> mode.on(ViewMode.Event.TAP_VALUE_BAR));
+        valueFrame.addView(valueCover, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        vb.addView(refLabel, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        vb.addView(valueFrame, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(vb, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        // Search row, shown only after the search button: the next cell with the typed text.
+        searchRow = new LinearLayout(this);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        searchRow.setVisibility(View.GONE);
+        searchBox = new EditText(this);
+        searchBox.setSingleLine(true);
+        searchBox.setHint("اكتب ما تبحث عنه");
+        searchBox.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        searchBox.setOnEditorActionListener((v, actionId, ev) -> {
+            findNext();
+            return true;
+        });
+        Button prevFound = compactButton("السابق");
+        prevFound.setOnClickListener(v -> findPrevious());
+        Button nextFound = compactButton("التالي");
+        nextFound.setOnClickListener(v -> findNext());
+        ImageButton closeSearch = icon(R.drawable.tb_x, 0xFF222222, "إغلاق البحث");
+        closeSearch.setOnClickListener(v -> toggleSearch());
+        searchRow.addView(searchBox, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        searchRow.addView(prevFound);
+        searchRow.addView(nextFound);
+        searchRow.addView(closeSearch);
+        root.addView(searchRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        // Replace row, shown under the search row in edit mode only.
+        replaceRow = new LinearLayout(this);
+        replaceRow.setOrientation(LinearLayout.HORIZONTAL);
+        replaceRow.setGravity(Gravity.CENTER_VERTICAL);
+        replaceRow.setVisibility(View.GONE);
+        replaceBox = new EditText(this);
+        replaceBox.setSingleLine(true);
+        replaceBox.setHint("اكتب النص الجديد");
+        Button replaceOneBtn = compactButton("استبدال");
+        replaceOneBtn.setOnClickListener(v -> replaceOne());
+        Button replaceAllBtn = compactButton("استبدال الكل");
+        replaceAllBtn.setOnClickListener(v -> replaceAll());
+        replaceRow.addView(replaceBox, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        replaceRow.addView(replaceOneBtn);
+        replaceRow.addView(replaceAllBtn);
+        root.addView(replaceRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        grid = new GridView(this);
+        grid.setListener(this);
+        // A tap on a cell selects it. The mode does not change; in edit mode the keyboard comes up.
+        grid.setOnClickListener(v -> {
+            mode.on(ViewMode.Event.TAP_CELL);
+            if (mode.cellTapOpensKeyboard()) showInput();
+        });
+        root.addView(grid, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Floating bar at the bottom. Edit mode: keyboard, merge (off), fill colour, font colour, bold, done.
+        screen = root;
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(root, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        LinearLayout items = new LinearLayout(this);
+        items.setOrientation(LinearLayout.HORIZONTAL);
+        items.setGravity(Gravity.CENTER_VERTICAL);
+        items.setPadding(dp(4), dp(4), dp(4), dp(4));
+        GradientDrawable fb = new GradientDrawable();
+        fb.setColor(0xFFFFFFFF);
+        fb.setCornerRadius(dp(28));
+        fb.setStroke(dp(1), 0xFFDDDDDD);
+        items.setBackground(fb);
+        items.setElevation(dp(6));
+        floating = items;
+        // Edit mode bar: the items share the width equally, so every one is on screen with no scrolling.
+        editRow = new LinearLayout(this);
+        editRow.setOrientation(LinearLayout.HORIZONTAL);
+        editRow.setGravity(Gravity.CENTER_VERTICAL);
+        for (BarButtons.Item it : BarButtons.editRow()) addShare(editRow, editItem(it));
+        // View mode bar: edit, fit to screen, search and replace, tools.
+        viewRow = new LinearLayout(this);
+        viewRow.setOrientation(LinearLayout.HORIZONTAL);
+        viewRow.setGravity(Gravity.CENTER_VERTICAL);
+        for (BarButtons.Item it : BarButtons.viewRow()) addShare(viewRow, viewItem(it));
+        items.addView(editRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        items.addView(viewRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        flp.setMargins(dp(8), 0, dp(8), dp(12));
+        frame.addView(items, flp);
+        frame.addView(buildStartScreen(), new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        setContentView(frame);
+        applyMode();
+        updateHistoryButtons();
+        refreshStart();
+        showScreen();
+        // The top bar, the tabs and the value bar have their heights only after the first layout pass: the grid is drawn again then.
+        screen.post(() -> grid.redraw());
+
+        if (wb == null) status.setText("افتح ملف إكسل");
+        handleIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        handleIntent(intent);
+    }
+
+    private void handleIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        Uri uri = null;
+        if (Intent.ACTION_VIEW.equals(action)) uri = intent.getData();
+        else if (Intent.ACTION_SEND.equals(action)) uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        if (uri != null) load(uri);
+    }
+
+    private Button button(String text) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        return b;
+    }
+
+    /**
+     * A button for the search and replace rows: smaller text, less side padding and no minimum width, so the
+     * row with its text box still fits a 360 px wide screen. A long label may take two lines, never gets cut off.
+     */
+    private Button compactButton(String text) {
+        Button b = button(text);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(dp(6), 0, dp(6), 0);
+        b.setMaxLines(2);
+        return b;
+    }
+
+    /** A Tabler outline icon from res/drawable, tinted with the given colour. */
+    private Drawable glyph(int res, int color) {
+        Drawable d = getResources().getDrawable(res, getTheme()).mutate();
+        d.setTint(color);
+        return d;
+    }
+
+    /** A top bar button: an outline icon with a description for the screen reader. */
+    private ImageButton icon(int res, int color, String desc) {
+        ImageButton b = new ImageButton(this);
+        b.setImageDrawable(glyph(res, color));
+        b.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        b.setMinimumWidth(dp(40));
+        b.setMinimumHeight(dp(40));
+        b.setPadding(dp(8), dp(8), dp(8), dp(8));
+        b.setBackgroundColor(Color.TRANSPARENT);
+        b.setContentDescription(desc);
+        return b;
+    }
+
+    /** Adds an item to a bar row with an equal share of the width; labels may wrap to two lines. */
+    private void addShare(LinearLayout row, View v) {
+        row.addView(v, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+    }
+
+    /** A bar item: an outline icon above its label, and the label is what the screen reader reads. */
+    private TextView barItem(String label, int res, int color, View.OnClickListener click) {
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        t.setTextColor(0xFF222222);
+        t.setGravity(Gravity.CENTER);
+        t.setMaxLines(2);
+        t.setPadding(dp(2), dp(6), dp(2), dp(6));
+        t.setCompoundDrawablePadding(dp(2));
+        t.setCompoundDrawablesWithIntrinsicBounds(null, glyph(res, color), null, null);
+        if (click != null) t.setOnClickListener(click);
+        return t;
+    }
+
+    /** A bar item with a colour line under its label; the whole item is tapped. */
+    private LinearLayout colourItem(String label, int res, View line, View.OnClickListener click) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        col.addView(barItem(label, res, 0xFF222222, null));
+        col.addView(line, new LinearLayout.LayoutParams(dp(28), dp(3)));
+        col.setOnClickListener(click);
+        return col;
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private void openFile() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{XLSX_MIME});
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(i, REQ_OPEN);
+    }
+
+    /** Saves a new .xlsx copy with the edited values into this app's own folder, without asking for a place. */
+    private void saveCopy() {
+        saveCopyThen(null, null);
+    }
+
+    /**
+     * Saves the copy as saveCopy does, then runs onSaved on the screen; onFailed runs when the save did not work.
+     * Either callback may be null.
+     */
+    private void saveCopyThen(final Runnable onSaved, final Runnable onFailed) {
+        if (wb == null) return;
+        saveEdit();
+        final byte[] bytes;
+        try {
+            bytes = wb.toBytes();
+        } catch (IOException e) {
+            Toast.makeText(this, "تعذر تجهيز الملف للحفظ", Toast.LENGTH_LONG).show();
+            if (onFailed != null) onFailed.run();
+            return;
+        }
+        final File dir = new File(getExternalFilesDir(null), "saved");
+        final String name = copyName != null ? copyName
+                : "excel-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".xlsx";
+        new Thread(() -> {
+            try {
+                if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("no folder");
+                final File f = new File(dir, name);
+                try (FileOutputStream fo = new FileOutputStream(f)) {
+                    fo.write(bytes);
+                }
+                ui.post(() -> {
+                    lastCopy = f;
+                    Toast.makeText(this, "تم الحفظ في مجلد التطبيق: " + name, Toast.LENGTH_LONG).show();
+                    if (onSaved != null) onSaved.run();
+                });
+            } catch (IOException e) {
+                ui.post(() -> {
+                    Toast.makeText(this, "تعذر الحفظ في مجلد التطبيق", Toast.LENGTH_LONG).show();
+                    if (onFailed != null) onFailed.run();
+                });
+            }
+        }).start();
+    }
+
+    /** Saves a copy to a place the member picks. */
+    private void exportFile() {
+        if (wb == null) return;
+        saveEdit();
+        try {
+            pendingSave = wb.toBytes();
+        } catch (IOException e) {
+            Toast.makeText(this, "تعذر تجهيز الملف للحفظ", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType(XLSX_MIME);
+        i.putExtra(Intent.EXTRA_TITLE, "ملف-إكسل.xlsx");
+        startActivityForResult(i, REQ_SAVE);
+    }
+
+    /**
+     * Shares a copy of the workbook with the edits applied: it is written to the app's cache folder, and the
+     * share list opens with it. The opened file itself is never written.
+     */
+    private void shareCopy() {
+        if (wb == null) {
+            Toast.makeText(this, "افتح ملفا أولا ثم شاركه", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        saveEdit();
+        final byte[] bytes;
+        try {
+            bytes = wb.toBytes();
+        } catch (IOException e) {
+            Toast.makeText(this, "تعذر تجهيز الملف للمشاركة", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final String name = ShareFile.shareName(copyName != null ? copyName : displayName(openedUri));
+        final File dir = new File(getCacheDir(), "share");
+        new Thread(() -> {
+            try {
+                if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("no folder");
+                final File f = new File(dir, name);
+                try (FileOutputStream fo = new FileOutputStream(f)) {
+                    fo.write(bytes);
+                }
+                ui.post(() -> sendCopy(f));
+            } catch (IOException e) {
+                ui.post(() -> Toast.makeText(this, "تعذر تجهيز الملف للمشاركة", Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    /** Opens the share list with a read-only address for the copy in the cache folder. */
+    private void sendCopy(File f) {
+        try {
+            Uri uri = ShareProvider.uriFor(this, f);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType(ShareFile.mimeFor(f.getName()));
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.setClipData(ClipData.newRawUri("", uri));
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(send, "مشاركة الملف عبر"));
+        } catch (IOException | RuntimeException e) {
+            Toast.makeText(this, "تعذر فتح قائمة المشاركة", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (res != RESULT_OK || data == null || data.getData() == null) {
+            pendingSave = null;
+            return;
+        }
+        if (req == REQ_OPEN) {
+            Uri picked = data.getData();
+            // Keep the read permission so the file can be opened from the recent list later.
+            try {
+                getContentResolver().takePersistableUriPermission(picked, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (RuntimeException e) {
+                // Not every provider allows it; the file still opens now.
+            }
+            load(picked);
+        }
+        else if (req == REQ_SAVE && pendingSave != null) {
+            if (data.getData().equals(openedUri)) {
+                pendingSave = null;
+                Toast.makeText(this, "اختر مكانا غير الملف الأصلي، الملف الأصلي ما يتغير", Toast.LENGTH_LONG).show();
+                return;
+            }
+            writeOut(data.getData(), pendingSave);
+        }
+    }
+
+    private void load(final Uri uri) {
+        if (busy) return;
+        busy = true;
+        status.setText("جاري الفتح...");
+        new Thread(() -> {
+            try {
+                byte[] bytes = readAll(uri);
+                final Workbook w = Workbook.load(bytes);
+                ui.post(() -> {
+                    saveEdit();
+                    if (wb != null && OpenChoice.mustAsk(wb.isDirty())) {
+                        askBeforeOpen(w, uri);
+                        return;
+                    }
+                    busy = false;
+                    showWorkbook(w, uri);
+                });
+            } catch (Exception e) {
+                ui.post(() -> {
+                    busy = false;
+                    if (e instanceof FileNotFoundException || e instanceof SecurityException) {
+                        // The file is gone or no longer allowed: take it off the recent list.
+                        recent.remove(uri.toString());
+                        saveRecent();
+                        refreshStart();
+                        Toast.makeText(this, "ما عاد هذا الملف يفتح، شيلناه من الملفات الأخيرة", Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(this, "هذا الملف ما يمكن فتحه، تأكد أنه ملف إكسل بصيغة xlsx", Toast.LENGTH_LONG).show();
+                    }
+                    status.setText("تعذر فتح الملف");
+                });
+            }
+        }).start();
+    }
+
+    /** Puts the new workbook on the screen in place of the current one. */
+    private void showWorkbook(Workbook w, Uri uri) {
+        loadedSheet = -1;
+        wb = w;
+        openedUri = uri;
+        history.clear();
+        looks.clear();
+        mode.reset();
+        searchRow.setVisibility(View.GONE);
+        applyMode();
+        updateReplaceRow();
+        updateHistoryButtons();
+        buildTabs();
+        selectSheet(0);
+        copyName = null;
+        lastCopy = null;
+        String shown = displayName(uri);
+        recordRecent(uri, shown);
+        useGridWeight();
+        showScreen();
+        status.setText(shown);
+    }
+
+    /**
+     * Shows the right bar and the right value bar for the mode. In view mode the value bar is read-only:
+     * the cover takes the tap, and the value bar cannot take focus or show the keyboard.
+     */
+    private void applyMode() {
+        boolean editing = mode.isEditing();
+        editRow.setVisibility(editing ? View.VISIBLE : View.GONE);
+        viewRow.setVisibility(editing ? View.GONE : View.VISIBLE);
+        valueBox.setFocusable(editing);
+        valueBox.setFocusableInTouchMode(editing);
+        valueBox.setCursorVisible(editing);
+        valueCover.setVisibility(editing ? View.GONE : View.VISIBLE);
+        if (!editing) {
+            valueBox.clearFocus();
+            hideKeyboard();
+        }
+        updateHistoryButtons();
+        refreshValueBar();
+        updateReplaceRow();
+        // Every mode change draws the grid again, so view mode never keeps an old or empty picture.
+        if (RedrawRule.mustRedraw(RedrawRule.Trigger.MODE_CHANGED)) grid.redraw();
+    }
+
+    /** The replace row shows only in edit mode, and only while the search row is open. */
+    private void updateReplaceRow() {
+        boolean show = mode.isEditing() && searchRow.getVisibility() == View.VISIBLE;
+        replaceRow.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    /** Puts the selected cell's text in the value bar: raw value when editing, shown content in view mode. */
+    private void refreshValueBar() {
+        if (wb == null || loadedSheet < 0 || loadedSheet >= wb.sheets.size()) return;
+        Workbook.Cell cell = wb.sheets.get(loadedSheet).cell(loadedRow, loadedCol);
+        valueBox.setText(mode.isEditing() ? wb.editText(cell) : wb.viewText(cell));
+        valueBox.setSelection(valueBox.getText().length());
+    }
+
+    /** Edit button, or a tap on the value bar: editing starts and the keyboard opens for the selected cell. */
+    private void startEdit() {
+        if (wb == null || mode.isEditing()) return;
+        mode.startEdit();
+        applyMode();
+        showInput();
+    }
+
+    /** Back button in edit mode: the typed value is saved and the screen goes back to view mode. */
+    private void stopEdit() {
+        if (!mode.isEditing()) return;
+        saveEdit();
+        mode.stopEdit();
+        applyMode();
+    }
+
+    /**
+     * The system back button: editing goes back to view mode (as done does), a file open in view mode is closed and
+     * the start screen shows, and on the start screen the app is left to the system.
+     */
+    @Override
+    public void onBackPressed() {
+        ViewMode.BackAction action = ViewMode.backAction(mode.get(), wb != null);
+        if (action == ViewMode.BackAction.EDIT_TO_VIEW) stopEdit();
+        else if (action == ViewMode.BackAction.VIEW_TO_START) leaveFile();
+        else super.onBackPressed();
+    }
+
+    /**
+     * Back from view mode: the file is closed and the start screen shows. The file stays in the recent list.
+     * Unsaved edits are asked about first, the same way as before another file is opened.
+     */
+    private void leaveFile() {
+        if (wb == null) return;
+        if (!OpenChoice.mustAsk(wb.isDirty())) {
+            closeFile();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setMessage("فيه تعديلات غير محفوظة. ماذا تريد أن تفعل قبل إغلاق الملف؟")
+                .setPositiveButton("حفظ نسخة أولا", (d, which) -> saveCopyThen(this::closeFile, null))
+                .setNeutralButton("تجاهل التعديلات", (d, which) -> closeFile())
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    /** Closes the open file and shows the start screen. The file stays in the recent list. */
+    private void closeFile() {
+        if (wb == null) return;
+        wb = null;
+        openedUri = null;
+        copyName = null;
+        lastCopy = null;
+        loadedSheet = -1;
+        history.clear();
+        looks.clear();
+        mode.reset();
+        searchRow.setVisibility(View.GONE);
+        applyMode();
+        updateReplaceRow();
+        refreshStart();
+        showScreen();
+    }
+
+    private void hideKeyboard() {
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(valueBox.getWindowToken(), 0);
+        keyboardUp = false;
+    }
+
+    /** Opens or closes the search row. Opening it puts the keyboard on the search box. */
+    private void toggleSearch() {
+        if (wb == null) return;
+        if (searchRow.getVisibility() == View.VISIBLE) {
+            searchRow.setVisibility(View.GONE);
+            searchBox.clearFocus();
+            replaceBox.clearFocus();
+            hideKeyboard();
+            updateReplaceRow();
+            return;
+        }
+        searchRow.setVisibility(View.VISIBLE);
+        searchBox.requestFocus();
+        updateReplaceRow();
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) imm.showSoftInput(searchBox, InputMethodManager.SHOW_IMPLICIT);
+    }
+
+    /** Moves the selection to the next cell in this sheet that holds the searched text, wrapping at the end. */
+    private void findNext() {
+        if (wb == null) return;
+        String q = searchBox.getText().toString();
+        if (q.trim().isEmpty()) {
+            status.setText("اكتب ما تبحث عنه");
+            return;
+        }
+        int[] hit = CellSearch.next(wb, wb.sheets.get(sheetIndex), grid.selRow(), grid.selCol(), q);
+        if (hit == null) {
+            status.setText("ما لقيت هذا النص في هذه الورقة");
+            return;
+        }
+        grid.setSelection(hit[0], hit[1]);
+        status.setText("لقيت النص في الخانة " + Workbook.colName(hit[1]) + (hit[0] + 1));
+    }
+
+    /** Moves the selection to the previous cell in this sheet that holds the searched text, wrapping at the start. */
+    private void findPrevious() {
+        if (wb == null) return;
+        String q = searchBox.getText().toString();
+        if (q.trim().isEmpty()) {
+            status.setText("اكتب ما تبحث عنه");
+            return;
+        }
+        int[] hit = CellSearch.previous(wb, wb.sheets.get(sheetIndex), grid.selRow(), grid.selCol(), q);
+        if (hit == null) {
+            status.setText("ما لقيت هذا النص في هذه الورقة");
+            return;
+        }
+        grid.setSelection(hit[0], hit[1]);
+        status.setText("لقيت النص في الخانة " + Workbook.colName(hit[1]) + (hit[0] + 1));
+    }
+
+    /**
+     * Replace one: the selected cell when it matches, else the next match. Then the selection moves on to
+     * the next match after the replaced cell. Works in edit mode only, through the same undo history.
+     */
+    private void replaceOne() {
+        if (wb == null || !mode.isEditing()) return;
+        String q = searchBox.getText().toString();
+        if (q.trim().isEmpty()) {
+            status.setText("اكتب ما تبحث عنه");
+            return;
+        }
+        if (!saveEdit()) return;
+        Workbook.Sheet sh = wb.sheets.get(sheetIndex);
+        int[] at = CellReplace.target(wb, sh, grid.selRow(), grid.selCol(), q);
+        if (at == null) {
+            status.setText("ما لقيت هذا النص في هذه الورقة");
+            return;
+        }
+        CellReplace.Change ch = CellReplace.replaceIn(wb, sh, at[0], at[1], q, replaceBox.getText().toString());
+        if (ch == null) {
+            Workbook.Cell cell = sh.cell(at[0], at[1]);
+            if (cell != null && cell.formula != null) {
+                Toast.makeText(this, "هذه الخانة فيها معادلة، ما تتبدلش في هذه النسخة", Toast.LENGTH_LONG).show();
+            } else {
+                status.setText("ما تبدلش شي في هذه الخانة");
+            }
+            return;
+        }
+        history.recordStep(Collections.singletonList(
+                new EditHistory.Edit(sheetIndex, ch.row, ch.col, ch.before, ch.after)));
+        loadedSheet = -1;
+        grid.refresh();
+        int[] nxt = CellSearch.next(wb, sh, at[0], at[1], q);
+        if (nxt == null) nxt = at;
+        grid.setSelection(nxt[0], nxt[1]);
+        status.setText("بدلت نص واحد في الخانة " + Workbook.colName(ch.col) + (ch.row + 1));
+        updateHistoryButtons();
+    }
+
+    /** Replace all: every matching cell of this sheet, as one undo step. Works in edit mode only. */
+    private void replaceAll() {
+        if (wb == null || !mode.isEditing()) return;
+        String q = searchBox.getText().toString();
+        if (q.trim().isEmpty()) {
+            status.setText("اكتب ما تبحث عنه");
+            return;
+        }
+        if (!saveEdit()) return;
+        Workbook.Sheet sh = wb.sheets.get(sheetIndex);
+        CellReplace.Result res = CellReplace.replaceAll(wb, sh, q, replaceBox.getText().toString());
+        if (res.changes.isEmpty()) {
+            status.setText(res.skippedFormulas > 0
+                    ? "كل الخانات اللي فيها هذا النص معادلات، ما تتبدلش"
+                    : "ما لقيت شي تبدله في هذه الورقة");
+            return;
+        }
+        List<EditHistory.Edit> edits = new ArrayList<>();
+        for (CellReplace.Change ch : res.changes) {
+            edits.add(new EditHistory.Edit(sheetIndex, ch.row, ch.col, ch.before, ch.after));
+        }
+        history.recordStep(edits);
+        loadedSheet = -1;
+        grid.refresh();
+        grid.setSelection(grid.selRow(), grid.selCol());
+        String done = "بدلت " + res.changes.size() + " خانة";
+        if (res.skippedFormulas > 0) done += "، والخانات اللي فيها معادلات ما تبدلتش";
+        status.setText(done);
+        updateHistoryButtons();
+    }
+
+    /** Fit to screen: the columns on screen are scaled so the sheet fills the width. The file is not changed. */
+    private void toggleFit() {
+        grid.setFitScreen(!grid.isFitScreen());
+        fitItem.setBackgroundColor(grid.isFitScreen() ? 0xFFD0D0D0 : Color.TRANSPARENT);
+    }
+
+    /** One button of the edit bar. Merge stays off; the two colour buttons show their colour under the label. */
+    private View editItem(BarButtons.Item it) {
+        String label = BarButtons.label(it);
+        int res = iconRes(it);
+        switch (it) {
+            case KEYBOARD:
+                return barItem(label, res, 0xFF222222, v -> toggleKeyboard());
+            case MERGE:
+                merge = barItem(label, res, 0xFF222222, null);
+                merge.setEnabled(false);
+                merge.setAlpha(0.4f);
+                return merge;
+            case FILL_COLOUR:
+                fillLine = new View(this);
+                fillLine.setBackgroundColor(0xFFFF9800);
+                return colourItem(label, res, fillLine, v -> pickFill());
+            case FONT_COLOUR:
+                fontLine = new View(this);
+                fontLine.setBackgroundColor(0xFFFF9800);
+                return colourItem(label, res, fontLine, v -> pickFont());
+            case BOLD:
+                boldItem = barItem(label, res, 0xFF222222, v -> toggleBold());
+                boldItem.setTypeface(Typeface.DEFAULT_BOLD);
+                return boldItem;
+            default: {
+                TextView done = barItem(label, res, 0xFF2E7D32, v -> stopEdit());
+                done.setTypeface(Typeface.DEFAULT_BOLD);
+                done.setTextColor(0xFF2E7D32);
+                done.setBackgroundColor(0xFFE8F5E9);
+                done.setContentDescription("تم، الرجوع إلى وضع القراءة");
+                return done;
+            }
+        }
+    }
+
+    /** One button of the view bar. Tools opens the same menu as the top menu button. */
+    private View viewItem(BarButtons.Item it) {
+        String label = BarButtons.label(it);
+        int res = iconRes(it);
+        switch (it) {
+            case EDIT:
+                return barItem(label, res, 0xFF222222, v -> startEdit());
+            case FIT:
+                fitItem = barItem(label, res, 0xFF222222, v -> toggleFit());
+                fitItem.setBackgroundColor(grid.isFitScreen() ? 0xFFD0D0D0 : Color.TRANSPARENT);
+                return fitItem;
+            case SEARCH:
+                return barItem(label, res, 0xFF222222, v -> toggleSearch());
+            default:
+                return barItem(label, res, 0xFF222222, v -> showMenu());
+        }
+    }
+
+    /** The drawable for a bar button; the file names are listed in BarButtons. */
+    private int iconRes(BarButtons.Item it) {
+        switch (it) {
+            case EDIT: return R.drawable.tb_pencil;
+            case FIT: return R.drawable.tb_arrow_autofit_width;
+            case SEARCH: return R.drawable.tb_search;
+            case TOOLS: return R.drawable.tb_layout_grid;
+            case KEYBOARD: return R.drawable.tb_keyboard;
+            case MERGE: return R.drawable.tb_arrows_join;
+            case FILL_COLOUR: return R.drawable.tb_color_swatch;
+            case FONT_COLOUR: return R.drawable.tb_letter_a;
+            case BOLD: return R.drawable.tb_bold;
+            default: return R.drawable.tb_check;
+        }
+    }
+
+    /**
+     * Asks once what to do with the unsaved edits before the new file replaces the current one.
+     * Stays busy until the member answers, so a second open does not ask again on top of this one.
+     */
+    private void askBeforeOpen(final Workbook w, final Uri uri) {
+        new AlertDialog.Builder(this)
+                .setMessage("فيه تعديلات غير محفوظة. ماذا تريد أن تفعل قبل فتح الملف الجديد؟")
+                .setPositiveButton("حفظ نسخة أولا", (d, which) -> answerOpen(OpenChoice.Choice.SAVE_COPY, w, uri))
+                .setNeutralButton("تجاهل التعديلات", (d, which) -> answerOpen(OpenChoice.Choice.DISCARD, w, uri))
+                .setNegativeButton("إلغاء", (d, which) -> answerOpen(OpenChoice.Choice.CANCEL, w, uri))
+                .setOnCancelListener(d -> answerOpen(OpenChoice.Choice.CANCEL, w, uri))
+                .show();
+    }
+
+    private void answerOpen(OpenChoice.Choice choice, final Workbook w, final Uri uri) {
+        OpenChoice.Next next = OpenChoice.after(choice);
+        if (next == OpenChoice.Next.SAVE_THEN_OPEN) {
+            saveCopyThen(() -> {
+                busy = false;
+                showWorkbook(w, uri);
+            }, () -> {
+                busy = false;
+                status.setText("فيه تعديلات غير محفوظة");
+            });
+            return;
+        }
+        busy = false;
+        if (next == OpenChoice.Next.OPEN) showWorkbook(w, uri);
+        else status.setText("فيه تعديلات غير محفوظة");
+    }
+
+    /** The file's own name from the provider; the last part of its address when the provider has none. */
+    private String displayName(Uri uri) {
+        try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                String n = c.getString(0);
+                if (n != null && !n.isEmpty()) return n;
+            }
+        } catch (RuntimeException e) {
+            // Fall back to the address below.
+        }
+        String p = uri.getLastPathSegment();
+        return p == null ? "" : p;
+    }
+
+    /** Puts the opened file at the top of the recent list and saves the list. */
+    private void recordRecent(Uri uri, String name) {
+        recent.opened(uri.toString(), name, RecentList.folderOf(uri.getLastPathSegment()));
+        saveRecent();
+    }
+
+    private void saveRecent() {
+        getSharedPreferences(RECENT_PREFS, MODE_PRIVATE).edit().putString(RECENT_KEY, recent.toStored()).apply();
+    }
+
+    /** The start screen, shown while no file is open: a search box, the recent files, and a red + to open a file. */
+    private FrameLayout buildStartScreen() {
+        FrameLayout box = new FrameLayout(this);
+        box.setBackgroundColor(Color.WHITE);
+        startView = box;
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(12), dp(12), dp(12), dp(12));
+        startSearch = new EditText(this);
+        startSearch.setSingleLine(true);
+        startSearch.setHint("ابحث باسم الملف");
+        startSearch.setInputType(InputType.TYPE_CLASS_TEXT);
+        GradientDrawable sbg = new GradientDrawable();
+        sbg.setColor(0xFFF1F3F4);
+        sbg.setCornerRadius(dp(24));
+        startSearch.setBackground(sbg);
+        startSearch.setPadding(dp(16), dp(10), dp(16), dp(10));
+        startSearch.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                refreshStart();
+            }
+        });
+        col.addView(startSearch, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        TextView heading = new TextView(this);
+        heading.setText("الملفات الأخيرة");
+        heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setPadding(dp(4), dp(14), dp(4), dp(6));
+        col.addView(heading, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setClipToPadding(false);
+        scroll.setPadding(0, 0, 0, dp(72)); // room under the last row for the + button
+        startList = new LinearLayout(this);
+        startList.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(startList);
+        col.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        box.addView(col, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        ImageView plus = new ImageView(this);
+        plus.setImageDrawable(glyph(R.drawable.tb_plus, Color.WHITE));
+        plus.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        plus.setPadding(dp(16), dp(16), dp(16), dp(16));
+        GradientDrawable round = new GradientDrawable();
+        round.setShape(GradientDrawable.OVAL);
+        round.setColor(0xFFE53935);
+        plus.setBackground(round);
+        plus.setElevation(dp(6));
+        plus.setContentDescription("فتح ملف إكسل");
+        plus.setOnClickListener(v -> openFile());
+        FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM | Gravity.LEFT);
+        pl.setMargins(dp(16), dp(16), dp(16), dp(16));
+        box.addView(plus, pl);
+        return box;
+    }
+
+    /** Fills the start list with the recent files that match the search box, newest first. */
+    private void refreshStart() {
+        if (startList == null) return;
+        startList.removeAllViews();
+        List<RecentList.Entry> shown = recent.filter(startSearch.getText().toString());
+        if (shown.isEmpty()) {
+            TextView none = new TextView(this);
+            none.setText(recent.all().isEmpty() ? "ما فتحت ملفات بعد. اضغط + لفتح ملف" : "ما لقيت ملفا بهذا الاسم");
+            none.setGravity(Gravity.CENTER);
+            none.setPadding(dp(8), dp(24), dp(8), dp(8));
+            startList.addView(none);
+            return;
+        }
+        for (RecentList.Entry e : shown) startList.addView(recentRow(e));
+    }
+
+    /** One recent file: name, folder, a screen-only favourite star. Tapping the row opens the file in view mode. */
+    private View recentRow(final RecentList.Entry e) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(8), dp(10), dp(4), dp(10));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView name = new TextView(this);
+        name.setText(e.name);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        name.setTextColor(0xFF222222);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        name.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        texts.addView(name);
+        if (!e.folder.isEmpty()) {
+            TextView folder = new TextView(this);
+            folder.setText(e.folder);
+            folder.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            folder.setTextColor(0xFF777777);
+            folder.setSingleLine(true);
+            folder.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            folder.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+            texts.addView(folder);
+        }
+        row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        ImageView star = new ImageView(this);
+        star.setImageDrawable(glyph(R.drawable.tb_star, e.favourite ? 0xFFF9A825 : 0xFF9E9E9E));
+        star.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        star.setPadding(dp(12), dp(12), dp(12), dp(12));
+        star.setContentDescription(e.favourite ? "إزالة النجمة" : "إضافة نجمة");
+        star.setOnClickListener(v -> {
+            recent.toggleFavourite(e.uri);
+            saveRecent();
+            refreshStart();
+        });
+        row.addView(star);
+        row.setOnClickListener(v -> load(Uri.parse(e.uri)));
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        View line = new View(this);
+        line.setBackgroundColor(0xFFEEEEEE);
+        wrap.addView(line, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+        return wrap;
+    }
+
+    /** The start screen while no file is open; the grid screen with its bars once a file is open. */
+    private void showScreen() {
+        boolean open = wb != null;
+        screen.setVisibility(open ? View.VISIBLE : View.GONE);
+        floating.setVisibility(open ? View.VISIBLE : View.GONE);
+        startView.setVisibility(open ? View.GONE : View.VISIBLE);
+        // When a file is shown, the grid is laid out and drawn again with the sheet that was just loaded.
+        if (open && RedrawRule.mustRedraw(RedrawRule.Trigger.SCREEN_SHOWN)) {
+            grid.redraw();
+            // The screen was hidden until now: the grid is drawn again once its first layout pass has run.
+            screen.post(() -> grid.redraw());
+        }
+    }
+
+    /**
+     * Checks the grid after a layout of the screen. It draws again when the bars above it changed size after it was
+     * laid out. When a sheet is loaded and the grid is measured as 0, it is held at the screen height minus the bars
+     * (never 0), so a sheet is never left blank. Only changes what is needed, so it settles after one pass.
+     */
+    private void keepGridTall() {
+        if (grid == null || wb == null) return;
+        // The grid is the last child of the screen: everything above it is the bars, plus the bottom room.
+        int barsPx = screen.getHeight() - screen.getPaddingTop() - screen.getPaddingBottom() - grid.getHeight();
+        int previous = lastBarsPx;
+        lastBarsPx = barsPx;
+        boolean loaded = grid.hasSheet();
+        if (!GridSize.needsRemeasure(grid.getHeight(), previous, barsPx, loaded)) return;
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) grid.getLayoutParams();
+        if (GridSize.needsFallback(grid.getHeight(), loaded)) {
+            lp.weight = 0;
+            gridFallback = true;
+        }
+        if (gridFallback) {
+            int screenPx = getResources().getDisplayMetrics().heightPixels;
+            lp.height = GridSize.fallbackHeight(screenPx, barsPx, screen.getPaddingBottom(), dp(120));
+            grid.setLayoutParams(lp);
+        } else {
+            grid.redraw();
+        }
+    }
+
+    /** Puts the grid back under the weighted layout once a new file is shown. */
+    private void useGridWeight() {
+        if (!gridFallback) return;
+        gridFallback = false;
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) grid.getLayoutParams();
+        lp.height = 0;
+        lp.weight = 1f;
+        grid.setLayoutParams(lp);
+    }
+
+    private byte[] readAll(Uri uri) throws IOException {
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new IOException("no stream");
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            return bo.toByteArray();
+        }
+    }
+
+    private void writeOut(final Uri uri, final byte[] bytes) {
+        pendingSave = null;
+        new Thread(() -> {
+            try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                if (out == null) throw new IOException("no stream");
+                out.write(bytes);
+                ui.post(() -> Toast.makeText(this, "تم حفظ الملف", Toast.LENGTH_SHORT).show());
+            } catch (IOException e) {
+                ui.post(() -> Toast.makeText(this, "تعذر حفظ الملف", Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    /**
+     * One flat tab per sheet: the name in a thin strip, with a green marker line under the shown sheet. A tap on a
+     * tab shows that sheet. The row scrolls sideways when there are many sheets.
+     */
+    private void buildTabs() {
+        tabs.removeAllViews();
+        TypedValue ripple = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
+        for (int i = 0; i < wb.sheets.size(); i++) {
+            final int idx = i;
+            LinearLayout tab = new LinearLayout(this);
+            tab.setOrientation(LinearLayout.VERTICAL);
+            tab.setBackgroundResource(ripple.resourceId);
+            TextView name = new TextView(this);
+            name.setText(CellFormat.westernDigits(wb.sheets.get(i).name));
+            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            name.setSingleLine(true);
+            name.setGravity(Gravity.CENTER);
+            name.setPadding(dp(14), 0, dp(14), 0);
+            tab.addView(name, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                    dp(SheetTabs.HEIGHT_DP - SheetTabs.MARK_DP)));
+            tab.addView(new View(this), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(SheetTabs.MARK_DP)));
+            tab.setOnClickListener(v -> selectSheet(idx));
+            tabs.addView(tab);
+        }
+    }
+
+    private void selectSheet(int idx) {
+        if (wb == null || SheetTabs.valid(idx, wb.sheets.size()) < 0) return;
+        sheetIndex = idx;
+        Workbook.Sheet sh = wb.sheets.get(idx);
+        grid.setLooks(looks, idx);
+        nextBtn.setEnabled(wb.sheets.size() > 1);
+        nextBtn.setAlpha(wb.sheets.size() > 1 ? 1f : 0.35f);
+        grid.setSheet(wb, sh);
+        valueBox.setTextDirection(sh.rtl ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_FIRST_STRONG);
+        for (int i = 0; i < tabs.getChildCount(); i++) {
+            boolean on = SheetTabs.isSelected(i, idx);
+            LinearLayout tab = (LinearLayout) tabs.getChildAt(i);
+            TextView name = (TextView) tab.getChildAt(0);
+            name.setTextColor(SheetTabs.textColour(on));
+            name.setTypeface(null, on ? Typeface.BOLD : Typeface.NORMAL);
+            tab.getChildAt(1).setBackgroundColor(SheetTabs.markColour(on));
+        }
+    }
+
+    @Override
+    public void onSelectionChanged(int row, int col) {
+        saveEdit();
+        loadedSheet = sheetIndex;
+        loadedRow = row;
+        loadedCol = col;
+        refLabel.setText(Workbook.colName(col) + (row + 1));
+        Workbook.Sheet sh = wb.sheets.get(sheetIndex);
+        Workbook.Cell cell = sh.cell(row, col);
+        setValueKeyboard(EntryKeyboard.kind(cell == null ? Workbook.T_EMPTY : cell.type, wb.styleOf(cell).numFmtCode));
+        // The formula line shows the cell's content: the formula for a formula cell, read-only.
+        valueBox.setText(wb.viewText(cell));
+        valueBox.setSelection(valueBox.getText().length());
+        updateBarState();
+    }
+
+    /**
+     * Number keyboard for numeric cells, the normal text keyboard otherwise. Only the keyboard type changes:
+     * setRawInputType keeps the text filter, so a typed slash, percent sign or currency sign is not removed.
+     */
+    private void setValueKeyboard(int kind) {
+        int type;
+        if (kind == EntryKeyboard.NUMBER) {
+            type = InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED;
+        } else if (kind == EntryKeyboard.DATE) {
+            type = InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE;
+        } else {
+            type = InputType.TYPE_CLASS_TEXT;
+        }
+        if (valueBox.getInputType() == type) return;
+        valueBox.setRawInputType(type);
+    }
+
+    /**
+     * Writes the value bar text into the cell it was loaded from, when it changed.
+     * Returns false when the cell holds a formula and the text was not written.
+     */
+    private boolean saveEdit() {
+        if (wb == null || loadedSheet < 0 || loadedSheet >= wb.sheets.size()) return true;
+        // View mode never writes a cell, whatever the value bar holds.
+        if (!mode.typingChangesCells()) return true;
+        Workbook.Sheet sh = wb.sheets.get(loadedSheet);
+        String typed = valueBox.getText().toString();
+        Workbook.Cell loaded = sh.cell(loadedRow, loadedCol);
+        // A formula cell left as it was shows its formula and is not written.
+        if (loaded != null && loaded.formula != null && typed.equals(wb.viewText(loaded))) return true;
+        if (!wb.needsSave(sh, loadedRow, loadedCol, typed)) return true;
+        String before = wb.editText(loaded);
+        String err = wb.setValue(sh, loadedRow, loadedCol, typed);
+        if ("formula".equals(err)) {
+            Toast.makeText(this, "هذه الخانة فيها معادلة، ما تتعدل في هذه النسخة", Toast.LENGTH_LONG).show();
+            valueBox.setText(wb.viewText(sh.cell(loadedRow, loadedCol)));
+            return false;
+        }
+        history.record(loadedSheet, loadedRow, loadedCol, before, typed);
+        grid.refresh();
+        status.setText(wb.isDirty() ? "فيه تعديلات غير محفوظة" : "");
+        updateHistoryButtons();
+        return true;
+    }
+
+    /** Enter: save the typed value, then move down one cell. */
+    private void commitValue() {
+        if (wb == null || !saveEdit()) return;
+        grid.setSelection(grid.selRow() + 1, grid.selCol());
+    }
+
+    /** Tapping a cell opens the keyboard on the value bar. */
+    private void showInput() {
+        valueBox.requestFocus();
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) imm.showSoftInput(valueBox, InputMethodManager.SHOW_IMPLICIT);
+        keyboardUp = true;
+    }
+
+    /** Shows the keyboard, or hides it when it is up. */
+    private void toggleKeyboard() {
+        if (!keyboardUp) {
+            showInput();
+            return;
+        }
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(valueBox.getWindowToken(), 0);
+        keyboardUp = false;
+    }
+
+    /** The menu bottom sheet: the file name and size, a quick row, then the list of actions. */
+    private void showMenu() {
+        if (wb == null) return;
+        final Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(16), dp(12), dp(16), dp(20));
+        body.setBackgroundColor(Color.WHITE);
+
+        TextView name = new TextView(this);
+        name.setText(displayName(openedUri));
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        name.setTextColor(0xFF222222);
+        body.addView(name);
+        TextView size = new TextView(this);
+        size.setText("حجم الملف: " + MenuRows.sizeText(wb.sourceSize));
+        size.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        size.setTextColor(0xFF666666);
+        body.addView(size);
+
+        LinearLayout quick = new LinearLayout(this);
+        quick.setOrientation(LinearLayout.HORIZONTAL);
+        quick.setPadding(0, dp(12), 0, dp(8));
+        for (MenuRows.Row row : MenuRows.quickRow()) {
+            addShare(quick, barItem(row.label, iconFor(row.action), 0xFF222222, v -> {
+                sheet.dismiss();
+                runMenu(row.action);
+            }));
+        }
+        body.addView(quick);
+
+        for (MenuRows.Row row : MenuRows.listRows()) {
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(dp(4), dp(12), dp(4), dp(12));
+            int color = row.enabled ? 0xFF222222 : 0xFF9E9E9E;
+            TextView label = new TextView(this);
+            label.setText(row.label);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            label.setTextColor(color);
+            label.setCompoundDrawablePadding(dp(12));
+            label.setCompoundDrawablesWithIntrinsicBounds(glyph(iconFor(row.action), color), null, null, null);
+            line.addView(label, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            if (!row.note.isEmpty()) {
+                TextView note = new TextView(this);
+                note.setText(row.note);
+                note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                note.setTextColor(0xFF9E9E9E);
+                line.addView(note);
+            }
+            if (row.enabled) {
+                line.setBackgroundColor(Color.TRANSPARENT);
+                line.setOnClickListener(v -> {
+                    sheet.dismiss();
+                    runMenu(row.action);
+                });
+            }
+            body.addView(line);
+        }
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(body);
+        sheet.setContentView(scroll);
+        Window w = sheet.getWindow();
+        if (w != null) {
+            w.setGravity(Gravity.BOTTOM);
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setBackgroundDrawable(new ColorDrawable(Color.WHITE));
+        }
+        sheet.show();
+    }
+
+    /** The outline icon for a menu row. */
+    private int iconFor(MenuRows.Action a) {
+        switch (a) {
+            case PRINT: return R.drawable.tb_printer;
+            case SHARE: return R.drawable.tb_share;
+            case FIND: return R.drawable.tb_search;
+            case SAVE_AS: return R.drawable.tb_device_floppy;
+            case RENAME: return R.drawable.tb_pencil;
+            case EXPORT_PDF: return R.drawable.tb_file_type_pdf;
+            case EXPORT_IMAGE: return R.drawable.tb_photo;
+            case MERGE_SHEETS: return R.drawable.tb_arrows_join;
+            case OPEN_OTHER: return R.drawable.tb_file_spreadsheet;
+            default: return R.drawable.tb_share;
+        }
+    }
+
+    /** Runs the action of a menu row that is built. */
+    private void runMenu(MenuRows.Action a) {
+        switch (a) {
+            case PRINT: printSheet(); break;
+            case SHARE: shareCopy(); break;
+            case EXPORT_COPY: exportFile(); break;
+            case FIND:
+                if (searchRow.getVisibility() != View.VISIBLE) toggleSearch();
+                break;
+            case SAVE_AS: saveCopy(); break;
+            case RENAME: renameCopy(); break;
+            case OPEN_OTHER: openFile(); break;
+            default: break;
+        }
+    }
+
+    /** Asks for a new name for the copy. Only the copy in this app's folder changes; the opened file never does. */
+    private void renameCopy() {
+        final EditText box = new EditText(this);
+        box.setSingleLine(true);
+        box.setText(MenuRows.baseOf(copyName != null ? copyName : displayName(openedUri)));
+        box.setSelectAllOnFocus(true);
+        new AlertDialog.Builder(this)
+                .setTitle("اسم النسخة")
+                .setView(box)
+                .setPositiveButton("حفظ الاسم", (d, which) -> {
+                    String name = MenuRows.copyFileName(box.getText().toString());
+                    if (name == null) {
+                        Toast.makeText(this, "اكتب اسما غير فارغ، وبلا /", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    applyCopyName(name);
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    /** Keeps the new name for the next copy, and renames the copy already in the app's folder when there is one. */
+    private void applyCopyName(String name) {
+        copyName = name;
+        if (lastCopy != null && lastCopy.isFile()) {
+            File target = new File(lastCopy.getParentFile(), name);
+            if (target.equals(lastCopy)) {
+                Toast.makeText(this, "الاسم هو نفسه", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (!target.exists() && lastCopy.renameTo(target)) {
+                lastCopy = target;
+                Toast.makeText(this, "تم تغيير اسم النسخة: " + name, Toast.LENGTH_LONG).show();
+                return;
+            }
+            Toast.makeText(this, "تعذر تغيير اسم النسخة الحالية، الاسم يستعمل عند الحفظ التالي", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Toast.makeText(this, "تم اختيار الاسم: " + name + "، يستعمل عند حفظ النسخة", Toast.LENGTH_LONG).show();
+    }
+
+    /** Prints the current sheet as a table with the shown values, hidden rows left out. */
+    private void printSheet() {
+        if (wb == null) return;
+        saveEdit();
+        final Workbook.Sheet sh = wb.sheets.get(sheetIndex);
+        int maxR = -1, maxC = -1;
+        for (long k : sh.cells.keySet()) {
+            maxR = Math.max(maxR, (int) (k >> 14));
+            maxC = Math.max(maxC, (int) (k & 0x3FFF));
+        }
+        if (maxR < 0) {
+            Toast.makeText(this, "الورقة فارغة، ما فيها شي للطباعة", Toast.LENGTH_LONG).show();
+            return;
+        }
+        List<Integer> cols = sh.visibleCols(maxC + 1);
+        List<String> heads = new ArrayList<>();
+        for (int c : cols) heads.add(Workbook.colName(c));
+        List<List<String>> rows = new ArrayList<>();
+        for (int r = 0; r <= maxR; r++) {
+            if (sh.isRowHidden(r)) continue;
+            List<String> line = new ArrayList<>();
+            for (int c : cols) {
+                Workbook.Cell cell = sh.cell(r, c);
+                line.add(cell == null ? "" : wb.displayText(cell));
+            }
+            rows.add(line);
+        }
+        final String job = displayName(openedUri);
+        final String html = PrintHtml.page(job, heads, rows);
+        final boolean[] printed = {false};
+        WebView page = new WebView(this);
+        printView = page;
+        page.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (printed[0]) return;
+                printed[0] = true;
+                PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                if (pm == null) {
+                    Toast.makeText(MainActivity.this, "الطباعة غير متاحة على هذا الجهاز", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                pm.print(job, view.createPrintDocumentAdapter(job), null);
+            }
+        });
+        page.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
+    }
+
+    private void updateHistoryButtons() {
+        boolean u = mode.undoAllowed() && history.canUndo(), r = mode.undoAllowed() && history.canRedo();
+        undoBtn.setEnabled(u);
+        undoBtn.setAlpha(u ? 1f : 0.35f);
+        redoBtn.setEnabled(r);
+        redoBtn.setAlpha(r ? 1f : 0.35f);
+    }
+
+    /** Takes back the last change: one typed value, or one Replace all. */
+    private void undo() {
+        if (wb == null) return;
+        saveEdit();
+        List<EditHistory.Edit> step = history.undo();
+        if (step == null) {
+            updateHistoryButtons();
+            return;
+        }
+        applyHistory(step, true);
+    }
+
+    /** Puts back the last change that was taken back. */
+    private void redo() {
+        if (wb == null) return;
+        saveEdit();
+        List<EditHistory.Edit> step = history.redo();
+        if (step == null) {
+            updateHistoryButtons();
+            return;
+        }
+        applyHistory(step, false);
+    }
+
+    /** Writes the before (undo) or after (redo) texts of a step into its cells, and shows the first cell. */
+    private void applyHistory(List<EditHistory.Edit> step, boolean back) {
+        // The value bar must not write its old text back over this change.
+        loadedSheet = -1;
+        boolean failed = false;
+        for (EditHistory.Edit e : step) {
+            Workbook.Sheet sh = wb.sheets.get(e.sheet);
+            if (wb.setValue(sh, e.row, e.col, back ? e.before : e.after) != null) failed = true;
+        }
+        if (failed) Toast.makeText(this, "تعذر التراجع عن بعض الخانات", Toast.LENGTH_LONG).show();
+        EditHistory.Edit first = step.get(0);
+        if (first.sheet != sheetIndex) selectSheet(first.sheet);
+        grid.setSelection(first.row, first.col);
+        grid.refresh();
+        status.setText(wb.isDirty() ? "فيه تعديلات غير محفوظة" : "");
+        updateHistoryButtons();
+    }
+
+    private void nextSheet() {
+        if (wb == null || wb.sheets.size() < 2) return;
+        selectSheet(SheetTabs.next(sheetIndex, wb.sheets.size()));
+    }
+
+    private void pickFill() {
+        if (wb == null) return;
+        new AlertDialog.Builder(this)
+                .setTitle("لون التعبئة")
+                .setItems(ScreenLooks.FILL_NAMES, (d, which) -> {
+                    looks.setFillColour(sheetIndex, grid.selRow(), grid.selCol(), ScreenLooks.FILL_COLOURS[which]);
+                    lookChanged();
+                })
+                .show();
+    }
+
+    private void pickFont() {
+        if (wb == null) return;
+        new AlertDialog.Builder(this)
+                .setTitle("لون الخط")
+                .setItems(ScreenLooks.FONT_NAMES, (d, which) -> {
+                    looks.setFontColour(sheetIndex, grid.selRow(), grid.selCol(), ScreenLooks.FONT_COLOURS[which]);
+                    lookChanged();
+                })
+                .show();
+    }
+
+    private void toggleBold() {
+        if (wb == null) return;
+        int r = grid.selRow(), c = grid.selCol();
+        boolean fileBold = wb.styleOf(wb.sheets.get(sheetIndex).cell(r, c)).bold;
+        looks.toggleBold(sheetIndex, r, c, fileBold);
+        lookChanged();
+    }
+
+    /** Redraws the grid after a screen-only change and updates the floating bar for the selected cell. */
+    private void lookChanged() {
+        grid.refresh();
+        updateBarState();
+    }
+
+    /** Shows bold and colour state of the selected cell on the floating bar. */
+    private void updateBarState() {
+        if (wb == null || sheetIndex >= wb.sheets.size()) return;
+        int r = grid.selRow(), c = grid.selCol();
+        boolean fileBold = wb.styleOf(wb.sheets.get(sheetIndex).cell(r, c)).bold;
+        boldItem.setBackgroundColor(looks.isBold(sheetIndex, r, c, fileBold) ? 0xFFD0D0D0 : Color.TRANSPARENT);
+        ScreenLooks.Look look = looks.get(sheetIndex, r, c);
+        int fill = look != null && look.fillColor != null ? look.fillColor : 0;
+        boolean hasFill = look != null && look.fillColor != null;
+        fillLine.setBackgroundColor(!hasFill ? 0xFFFF9800 : fill == 0 ? 0xFFBDBDBD : fill);
+        fontLine.setBackgroundColor(look != null && look.fontColor != null ? look.fontColor : 0xFFFF9800);
+        merge.setEnabled(false);
+    }
+}
