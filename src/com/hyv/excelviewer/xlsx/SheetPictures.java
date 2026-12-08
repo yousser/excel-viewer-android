@@ -132,7 +132,7 @@ public final class SheetPictures {
     }
 
     /** The row and column of the top-left corner; -1, -1 when the anchor has no cell position. */
-    private static int[] anchorCell(Element anchor) {
+    static int[] anchorCell(Element anchor) {
         if ("absoluteAnchor".equals(local(anchor.getNodeName()))) return new int[] {-1, -1};
         Element from = child(anchor, "from");
         if (from == null) return new int[] {-1, -1};
@@ -164,7 +164,7 @@ public final class SheetPictures {
      * The targets of the relationships of one kind, keyed by relationship id, as part names. External targets are left
      * out, so only parts inside the file are followed.
      */
-    private static Map<String, String> relTargets(byte[] relsXml, String partDir, String typeSuffix) throws Exception {
+    static Map<String, String> relTargets(byte[] relsXml, String partDir, String typeSuffix) throws Exception {
         Map<String, String> out = new LinkedHashMap<>();
         NodeList rl = Workbook.parseXml(relsXml).getElementsByTagName("Relationship");
         for (int i = 0; i < rl.getLength(); i++) {
@@ -186,7 +186,7 @@ public final class SheetPictures {
     }
 
     /** The folder of a part with its trailing slash, for example xl/worksheets/. */
-    private static String dirOf(String part) {
+    static String dirOf(String part) {
         return part.substring(0, part.lastIndexOf('/') + 1);
     }
 
@@ -200,7 +200,7 @@ public final class SheetPictures {
     }
 
     /** The first child element with this local name, or null. */
-    private static Element child(Element parent, String name) {
+    static Element child(Element parent, String name) {
         for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) {
             if (n instanceof Element && name.equals(local(n.getNodeName()))) return (Element) n;
         }
@@ -208,7 +208,7 @@ public final class SheetPictures {
     }
 
     /** The name without its prefix: "xdr:pic" gives "pic". */
-    private static String local(String qname) {
+    static String local(String qname) {
         int colon = qname.indexOf(':');
         return colon < 0 ? qname : qname.substring(colon + 1);
     }

@@ -122,6 +122,8 @@ public final class Workbook {
         public final Map<Long, String> links = new HashMap<>();
         // Pictures the file already has on this sheet, read for display only. Nothing is drawn or written back.
         public final List<SheetPictures.Picture> pictures = new ArrayList<>();
+        // Text boxes and shapes with text the file already has on this sheet, read for display only. Nothing is drawn or written back.
+        public final List<SheetText.Item> texts = new ArrayList<>();
         public final Set<Integer> hiddenCols = new HashSet<>(); // marked hidden in the file (0-based)
         public final Set<Integer> hiddenRows = new HashSet<>();
         // Rows the file lists in its row list; with zeroHeight set, every other row is hidden by default.
@@ -257,6 +259,7 @@ public final class Workbook {
                 // A damaged notes or links part leaves those lists empty; the sheet still opens.
             }
             sh.pictures.addAll(SheetPictures.read(entries, path)); // a damaged picture is skipped, the sheet opens
+            sh.texts.addAll(SheetText.read(entries, path)); // damaged text boxes are skipped, the sheet opens
             if (hidden) hiddenSheets.add(sh);
             else sheets.add(sh);
         }
