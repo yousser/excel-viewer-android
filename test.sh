@@ -48,6 +48,7 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/test/com/hyv/excelviewer/GridSizeTest.java" \
     "$HERE/test/com/hyv/excelviewer/ViewInfoTest.java" \
     "$HERE/test/com/hyv/excelviewer/ToolsPanelTest.java" \
+    "$HERE/test/com/hyv/excelviewer/FushaScanTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/FitViewTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/ViewPathTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/ViewScaleTest.java" \
@@ -88,6 +89,7 @@ trap 'rm -rf "$OUT"' EXIT
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.GridSizeTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.ViewInfoTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.ToolsPanelTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.FushaScanTest "$HERE"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.ViewPathTest "$HERE/test-data/sample.xlsx" "$HERE/test-data/standard"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.ViewScaleTest "$HERE/test-data/sample.xlsx" "$HERE/test-data/standard"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.BarButtonsTest "$HERE"
