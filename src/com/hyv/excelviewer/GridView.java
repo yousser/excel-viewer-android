@@ -42,6 +42,8 @@ public class GridView extends View {
     private static final int HEADER_BG = 0xFFF3F3F3;
     private static final int HEADER_TEXT = 0xFF444444;
     private static final int SEL_COLOR = 0xFF1A73E8;
+    // A light tint over the selected row and column, under the text.
+    private static final int BAND_TINT = 0x1A1A73E8;
 
     private final float density;
     private final float zoom;
@@ -219,6 +221,9 @@ public class GridView extends View {
 
     public int selRow() { return selRow; }
     public int selCol() { return selCol; }
+
+    /** True when the grid has a row r and a column c to put the selection on. */
+    public boolean canSelect(int r, int c) { return r >= 0 && c >= 0 && r < rows && c < cols; }
 
     /** True once a sheet is set; the grid has rows to draw only then. */
     public boolean hasSheet() { return sheet != null; }
@@ -555,6 +560,7 @@ public class GridView extends View {
         canvas.clipRect(area);
         canvas.translate(dx, dy);
         drawBackgrounds(canvas, r0, r1, c0, c1);
+        if (highlightSelection) drawSelectionBands(canvas, r0, r1, c0, c1);
         drawCellText(canvas, r0, r1, c0, c1);
         drawSelection(canvas);
         canvas.restore();
@@ -585,6 +591,13 @@ public class GridView extends View {
                 if ((st.borders & 8) != 0) canvas.drawLine(bounds.left, bounds.bottom, bounds.right, bounds.bottom, blackP);
             }
         }
+    }
+
+    /** A light tint over the selected row and column inside the part drawn, so the member sees where the selected cell sits. */
+    private void drawSelectionBands(Canvas canvas, int r0, int r1, int c0, int c1) {
+        fillP.setColor(BAND_TINT);
+        if (selRow >= r0 && selRow <= r1 && !rowHidden[selRow]) canvas.drawRect(bounds(selRow, c0, selRow, c1), fillP);
+        if (selCol >= c0 && selCol <= c1 && !colHidden[selCol]) canvas.drawRect(bounds(r0, selCol, r1, selCol), fillP);
     }
 
     private void drawCellText(Canvas canvas, int r0, int r1, int c0, int c1) {

@@ -1724,9 +1724,13 @@ public class MainActivity extends Activity implements GridView.Listener {
         box.setHint("مثلا: B12");
         new AlertDialog.Builder(this).setTitle("الانتقال إلى الخلايا").setView(box)
                 .setPositiveButton("انتقل", (d, w) -> {
-                    int[] rc = Workbook.refToRowCol(box.getText().toString().trim());
+                    int[] rc = Workbook.refToRowCol(CellFormat.westernDigits(box.getText().toString().trim()));
                     if (rc == null || rc[0] < 0 || rc[1] < 0) {
                         Toast.makeText(this, "اكتب اسم الخانة مثل B12", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (!grid.canSelect(rc[0], rc[1])) {
+                        Toast.makeText(this, "الخانة دي برا حدود الورقة", Toast.LENGTH_LONG).show();
                         return;
                     }
                     grid.setSelection(rc[0], rc[1]);
