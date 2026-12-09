@@ -152,6 +152,10 @@ public class MainActivity extends Activity implements GridView.Listener {
     private DocxEdit edit;
     /** The paragraph the member tapped last, where a picked picture goes; -1 when none is chosen. */
     private int wordCursor = -1;
+    /** Where the reader tapped or pressed in the read-only Word view; it never changes the file. */
+    private WordCursor readCursor = new WordCursor();
+    /** The view of each block of the read-only Word view, by block index; null for a block cut from the view. */
+    private final List<View> readBlocks = new ArrayList<>();
     private View tabsBar, valueBar, checkBtn, shareBtn;
     private EditText startSearch;
     private LinearLayout startList, screen, floating;
@@ -792,6 +796,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         docx = c;
         edit = ed;
         wordCursor = -1;
+        readCursor = new WordCursor();
         docxSize = size;
         openedUri = uri;
         loadedSheet = -1;
@@ -827,27 +832,54 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** Under the save-copy row of a Word file: the change goes to the copy only. */
     private static final String WORD_COPY_NOTE = "التعديل يحدث في النسخة فقط، الملف الأصلي لا يتغير";
 
-    /** Fills the Word view: the file name, then each paragraph and table as read. Nothing here can be edited. */
+    /** Largest height of a picture in the Word view, in dp. Taller pictures are scaled down to it. */
+    private static final int WORD_PICTURE_MAX_DP = 1200;
+
+    /** Background of the block the reader tapped or selected in the read-only Word view. */
+    private static final int WORD_HIGHLIGHT = Color.argb(90, 255, 200, 0);
+
+    /**
+     * Fills the Word view in page form: the file name, then the pages as read, each block with its layout. Tapping a
+     * block marks it, a long press selects it. Nothing here can be edited.
+     */
     private void buildWordText(DocxReader.Content c, String name) {
         wordText.removeAllViews();
         wordText.addView(wordTitle(name));
+        readBlocks.clear();
+        int contentDp = wordContentDp(c.page);
         int cells = 0;
         boolean cut = c.truncated;
+        boolean stop = false;
         wordPictureBudget = WORD_PICTURE_PIXELS;
-        for (DocxReader.Block b : c.blocks) {
+        boolean[] breaks = new boolean[c.blocks.size()];
+        for (int i = 0; i < c.blocks.size(); i++) {
+            DocxReader.Block b = c.blocks.get(i);
+            final int at = i;
+            breaks[i] = b.pageBreakBefore;
+            if (stop) {
+                readBlocks.add(null);
+                continue;
+            }
+            LinearLayout box = wordBox();
+            box.setClickable(true);
+            box.setOnClickListener(v -> readTap(at));
+            box.setOnLongClickListener(v -> readLongPress(at));
             if (!b.isTable()) {
-                wordText.addView(wordParagraph(b));
-                addWordPictures(b.pictures);
+                box.addView(wordParagraph(b.text, b));
+                addWordPictures(box, b.pictures, contentDp);
+                readBlocks.add(box);
                 continue;
             }
             int cols = 0;
             for (List<String> r : b.rows) cols = Math.max(cols, r.size());
             int fit = cols == 0 ? b.rows.size() : Math.min(b.rows.size(), Math.max(0, (WORD_VIEW_CELLS - cells) / cols));
             if (fit < b.rows.size()) cut = true;
-            wordText.addView(wordTable(b.rows.subList(0, fit), cols, -1));
+            box.addView(wordTable(b.rows.subList(0, fit), cols, -1, wordColumns(b.columnWidthsTw, cols, contentDp)));
             cells += fit * cols;
-            if (cut) break;
+            readBlocks.add(box);
+            if (cut) stop = true;
         }
+        addWordPages(readBlocks, breaks, c.page);
         if (cut) {
             TextView note = new TextView(this);
             note.setText(DocxReader.MSG_CUT);
@@ -862,7 +894,7 @@ public class MainActivity extends Activity implements GridView.Listener {
      * Adds the pictures of a paragraph under its text, in order. A picture that cannot be shown gets its plain note
      * instead. Decoding stops once the view's pixel budget is spent, so many large pictures cannot exhaust memory.
      */
-    private void addWordPictures(List<DocxImages.Picture> pics) {
+    private void addWordPictures(LinearLayout box, List<DocxImages.Picture> pics, int contentDp) {
         for (DocxImages.Picture p : pics) {
             Bitmap bm = null;
             String note = p.note();
@@ -888,18 +920,24 @@ public class MainActivity extends Activity implements GridView.Listener {
             if (bm != null) {
                 ImageView image = new ImageView(this);
                 image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                image.setAdjustViewBounds(true);
                 image.setImageBitmap(bm);
                 image.setPadding(0, dp(6), 0, dp(6));
-                wordText.addView(image, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT));
+                // The size the file gives, scaled down to the page width; without a size the picture keeps its own.
+                int[] size = WordLayout.pictureDp(p.cx, p.cy, contentDp, WORD_PICTURE_MAX_DP);
+                if (size != null) {
+                    box.addView(image, new LinearLayout.LayoutParams(dp(size[0]), dp(size[1]) + dp(12)));
+                } else {
+                    image.setAdjustViewBounds(true);
+                    box.addView(image, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
+                }
             } else if (note != null) {
                 TextView t = new TextView(this);
                 t.setText(note);
                 t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
                 t.setTextColor(tone(MUTED_TEXT));
                 t.setPadding(0, dp(6), 0, dp(6));
-                wordText.addView(t);
+                box.addView(t);
             }
         }
     }
@@ -920,33 +958,125 @@ public class MainActivity extends Activity implements GridView.Listener {
         wordText.removeAllViews();
         wordText.addView(wordTitle(name));
         if (edit == null) return;
-        for (int i = 0; i < edit.blockCount(); i++) {
-            if (!edit.isTable(i)) {
-                final int block = i;
+        int n = edit.blockCount();
+        DocxReader.Page page = docx == null ? DocxReader.Page.standard() : docx.page;
+        int contentDp = wordContentDp(page);
+        // The layout comes from the file as read, but only while its blocks still line up with the copy's.
+        boolean same = docx != null && docx.blocks.size() == n;
+        wordPictureBudget = WORD_PICTURE_PIXELS;
+        boolean[] breaks = new boolean[n];
+        List<View> views = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            final int block = i;
+            boolean table = edit.isTable(i);
+            DocxReader.Block f = same ? docx.blocks.get(i) : null;
+            if (f != null && f.isTable() != table) f = null;
+            breaks[i] = f != null && f.pageBreakBefore;
+            LinearLayout box = wordBox();
+            views.add(box);
+            if (!table) {
                 String text;
                 try {
                     text = edit.paragraphText(i);
                 } catch (DocxEdit.EditException e) {
                     text = "";
                 }
-                TextView t = new TextView(this);
-                t.setText(text);
-                t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-                t.setTextColor(tone(INK_TEXT));
-                t.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
-                t.setPadding(0, dp(6), 0, dp(6));
-                t.setClickable(true);
-                t.setOnClickListener(v -> wordParagraphOptions(block));
-                wordText.addView(t);
+                box.setClickable(true);
+                box.setOnClickListener(v -> wordParagraphOptions(block));
+                box.addView(wordParagraph(text, f));
+                if (f != null) addWordPictures(box, f.pictures, contentDp);
             } else {
                 try {
                     List<List<String>> rows = edit.tableRows(i);
                     int cols = 0;
                     for (List<String> r : rows) cols = Math.max(cols, r.size());
-                    wordText.addView(wordTable(rows, cols, i));
+                    box.addView(wordTable(rows, cols, i, wordColumns(f == null ? null : f.columnWidthsTw, cols, contentDp)));
                 } catch (DocxEdit.EditException e) {
                     showWordError(e.getMessage());
+                    views.set(i, null);
                 }
+            }
+        }
+        addWordPages(views, breaks, page);
+    }
+
+    /** An empty block of the Word view: a paragraph or a table is added to it. */
+    private LinearLayout wordBox() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        return box;
+    }
+
+    /**
+     * Puts the blocks on pages: each page is a white sheet with the file's margins, and a page break in the file starts
+     * a new sheet. Null blocks are left out.
+     */
+    private void addWordPages(List<View> blocks, boolean[] breaks, DocxReader.Page page) {
+        int[] pad = wordPad(page);
+        for (int[] range : WordLayout.pageRanges(breaks)) {
+            LinearLayout sheet = new LinearLayout(this);
+            sheet.setOrientation(LinearLayout.VERTICAL);
+            sheet.setPaddingRelative(dp(pad[0]), dp(pad[1]), dp(pad[2]), dp(pad[3]));
+            GradientDrawable paper = new GradientDrawable();
+            paper.setColor(tone(Color.WHITE));
+            paper.setStroke(dp(1), tone(RULE_GREY));
+            sheet.setBackground(paper);
+            for (int i = range[0]; i < range[1] && i < blocks.size(); i++) {
+                View v = blocks.get(i);
+                if (v != null) sheet.addView(v);
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(12);
+            wordText.addView(sheet, lp);
+        }
+    }
+
+    /** The page's margins in dp, as left, top, right and bottom. Kept within what a phone can show. */
+    private int[] wordPad(DocxReader.Page page) {
+        DocxReader.Page p = page == null ? DocxReader.Page.standard() : page;
+        return new int[] {
+                WordLayout.twipsToDp(p.leftTw, 8, 48), WordLayout.twipsToDp(p.topTw, 8, 48),
+                WordLayout.twipsToDp(p.rightTw, 8, 48), WordLayout.twipsToDp(p.bottomTw, 8, 48)};
+    }
+
+    /** Width in dp for the text on a page: the phone's width less the Word view's margin and the page's own margins. */
+    private int wordContentDp(DocxReader.Page page) {
+        int[] pad = wordPad(page);
+        int screen = Math.round(getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density);
+        return Math.max(120, screen - 24 - pad[0] - pad[2]);
+    }
+
+    /** Column widths in dp for a table of cols columns, from the widths the file gives in twips. */
+    private int[] wordColumns(List<Integer> twips, int cols, int contentDp) {
+        int[] tw = null;
+        if (twips != null && !twips.isEmpty()) {
+            tw = new int[twips.size()];
+            for (int i = 0; i < tw.length; i++) tw[i] = twips.get(i);
+        }
+        return WordLayout.columnDp(tw, contentDp, 40, cols);
+    }
+
+    /** A tap on a block of the read-only view marks it and clears any selection. */
+    private void readTap(int block) {
+        readCursor.tap(block, -1, -1);
+        highlightWordBlocks();
+    }
+
+    /** A long press on a block of the read-only view selects it. */
+    private boolean readLongPress(int block) {
+        readCursor.startSelection(block);
+        highlightWordBlocks();
+        return true;
+    }
+
+    /** Shows the marked or selected blocks of the read-only view; the others have no background. */
+    private void highlightWordBlocks() {
+        for (int i = 0; i < readBlocks.size(); i++) {
+            View v = readBlocks.get(i);
+            if (v != null) {
+                boolean on = readCursor.isSelected(i) || readCursor.block() == i;
+                v.setBackgroundColor(on ? WORD_HIGHLIGHT : Color.TRANSPARENT);
             }
         }
     }
@@ -1095,22 +1225,32 @@ public class MainActivity extends Activity implements GridView.Listener {
     }
 
     /** A paragraph of a Word file: headings are larger and bold; bold and italic are kept as in the file. */
-    private TextView wordParagraph(DocxReader.Block b) {
+    private TextView wordParagraph(String text, DocxReader.Block b) {
         TextView t = new TextView(this);
-        t.setText(b.text == null ? "" : b.text);
-        float sp = b.heading == 1 ? 24 : b.heading == 2 ? 20 : b.heading == 3 ? 18 : 16;
+        String marker = b == null || b.listMarker == null || b.listMarker.isEmpty() ? "" : b.listMarker + "  ";
+        t.setText(marker + (text == null ? "" : text));
+        int heading = b == null ? 0 : b.heading;
+        float sp = b != null && b.sizeHalfPt > 0 ? b.sizeHalfPt / 2f : heading == 1 ? 24 : heading == 2 ? 20 : heading == 3 ? 18 : 16;
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(tone(INK_TEXT));
-        boolean bold = b.bold || b.heading > 0;
-        int style = bold && b.italic ? Typeface.BOLD_ITALIC : bold ? Typeface.BOLD : b.italic ? Typeface.ITALIC : Typeface.NORMAL;
+        boolean bold = (b != null && b.bold) || heading > 0;
+        boolean italic = b != null && b.italic;
+        int style = bold && italic ? Typeface.BOLD_ITALIC : bold ? Typeface.BOLD : italic ? Typeface.ITALIC : Typeface.NORMAL;
         t.setTypeface(Typeface.DEFAULT, style);
         t.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
-        t.setPadding(0, dp(6), 0, dp(6));
+        int align = b == null ? 0 : b.align;
+        t.setTextAlignment(align == 1 ? View.TEXT_ALIGNMENT_CENTER
+                : align == 2 ? View.TEXT_ALIGNMENT_VIEW_END : View.TEXT_ALIGNMENT_VIEW_START);
+        int indent = b == null ? 0 : WordLayout.twipsToDp(b.indentTw, 0, 240);
+        t.setPaddingRelative(dp(indent), dp(6), 0, dp(6));
         return t;
     }
 
-    /** A table of a Word file as rows of cells with a thin border. Short rows are padded, so the columns line up. */
-    private View wordTable(List<List<String>> rows, int cols, final int tbl) {
+    /**
+     * A table of a Word file as rows of cells with a thin border, each column as wide as widths (in dp) says. Short rows
+     * are padded, so the columns line up.
+     */
+    private View wordTable(List<List<String>> rows, int cols, final int tbl, final int[] widths) {
         LinearLayout table = new LinearLayout(this);
         table.setOrientation(LinearLayout.VERTICAL);
         table.setPadding(0, dp(6), 0, dp(6));
@@ -1135,7 +1275,7 @@ public class MainActivity extends Activity implements GridView.Listener {
                 border.setColor(tone(Color.WHITE));
                 border.setStroke(dp(1), tone(RULE_GREY));
                 cell.setBackground(border);
-                line.addView(cell, new LinearLayout.LayoutParams(dp(120), LinearLayout.LayoutParams.WRAP_CONTENT));
+                line.addView(cell, new LinearLayout.LayoutParams(dp(widths[i]), LinearLayout.LayoutParams.WRAP_CONTENT));
             }
             table.addView(line);
         }
