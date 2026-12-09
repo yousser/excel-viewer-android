@@ -140,15 +140,11 @@ public class GridView extends View {
         headerH = fullHeaderH;
         pad = 4 * density;
         fillP.setStyle(Paint.Style.FILL);
-        linesP.setColor(GRID_COLOR);
+        applyColours();
         linesP.setStrokeWidth(Math.max(1f, density * 0.5f));
-        blackP.setColor(Color.BLACK);
         blackP.setStrokeWidth(Math.max(1.5f, density));
-        selP.setColor(SEL_COLOR);
         selP.setStyle(Paint.Style.STROKE);
         selP.setStrokeWidth(2 * density);
-        hdrP.setColor(HEADER_BG);
-        hdrTextP.setColor(HEADER_TEXT);
         hdrTextP.setTextSize(12 * density);
         hdrTextP.setTextAlign(Paint.Align.CENTER);
         scroller = new OverScroller(ctx);
@@ -236,6 +232,30 @@ public class GridView extends View {
     }
 
     public void setListener(Listener l) { listener = l; }
+
+    // The dark look of the app's own screens. The file's own cell colours are never changed.
+    private boolean dark;
+
+    /** Turns the dark look on or off and draws the sheet again. The file is not changed. */
+    public void setDark(boolean on) {
+        dark = on;
+        applyColours();
+        cache.clear();
+        invalidate();
+    }
+
+    /** The colour to use now: its dark partner in the dark look (see DarkMode), otherwise the same colour. */
+    private int tone(int light) {
+        return DarkMode.tone(light, dark);
+    }
+
+    private void applyColours() {
+        linesP.setColor(tone(GRID_COLOR));
+        blackP.setColor(dark ? tone(0xFF222222) : Color.BLACK);
+        selP.setColor(tone(SEL_COLOR));
+        hdrP.setColor(tone(HEADER_BG));
+        hdrTextP.setColor(tone(HEADER_TEXT));
+    }
 
     /** The screen-only looks for the sheet at this index. Call refresh() after changing them. */
     public void setLooks(ScreenLooks l, int sheetIndex) {
@@ -917,7 +937,7 @@ public class GridView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        canvas.drawColor(Color.WHITE);
+        canvas.drawColor(tone(Color.WHITE));
         // A layout made while the grid had no size (or another size) is replaced before anything is drawn.
         if (GridSize.needsLayout(laidW, laidH, getWidth(), getHeight(), sheet != null)) {
             layout();
@@ -985,7 +1005,7 @@ public class GridView extends View {
 
         // A thin line marks where the frozen part ends.
         if (fw > 0 || fh > 0) {
-            fillP.setColor(HEADER_TEXT);
+            fillP.setColor(tone(HEADER_TEXT));
             if (fw > 0) {
                 float dv = rtl ? frozenL : frozenR;
                 canvas.drawRect(dv - 1, headerH, dv + 1, h, fillP);
@@ -1002,13 +1022,13 @@ public class GridView extends View {
         canvas.save();
         canvas.clipRect(0, headerH, w, h);
         if (mode == MODE_FILL && fillTarget > sel[2]) {
-            fillP.setColor(FILL_TINT);
+            fillP.setColor(tone(FILL_TINT));
             canvas.drawRect(bounds(sel[2] + 1, sel[1], fillTarget, sel[3]), fillP);
         }
         Rect b = bounds(sel[2], sel[3], sel[2], sel[3]);
         float hx = sheetRtl() ? b.left : b.right, hy = b.bottom;
         float half = 5 * density;
-        fillP.setColor(SEL_COLOR);
+        fillP.setColor(tone(SEL_COLOR));
         canvas.drawRect(hx - half, hy - half, hx + half, hy + half, fillP);
         canvas.restore();
     }
@@ -1024,7 +1044,7 @@ public class GridView extends View {
         if (highlightSelection) drawSelectionBands(canvas, r0, r1, c0, c1);
         if (gestureOn) {
             int[] g = selectedRect();
-            fillP.setColor(RANGE_TINT);
+            fillP.setColor(tone(RANGE_TINT));
             canvas.drawRect(bounds(g[0], g[1], g[2], g[3]), fillP);
         }
         drawCellText(canvas, r0, r1, c0, c1);
@@ -1063,14 +1083,14 @@ public class GridView extends View {
     /** Tints a rectangle the user picked (a named range); the tint is cleared by clearPickedArea or a new sheet. */
     private void drawPicked(Canvas canvas) {
         if (pickR1 < 0) return;
-        fillP.setColor(PICK_TINT);
+        fillP.setColor(tone(PICK_TINT));
         canvas.drawRect(bounds(pickR1, pickC1, pickR2, pickC2), fillP);
     }
 
     /** Tints one column's cells on the rows marked true (repeated values); the marks never change the file. */
     private void drawMarked(Canvas canvas, int r0, int r1, int c0, int c1) {
         if (markRows == null || markCol < c0 || markCol > c1 || colHidden[markCol]) return;
-        fillP.setColor(MARK_TINT);
+        fillP.setColor(tone(MARK_TINT));
         for (int r = r0; r <= r1 && r < markRows.length; r++) {
             if (markRows[r] && !rowHidden[r]) canvas.drawRect(bounds(r, markCol, r, markCol), fillP);
         }
@@ -1107,7 +1127,7 @@ public class GridView extends View {
     }
 
     private void drawSelectionBands(Canvas canvas, int r0, int r1, int c0, int c1) {
-        fillP.setColor(BAND_TINT);
+        fillP.setColor(tone(BAND_TINT));
         if (selRow >= r0 && selRow <= r1 && !rowHidden[selRow]) canvas.drawRect(bounds(selRow, c0, selRow, c1), fillP);
         if (selCol >= c0 && selCol <= c1 && !colHidden[selCol]) canvas.drawRect(bounds(r0, selCol, r1, selCol), fillP);
     }
@@ -1147,7 +1167,7 @@ public class GridView extends View {
         }
         if (highlightSelection && selCol >= c0 && selCol <= c1) {
             Rect hb = bounds(0, selCol, 0, selCol);
-            fillP.setColor(0x331A73E8);
+            fillP.setColor(tone(0x331A73E8));
             canvas.drawRect(hb.left, 0, hb.right, headerH, fillP);
         }
     }
@@ -1164,7 +1184,7 @@ public class GridView extends View {
             canvas.drawText(CellFormat.headerNumber(r + 1), left + headerW / 2f, ty, hdrTextP);
         }
         if (highlightSelection && selRow >= r0 && selRow <= r1) {
-            fillP.setColor(0x331A73E8);
+            fillP.setColor(tone(0x331A73E8));
             canvas.drawRect(left, rowTop(selRow), left + headerW, rowBottom(selRow), fillP);
         }
     }
@@ -1250,7 +1270,13 @@ public class GridView extends View {
 
     private TextPaint textPaint(Workbook.Style st) {
         TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        tp.setColor(st.fontColor);
+        if (dark) {
+            // In the dark look the text must read on the cell: its own fill, or the dark page where there is none.
+            int under = st.fillColor != 0 ? st.fillColor : tone(Color.WHITE);
+            tp.setColor(DarkMode.readable(st.fontColor, under));
+        } else {
+            tp.setColor(st.fontColor);
+        }
         // A subscript or superscript is drawn smaller; the baseline shift is in drawText.
         tp.setTextSize(st.fontSize * 4f / 3f * zoom * scriptScale(st));
         int style = (st.bold ? Typeface.BOLD : 0) | (st.italic ? Typeface.ITALIC : 0);
