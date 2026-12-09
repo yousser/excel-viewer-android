@@ -170,6 +170,8 @@ public class MainActivity extends Activity implements GridView.Listener {
     private DocxReader.Content docx;
     private long docxSize;
     private ScrollView wordScroll;
+    /** The blocks of the editable Word view in order (null for a block not shown), so the view can scroll to one. */
+    private List<View> wordViews;
     private LinearLayout wordText, wordRow;
     /** The editable copy of the open Word file; null when the file is shown read only. */
     private DocxEdit edit;
@@ -416,7 +418,7 @@ public class MainActivity extends Activity implements GridView.Listener {
     public void onConfigurationChanged(android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         String saved = getSharedPreferences(DarkMode.PREFS, MODE_PRIVATE).getString(DarkMode.KEY, null);
-        if (DarkMode.followsSystem(saved) && systemDark(newConfig) != dark && (wb == null || !wb.isDirty())) recreate();
+        if (DarkMode.followsSystem(saved) && systemDark(newConfig) != dark && (wb == null || !wb.isDirty()) && (edit == null || !edit.canUndo())) recreate();
     }
 
     @Override
@@ -1088,6 +1090,7 @@ public class MainActivity extends Activity implements GridView.Listener {
      * a new sheet. Null blocks are left out.
      */
     private void addWordPages(List<View> blocks, boolean[] breaks, DocxReader.Page page) {
+        wordViews = blocks;
         int[] pad = wordPad(page);
         for (int[] range : WordLayout.pageRanges(breaks)) {
             LinearLayout sheet = new LinearLayout(this);
@@ -1520,7 +1523,7 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** The replace row shows only in edit mode, and only while the search row is open. */
     private void updateReplaceRow() {
-        boolean show = mode.isEditing() && searchRow.getVisibility() == View.VISIBLE;
+        boolean show = edit == null && mode.isEditing() && searchRow.getVisibility() == View.VISIBLE;
         replaceRow.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
@@ -1617,7 +1620,7 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** Opens or closes the search row. Opening it puts the keyboard on the search box. */
     private void toggleSearch() {
-        if (wb == null) return;
+        if (wb == null && edit == null) return;
         if (searchRow.getVisibility() == View.VISIBLE) {
             searchRow.setVisibility(View.GONE);
             searchBox.clearFocus();
@@ -1635,6 +1638,10 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** Moves the selection to the next cell in this sheet that holds the searched text, wrapping at the end. */
     private void findNext() {
+        if (edit != null) {
+            findInWord(true);
+            return;
+        }
         if (wb == null) return;
         String q = searchBox.getText().toString();
         if (q.trim().isEmpty()) {
@@ -1652,6 +1659,10 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** Moves the selection to the previous cell in this sheet that holds the searched text, wrapping at the start. */
     private void findPrevious() {
+        if (edit != null) {
+            findInWord(false);
+            return;
+        }
         if (wb == null) return;
         String q = searchBox.getText().toString();
         if (q.trim().isEmpty()) {
@@ -3836,7 +3847,7 @@ public class MainActivity extends Activity implements GridView.Listener {
      */
     private void toggleDark() {
         if (toolsSheet != null) toolsSheet.dismiss();
-        if (wb != null && wb.isDirty()) {
+        if ((wb != null && wb.isDirty()) || (edit != null && edit.canUndo())) {
             Toast.makeText(this, "احفظ النسخة أولا، ثم غيّر الوضع", Toast.LENGTH_LONG).show();
             return;
         }
@@ -4359,6 +4370,15 @@ public class MainActivity extends Activity implements GridView.Listener {
             case ALIGN_LEFT: return () -> formatWord(DocxEdit.Format.ALIGN_LEFT);
             case ALIGN_CENTER: return () -> formatWord(DocxEdit.Format.ALIGN_CENTER);
             case ALIGN_RIGHT: return () -> formatWord(DocxEdit.Format.ALIGN_RIGHT);
+            case FONT_SIZE_UP: return () -> changeWordSize(true);
+            case FONT_SIZE_DOWN: return () -> changeWordSize(false);
+            case FILL_COLOUR: return this::pickWordFill;
+            case BORDER_ALL: return () -> runWordEdit((b, r, c) -> edit.applyBorders(b, r, c));
+            case MERGE: return this::mergeWordCells;
+            case VIEW_SEARCH: return this::toggleSearch;
+            case VIEW_GO_TO: return this::pickWordGoTo;
+            case VIEW_DARK_MODE: return this::toggleDark;
+            case VIEW_ROTATE: return this::toggleRotate;
             case VIEW_FULL_SCREEN: return this::toggleFullScreen;
             default: return () -> { };
         }
@@ -4402,6 +4422,160 @@ public class MainActivity extends Activity implements GridView.Listener {
         } catch (IndexOutOfBoundsException e) {
             showWordError("لا يمكن تعديل هذه الخلية هنا.");
         }
+    }
+
+    /** Runs one edit on the paragraph or cell last taken, in the copy, and redraws the view. Asks for a pick when there is none. */
+    private void runWordEdit(WordEdit w) {
+        if (edit == null) return;
+        if (!WordBar.hasTarget(wordTarget)) {
+            Toast.makeText(this, WordBar.PICK_FIRST, Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            w.run(wordTarget.block(), wordTarget.row(), wordTarget.col());
+            wordChanged();
+        } catch (DocxEdit.EditException e) {
+            showWordError(e.getMessage());
+        } catch (IndexOutOfBoundsException e) {
+            showWordError("لا يمكن تعديل هذه الخلية هنا.");
+        }
+    }
+
+    /** One edit of the copy at a block, and a row and column (negative for a paragraph). */
+    private interface WordEdit {
+        void run(int block, int row, int col) throws DocxEdit.EditException;
+    }
+
+    /** One step bigger or smaller for the text of the paragraph or cell last taken. */
+    private void changeWordSize(final boolean bigger) {
+        runWordEdit((b, r, c) -> edit.changeFontSize(b, r, c, bigger, wordBaseHalfPt(b)));
+    }
+
+    /** The size the view shows for a paragraph of the copy, in half points: the file's size, else 11 points. */
+    private int wordBaseHalfPt(int block) {
+        boolean same = docx != null && edit != null && docx.blocks.size() == edit.blockCount();
+        if (same && block >= 0 && block < docx.blocks.size() && docx.blocks.get(block).sizeHalfPt > 0) {
+            return docx.blocks.get(block).sizeHalfPt;
+        }
+        return 22;
+    }
+
+    /** Asks for one of the fill colours from the sheet's list and shades the paragraph or cell last taken. */
+    private void pickWordFill() {
+        if (edit == null) return;
+        if (!WordBar.hasTarget(wordTarget)) {
+            Toast.makeText(this, WordBar.PICK_FIRST, Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("لون التعبئة")
+                .setItems(ScreenLooks.FILL_NAMES, (d, which) -> {
+                    final String hex = which == 0 ? null
+                            : String.format(Locale.ROOT, "%06X", ScreenLooks.FILL_COLOURS[which] & 0xFFFFFF);
+                    runWordEdit((b, r, c) -> edit.applyFill(b, r, c, hex));
+                })
+                .show();
+    }
+
+    /** Merges the cell last taken with the cell after it in its row. Needs a cell, not a paragraph. */
+    private void mergeWordCells() {
+        if (edit == null) return;
+        if (!WordBar.hasTarget(wordTarget)) {
+            Toast.makeText(this, WordBar.PICK_FIRST, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!WordBar.isCell(wordTarget)) {
+            showWordError("اختر خلية من الجدول أولا، ثم ادمجها مع التي بعدها.");
+            return;
+        }
+        runWordEdit((b, r, c) -> edit.mergeWithNext(b, r, c));
+    }
+
+    /** Asks for a paragraph or table number of the copy and moves the view and the cursor to it. */
+    private void pickWordGoTo() {
+        if (edit == null) return;
+        final int n = edit.blockCount();
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setHint("1 - " + n);
+        new AlertDialog.Builder(this)
+                .setTitle("الانتقال إلى فقرة")
+                .setMessage("اكتب رقم الفقرة أو الجدول، من 1 إلى " + n)
+                .setView(input)
+                .setPositiveButton("انتقال", (d, which) -> {
+                    int no;
+                    try {
+                        no = Integer.parseInt(input.getText().toString().trim());
+                    } catch (NumberFormatException e) {
+                        no = 0;
+                    }
+                    if (no < 1 || no > n) {
+                        showWordError("اكتب رقما من 1 إلى " + n);
+                        return;
+                    }
+                    pickBlock(no - 1, -1, -1);
+                    scrollWordTo(no - 1);
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    /** Scrolls the Word view so the block is at the top of the screen. Does nothing for a block not shown. */
+    private void scrollWordTo(final int block) {
+        if (edit == null || wordViews == null || block < 0 || block >= wordViews.size()) return;
+        final View v = wordViews.get(block);
+        if (v == null) return;
+        wordScroll.post(() -> {
+            int y = 0;
+            View cur = v;
+            while (cur != null && cur != wordScroll) {
+                y += cur.getTop();
+                cur = cur.getParent() instanceof View ? (View) cur.getParent() : null;
+            }
+            wordScroll.smoothScrollTo(0, y);
+        });
+    }
+
+    /** Finds the next (or previous) paragraph or table cell of the copy with the searched text, from the one last taken. */
+    private void findInWord(boolean forward) {
+        String q = searchBox.getText().toString().trim();
+        if (q.isEmpty()) {
+            status.setText("اكتب ما تبحث عنه");
+            return;
+        }
+        String needle = q.toLowerCase(Locale.ROOT);
+        int n = edit.blockCount();
+        if (n == 0) {
+            status.setText("لم أجد هذا النص في الملف");
+            return;
+        }
+        int from = wordTarget.block() < 0 ? (forward ? -1 : n) : wordTarget.block();
+        for (int k = 1; k <= n; k++) {
+            int step = forward ? k : -k;
+            int i = (((from + step) % n) + n) % n;
+            if (wordBlockHas(i, needle)) {
+                pickBlock(i, -1, -1);
+                scrollWordTo(i);
+                status.setText("وجدت النص في الفقرة " + (i + 1));
+                return;
+            }
+        }
+        status.setText("لم أجد هذا النص في الملف");
+    }
+
+    /** True when a paragraph, or a cell of a table, of the copy holds the text (already in lower case). */
+    private boolean wordBlockHas(int i, String needle) {
+        try {
+            if (!edit.isTable(i)) return edit.paragraphText(i).toLowerCase(Locale.ROOT).contains(needle);
+            for (List<String> row : edit.tableRows(i)) {
+                for (String cell : row) {
+                    if (cell.toLowerCase(Locale.ROOT).contains(needle)) return true;
+                }
+            }
+        } catch (DocxEdit.EditException e) {
+            return false;
+        }
+        return false;
     }
 
     /** A label of a row, on the right of its row, not a control. */

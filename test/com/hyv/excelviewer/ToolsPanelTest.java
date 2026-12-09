@@ -132,18 +132,27 @@ public final class ToolsPanelTest {
                     c + " greyed: panel stays open and the reason is shown");
         }
 
-        // A Word file: Close, the Home tab and the controls the Word copy takes work; everything else is greyed with the Word reason.
+        // A Word file: Close, the Home tab and the controls the Word copy takes work; everything else is greyed.
         // The picture, table, blank page and page break on the Insert tab work; the other Word Insert items say they come later.
+        // Wrap and the sheet-only View items (freeze, grid, headings) stay greyed with their own reasons.
         for (Control c : Control.values()) {
             boolean ok = c == Control.CLOSE || c == Control.TAB_HOME || c == Control.WORD_PICTURE || c == Control.WORD_TABLE
                     || c == Control.WORD_BLANK_PAGE || c == Control.WORD_PAGE_BREAK || c == Control.BOLD || c == Control.ITALIC
                     || c == Control.UNDERLINE || c == Control.ALIGN_LEFT || c == Control.ALIGN_CENTER || c == Control.ALIGN_RIGHT
-                    || c == Control.VIEW_FULL_SCREEN;
+                    || c == Control.FONT_SIZE_UP || c == Control.FONT_SIZE_DOWN || c == Control.FILL_COLOUR
+                    || c == Control.BORDER_ALL || c == Control.MERGE || c == Control.VIEW_SEARCH || c == Control.VIEW_GO_TO
+                    || c == Control.VIEW_DARK_MODE || c == Control.VIEW_ROTATE || c == Control.VIEW_FULL_SCREEN;
             check(ToolsPanel.supportedFor(c, true) == ok, c + " for a Word file: " + (ok ? "works" : "greyed"));
             check(ToolsPanel.reasonFor(c, true).isEmpty() == ok, c + " for a Word file: reason only when greyed");
-            check(!ToolsPanel.closesOnPickFor(c, true), c + " never closes the panel for a Word file");
+            check(ToolsPanel.closesOnPickFor(c, true) == (c == Control.VIEW_ROTATE),
+                    c + " closes the panel for a Word file only when it is rotation");
         }
         check(ToolsPanel.reasonFor(Control.STRIKE, true).equals(ToolsPanel.WORD_REASON), "Word reason is shown for a greyed control");
+        check(ToolsPanel.reasonFor(Control.WRAP, true).equals(ToolsPanel.WORD_WRAP_REASON), "wrap says Word already wraps");
+        for (Control c : new Control[]{Control.VIEW_FREEZE, Control.VIEW_HIDE_GRID, Control.VIEW_HIDE_HEADINGS}) {
+            check(ToolsPanel.reasonFor(c, true).equals(ToolsPanel.WORD_SHEET_REASON), c + " says it is for sheets");
+        }
+        check(ToolsPanel.closesOnPickFor(Control.VIEW_ROTATE, true), "rotation for Word closes the panel before the turn");
         for (Control c : new Control[]{Control.WORD_TEXTBOX,
                 Control.WORD_PAGE_NUMBER, Control.WORD_HEADER_FOOTER, Control.WORD_FOOTNOTE, Control.WORD_ENDNOTE,
                 Control.WORD_SHAPE, Control.WORD_NOTES}) {

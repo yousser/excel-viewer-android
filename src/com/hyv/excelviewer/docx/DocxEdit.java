@@ -541,6 +541,229 @@ public final class DocxEdit {
             "sz", "szCs", "highlight", "u", "effect", "bdr", "shd", "fitText", "vertAlign", "rtl", "cs", "em", "lang",
             "eastAsianLayout", "specVanish", "oMath");
 
+    // ---- Size, fill, borders and merge -------------------------------------------------------------------
+
+    /** Font sizes are in half points (Word's sz mark): one step is 2 points, and sizes stay between 6 and 72 points. */
+    public static final int SIZE_STEP_HALF_PT = 4;
+    public static final int MIN_SIZE_HALF_PT = 12;
+    public static final int MAX_SIZE_HALF_PT = 144;
+    public static final String MSG_MERGE_LAST = "لا توجد خلية بعد هذه في الصف لدمجها معها.";
+    public static final String MSG_MERGE_NEXT = "الخلية التي بعدها فيها نص أو صورة، امسحها أولا ثم ادمجها.";
+    public static final String MSG_MERGE_VERTICAL = "هذه الخلية أو التي بعدها مدمجة عموديا، لا يمكن دمجها هنا.";
+
+    private static final List<String> TCPR_ORDER = java.util.Arrays.asList(
+            "cnfStyle", "tcW", "gridSpan", "hMerge", "vMerge", "tcBorders", "shd", "noWrap", "tcMar",
+            "textDirection", "tcFitText", "vAlign", "hideMark");
+    private static final List<String> SIDES = java.util.Arrays.asList("top", "left", "bottom", "right");
+
+    /**
+     * Makes the text one step bigger or smaller: of the paragraph at block i, or of every paragraph of the cell at
+     * (row, col) when row and col are not negative. A run without its own size starts from baseHalfPt, the size the
+     * view shows. Sizes stay between the smallest and the largest allowed. Undoable; the text is not changed.
+     */
+    public void changeFontSize(int block, int row, int col, boolean bigger, int baseHalfPt) throws EditException {
+        List<Element> ps = paragraphsOf(block, row, col);
+        int step = bigger ? SIZE_STEP_HALF_PT : -SIZE_STEP_HALF_PT;
+        List<List<Node>> before = snapshot(ps);
+        for (Element p : ps) {
+            Element pPr = propsOf(p, false);
+            Element markPr = childNamedIn(pPr, "rPr");
+            if (markPr == null) {
+                markPr = element("rPr");
+                insertInOrder(pPr, markPr, PPR_ORDER);
+            }
+            setSize(markPr, halfPtOf(markPr, baseHalfPt), step);
+            for (Element r : childrenNamed(p, "r")) {
+                Element rPr = childNamedIn(r, "rPr");
+                if (rPr == null) {
+                    rPr = element("rPr");
+                    r.insertBefore(rPr, r.getFirstChild());
+                }
+                setSize(rPr, halfPtOf(rPr, baseHalfPt), step);
+            }
+        }
+        push(() -> restore(ps, before));
+        rebuildBlocks();
+    }
+
+    /** The size of the text in half points, from its own mark or from the given size when it has none. */
+    private int halfPtOf(Element rPr, int fallback) {
+        Element sz = childNamedIn(rPr, "sz");
+        if (sz == null) return fallback;
+        try {
+            return Integer.parseInt(sz.getAttributeNS(W_NS, "val"));
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    /** Sets the size of a run one step on from the current one, both for Latin and for the complex script. */
+    private void setSize(Element rPr, int current, int step) {
+        int next = Math.max(MIN_SIZE_HALF_PT, Math.min(MAX_SIZE_HALF_PT, current + step));
+        for (String tag : new String[] {"sz", "szCs"}) {
+            removeChildrenNamed(rPr, tag);
+            Element el = element(tag);
+            el.setAttributeNS(W_NS, prefix + ":val", String.valueOf(next));
+            insertInOrder(rPr, el, RPR_ORDER);
+        }
+    }
+
+    /**
+     * Fills the paragraph at block i, or the cell at (row, col) of table i, with one colour given as six hex digits.
+     * A null colour takes the fill away. Undoable; the text is not changed.
+     */
+    public void applyFill(int block, int row, int col, String hex) throws EditException {
+        boolean cell = row >= 0 && col >= 0;
+        Element target = cell ? cell(block, row, col) : paragraph(block);
+        List<Node> before = cloneChildren(target);
+        Element pr = propsOf(target, cell);
+        removeChildrenNamed(pr, "shd");
+        if (hex != null) {
+            Element shd = element("shd");
+            shd.setAttributeNS(W_NS, prefix + ":val", "clear");
+            shd.setAttributeNS(W_NS, prefix + ":color", "auto");
+            shd.setAttributeNS(W_NS, prefix + ":fill", hex);
+            insertInOrder(pr, shd, cell ? TCPR_ORDER : PPR_ORDER);
+        }
+        push(() -> restore(target, before));
+        rebuildBlocks();
+    }
+
+    /**
+     * Puts a thin black line on all four sides of the paragraph at block i, or of the cell at (row, col) of table i.
+     * The lines replace any border the target had. Undoable; the text is not changed.
+     */
+    public void applyBorders(int block, int row, int col) throws EditException {
+        boolean cell = row >= 0 && col >= 0;
+        Element target = cell ? cell(block, row, col) : paragraph(block);
+        List<Node> before = cloneChildren(target);
+        Element pr = propsOf(target, cell);
+        String tag = cell ? "tcBorders" : "pBdr";
+        removeChildrenNamed(pr, tag);
+        Element borders = element(tag);
+        for (String side : SIDES) {
+            Element line = element(side);
+            line.setAttributeNS(W_NS, prefix + ":val", "single");
+            line.setAttributeNS(W_NS, prefix + ":sz", "4");
+            line.setAttributeNS(W_NS, prefix + ":space", "0");
+            line.setAttributeNS(W_NS, prefix + ":color", "000000");
+            borders.appendChild(line);
+        }
+        insertInOrder(pr, borders, cell ? TCPR_ORDER : PPR_ORDER);
+        push(() -> restore(target, before));
+        rebuildBlocks();
+    }
+
+    /**
+     * Merges the cell at (row, col) of table t with the cell after it in the same row, so the merged cell spans both
+     * columns. The cell after must be empty and hold no picture, so no text is moved or lost; cells merged up and down
+     * are refused. Undoable.
+     */
+    public void mergeWithNext(int t, int r, int c) throws EditException {
+        Element tr = row(table(t), r);
+        List<Element> cells = childrenNamed(tr, "tc");
+        if (c < 0 || c >= cells.size()) throw new EditException(MSG_NO_EDIT_HERE);
+        if (c + 1 >= cells.size()) throw new EditException(MSG_MERGE_LAST);
+        Element a = cells.get(c);
+        Element b = cells.get(c + 1);
+        if (containsNamed(a, "vMerge") || containsNamed(b, "vMerge")) throw new EditException(MSG_MERGE_VERTICAL);
+        StringBuilder text = new StringBuilder();
+        appendText(b, text);
+        if (blockedIn(b) != null || text.toString().trim().length() > 0) throw new EditException(MSG_MERGE_NEXT);
+        List<Node> rowBefore = new ArrayList<>();
+        for (Node n = tr.getFirstChild(); n != null; n = n.getNextSibling()) rowBefore.add(n);
+        Element tcPr = propsOf(a, true);
+        List<Node> cellBefore = cloneChildren(tcPr);
+        int wa = twipsOf(a);
+        int wb = twipsOf(b);
+        removeChildrenNamed(tcPr, "gridSpan");
+        Element span = element("gridSpan");
+        span.setAttributeNS(W_NS, prefix + ":val", String.valueOf(spanOf(a) + spanOf(b)));
+        insertInOrder(tcPr, span, TCPR_ORDER);
+        if (wa > 0 && wb > 0) {
+            removeChildrenNamed(tcPr, "tcW");
+            Element w = element("tcW");
+            w.setAttributeNS(W_NS, prefix + ":w", String.valueOf(wa + wb));
+            w.setAttributeNS(W_NS, prefix + ":type", "dxa");
+            insertInOrder(tcPr, w, TCPR_ORDER);
+        }
+        tr.removeChild(b);
+        push(() -> {
+            takeChildren(tr);
+            putChildren(tr, rowBefore);
+            restore(tcPr, cellBefore);
+        });
+        rebuildBlocks();
+    }
+
+    /** The paragraphs an edit of one paragraph or of one cell works on. */
+    private List<Element> paragraphsOf(int block, int row, int col) throws EditException {
+        List<Element> ps = new ArrayList<>();
+        if (row < 0 || col < 0) {
+            ps.add(paragraph(block));
+        } else {
+            ps.addAll(childrenNamed(cell(block, row, col), "p"));
+        }
+        if (ps.isEmpty()) throw new EditException(MSG_NO_EDIT_HERE);
+        return ps;
+    }
+
+    /** The paragraph or cell properties of an element, made first among its children when it has none yet. */
+    private Element propsOf(Element e, boolean cell) {
+        String tag = cell ? "tcPr" : "pPr";
+        Element pr = childNamedIn(e, tag);
+        if (pr == null) {
+            pr = element(tag);
+            e.insertBefore(pr, e.getFirstChild());
+        }
+        return pr;
+    }
+
+    private static List<Node> cloneChildren(Element e) {
+        List<Node> copy = new ArrayList<>();
+        for (Node n = e.getFirstChild(); n != null; n = n.getNextSibling()) copy.add(n.cloneNode(true));
+        return copy;
+    }
+
+    private static List<List<Node>> snapshot(List<Element> es) {
+        List<List<Node>> out = new ArrayList<>();
+        for (Element e : es) out.add(cloneChildren(e));
+        return out;
+    }
+
+    private static void restore(List<Element> es, List<List<Node>> copies) {
+        for (int k = 0; k < es.size(); k++) restore(es.get(k), copies.get(k));
+    }
+
+    private static void restore(Element e, List<Node> copy) {
+        takeChildren(e);
+        putChildren(e, copy);
+    }
+
+    /** How many grid columns a cell spans: its gridSpan mark, or one. */
+    private static int spanOf(Element tc) {
+        Element pr = childNamedIn(tc, "tcPr");
+        Element gs = pr == null ? null : childNamedIn(pr, "gridSpan");
+        if (gs == null) return 1;
+        try {
+            return Math.max(1, Integer.parseInt(gs.getAttributeNS(W_NS, "val")));
+        } catch (NumberFormatException e) {
+            return 1;
+        }
+    }
+
+    /** The width of a cell in twips when the file gives it in twips, else zero. */
+    private static int twipsOf(Element tc) {
+        Element pr = childNamedIn(tc, "tcPr");
+        Element w = pr == null ? null : childNamedIn(pr, "tcW");
+        if (w == null || !"dxa".equals(w.getAttributeNS(W_NS, "type"))) return 0;
+        try {
+            return Integer.parseInt(w.getAttributeNS(W_NS, "w"));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
     public boolean canUndo() {
         return !undoSteps.isEmpty();
     }

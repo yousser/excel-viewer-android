@@ -122,20 +122,27 @@ public final class ToolsPanel {
 
     /**
      * True when the app can do the control for the open file. For a Word file only the controls the Word copy can take
-     * work (picture, table, blank page, page break, bold, italic, underline, alignment, full screen), plus closing and the
-     * Home tab; every other control is greyed out there, whatever the sheet rules say.
+     * work (picture, table, blank page, page break, bold, italic, underline, alignment, font size, fill, borders, merge,
+     * search, go to a paragraph, full screen, dark mode, rotation), plus closing and the Home tab; every other control is
+     * greyed out there, whatever the sheet rules say.
      */
     public static boolean supportedFor(Control c, boolean word) {
         if (!word) return supported(c);
         switch (c) {
             case CLOSE: case TAB_HOME: case WORD_PICTURE: case WORD_TABLE: case WORD_BLANK_PAGE: case WORD_PAGE_BREAK:
             case BOLD: case ITALIC: case UNDERLINE: case ALIGN_LEFT: case ALIGN_CENTER: case ALIGN_RIGHT:
+            case FONT_SIZE_UP: case FONT_SIZE_DOWN: case FILL_COLOUR: case BORDER_ALL: case MERGE:
+            case VIEW_SEARCH: case VIEW_GO_TO: case VIEW_DARK_MODE: case VIEW_ROTATE:
             case VIEW_FULL_SCREEN:
                 return true;
             default:
                 return false;
         }
     }
+
+    /** The line shown for a sheet-only View or Home item greyed for a Word file, with its own reason. */
+    public static final String WORD_WRAP_REASON = "ملفات وورد تلتف فيها الكلمات والأسطر تلقائيا، فلا حاجة لهذا الأمر";
+    public static final String WORD_SHEET_REASON = "هذا الأمر خاص بجداول البيانات، ولا يعمل في ملفات وورد";
 
     /** The line shown for an Insert item of a Word file that is not built yet. */
     public static final String WORD_LATER = "ستأتي لاحقا";
@@ -154,7 +161,12 @@ public final class ToolsPanel {
     /** The line shown when a greyed control is tapped, for the open file: the Word reason for a Word file. */
     public static String reasonFor(Control c, boolean word) {
         if (supportedFor(c, word)) return "";
-        if (word) return isWordLater(c) ? WORD_LATER : WORD_REASON;
+        if (word) {
+            if (isWordLater(c)) return WORD_LATER;
+            if (c == Control.WRAP) return WORD_WRAP_REASON;
+            if (c == Control.VIEW_FREEZE || c == Control.VIEW_HIDE_GRID || c == Control.VIEW_HIDE_HEADINGS) return WORD_SHEET_REASON;
+            return WORD_REASON;
+        }
         return reason(c);
     }
 
