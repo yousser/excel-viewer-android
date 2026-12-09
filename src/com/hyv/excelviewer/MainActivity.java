@@ -26,7 +26,18 @@ import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.Layout;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextWatcher;
+import android.text.style.BackgroundColorSpan;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.LeadingMarginSpan;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StrikethroughSpan;
+import android.text.style.StyleSpan;
+import android.text.style.TypefaceSpan;
+import android.text.style.UnderlineSpan;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.util.TypedValue;
@@ -53,6 +64,7 @@ import android.widget.Toast;
 import com.hyv.excelviewer.docx.DocxEdit;
 import com.hyv.excelviewer.docx.DocxImages;
 import com.hyv.excelviewer.docx.DocxReader;
+import com.hyv.excelviewer.docx.WordFormat;
 import com.hyv.excelviewer.xlsx.CellFormat;
 import com.hyv.excelviewer.xlsx.CellReplace;
 import com.hyv.excelviewer.xlsx.CellSearch;
@@ -81,6 +93,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** One screen: a top bar, sheet tabs, a value bar, the grid, and a floating bar with screen-only looks. */
 public class MainActivity extends Activity implements GridView.Listener {
@@ -1032,8 +1045,13 @@ public class MainActivity extends Activity implements GridView.Listener {
             sheet.setOrientation(LinearLayout.VERTICAL);
             sheet.setPaddingRelative(dp(pad[0]), dp(pad[1]), dp(pad[2]), dp(pad[3]));
             GradientDrawable paper = new GradientDrawable();
-            paper.setColor(tone(Color.WHITE));
-            paper.setStroke(dp(1), tone(RULE_GREY));
+            // The sheet is white unless the file gives its own page colour; the file's page border is drawn as its edge.
+            Integer pageColour = wordColour(page == null ? null : page.background);
+            paper.setColor(pageColour != null ? pageColour : tone(Color.WHITE));
+            Integer edge = wordColour(page == null ? null : page.borderColour);
+            int edgeDp = page == null || page.borderEighthPt <= 0 ? 1
+                    : Math.max(1, Math.min(4, Math.round(page.borderEighthPt / 8f)));
+            paper.setStroke(dp(edge != null ? edgeDp : 1), edge != null ? edge : tone(RULE_GREY));
             sheet.setBackground(paper);
             for (int i = range[0]; i < range[1] && i < blocks.size(); i++) {
                 View v = blocks.get(i);
@@ -1241,8 +1259,8 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** A paragraph of a Word file: headings are larger and bold; bold and italic are kept as in the file. */
     private TextView wordParagraph(String text, DocxReader.Block b) {
         TextView t = new TextView(this);
+        String body = text == null ? "" : text;
         String marker = b == null || b.listMarker == null || b.listMarker.isEmpty() ? "" : b.listMarker + "  ";
-        t.setText(marker + (text == null ? "" : text));
         int heading = b == null ? 0 : b.heading;
         float sp = b != null && b.sizeHalfPt > 0 ? b.sizeHalfPt / 2f : heading == 1 ? 24 : heading == 2 ? 20 : heading == 3 ? 18 : 16;
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
@@ -1252,12 +1270,96 @@ public class MainActivity extends Activity implements GridView.Listener {
         int style = bold && italic ? Typeface.BOLD_ITALIC : bold ? Typeface.BOLD : italic ? Typeface.ITALIC : Typeface.NORMAL;
         t.setTypeface(Typeface.DEFAULT, style);
         t.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
-        int align = b == null ? 0 : b.align;
-        t.setTextAlignment(align == 1 ? View.TEXT_ALIGNMENT_CENTER
-                : align == 2 ? View.TEXT_ALIGNMENT_VIEW_END : View.TEXT_ALIGNMENT_VIEW_START);
-        int indent = b == null ? 0 : WordLayout.twipsToDp(b.indentTw, 0, 240);
-        t.setPaddingRelative(dp(indent), dp(6), 0, dp(6));
+        Map<String, String> para = b == null || b.para == null ? Collections.<String, String>emptyMap() : b.para;
+        int align = b == null ? WordFormat.LEFT : b.align;
+        if (align == WordFormat.CENTER) {
+            t.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        } else if (align == WordFormat.RIGHT) {
+            t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_END);
+        } else {
+            t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        }
+        if (align == WordFormat.JUSTIFY && Build.VERSION.SDK_INT >= 26) {
+            t.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD);
+        }
+
+        // Indents: the left indent is the padding; a first line indent or hanging indent is a leading margin on the
+        // first line (or on the lines after it, for a hanging indent). The right indent is the end padding.
+        int leftTw = WordFormat.twips(para, WordFormat.IND_LEFT, 0, 4000, 0);
+        int rightTw = WordFormat.twips(para, WordFormat.IND_RIGHT, 0, 4000, 0);
+        int firstTw = WordFormat.twips(para, WordFormat.IND_FIRST, -4000, 4000, 0);
+        int leftDp = WordLayout.twipsToDp(leftTw, 0, 240);
+        int hangDp = firstTw < 0 ? WordLayout.twipsToDp(-firstTw, 0, 240) : 0;
+        int startDp = Math.max(0, leftDp - hangDp);
+        int restDp = leftDp - startDp;
+        int firstDp = firstTw > 0 ? WordLayout.twipsToDp(firstTw, 0, 240) : 0;
+        int rightDp = WordLayout.twipsToDp(rightTw, 0, 240);
+
+        // Spacing before and after: the file's values, or a small gap when the file sets none.
+        int beforeTw = WordFormat.twips(para, WordFormat.BEFORE, 0, 20000, -1);
+        int afterTw = WordFormat.twips(para, WordFormat.AFTER, 0, 20000, -1);
+        int beforeDp = beforeTw < 0 ? 6 : WordLayout.twipsToDp(beforeTw, 0, 240);
+        int afterDp = afterTw < 0 ? 6 : WordLayout.twipsToDp(afterTw, 0, 240);
+        t.setPaddingRelative(dp(startDp), dp(beforeDp), dp(rightDp), dp(afterDp));
+        int lineTw = WordFormat.twips(para, WordFormat.LINE, 0, 10000, 0);
+        t.setLineSpacing(0f, WordFormat.lineMultiple(lineTw, para.get(WordFormat.LINE_RULE), b == null ? 0 : b.sizeHalfPt));
+        Integer shade = wordColour(para.get(WordFormat.SHADE));
+        if (shade != null) t.setBackgroundColor(shade);
+
+        // The runs: colour, highlight or shading, bold and italic, underline, strike, size, and font group. The runs
+        // belong to the text as the reader saw it, so they are only drawn while the text is unchanged.
+        SpannableString s = new SpannableString(marker + body);
+        int off = marker.length();
+        if (b != null && b.spans != null && body.equals(b.text)) {
+            for (DocxReader.Span run : b.spans) addRunSpans(s, off, run, sp);
+        }
+        if (firstTw != 0) {
+            s.setSpan(new LeadingMarginSpan.Standard(dp(firstDp), dp(restDp)), 0, s.length(),
+                    Spanned.SPAN_INCLUSIVE_INCLUSIVE);
+        }
+        t.setText(s);
         return t;
+    }
+
+    /** A six digit colour from the file as an Android colour, or null for none. Applied as the file gives it. */
+    private Integer wordColour(String hex) {
+        String h = WordFormat.hex(hex);
+        if (h == null) return null;
+        try {
+            return Color.parseColor("#" + h);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** Adds the formatting of one run of a paragraph to the text. Offsets are shifted by the list marker, if any. */
+    private void addRunSpans(SpannableString s, int off, DocxReader.Span run, float paraSp) {
+        int from = off + run.start;
+        int to = Math.min(s.length(), off + run.end);
+        if (from < off || from >= to) return;
+        Map<String, String> f = run.format;
+        int flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
+        Integer colour = wordColour(f.get(WordFormat.COLOR));
+        if (colour != null) s.setSpan(new ForegroundColorSpan(colour), from, to, flags);
+        Integer mark = wordColour(f.get(WordFormat.HIGHLIGHT));
+        if (mark == null) mark = wordColour(f.get(WordFormat.RUN_SHADE));
+        if (mark != null) s.setSpan(new BackgroundColorSpan(mark), from, to, flags);
+        boolean bold = WordFormat.flag(f, WordFormat.BOLD);
+        boolean italic = WordFormat.flag(f, WordFormat.ITALIC);
+        int st = bold && italic ? Typeface.BOLD_ITALIC : bold ? Typeface.BOLD : italic ? Typeface.ITALIC : Typeface.NORMAL;
+        s.setSpan(new StyleSpan(st), from, to, flags);
+        if (WordFormat.flag(f, WordFormat.UNDERLINE)) s.setSpan(new UnderlineSpan(), from, to, flags);
+        if (WordFormat.flag(f, WordFormat.STRIKE)) s.setSpan(new StrikethroughSpan(), from, to, flags);
+        int sz = WordFormat.twips(f, WordFormat.SIZE, 8, 144, 0);
+        if (sz > 0 && paraSp > 0) s.setSpan(new RelativeSizeSpan((sz / 2f) / paraSp), from, to, flags);
+        String font = f.get(WordFormat.FONT);
+        if ("mono".equals(font)) {
+            s.setSpan(new TypefaceSpan("monospace"), from, to, flags);
+        } else if ("serif".equals(font)) {
+            s.setSpan(new TypefaceSpan("serif"), from, to, flags);
+        } else if ("sans".equals(font)) {
+            s.setSpan(new TypefaceSpan("sans-serif"), from, to, flags);
+        }
     }
 
     /**
