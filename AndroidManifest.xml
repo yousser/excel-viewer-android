@@ -17,21 +17,28 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Open with: xlsx and docx. DEFAULT only; no BROWSABLE, so web pages cannot start the app with a file. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
             </intent-filter>
+            <!-- Some file apps send these files as a generic type; the file name ending decides. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" android:mimeType="application/octet-stream" android:pathPattern=".*\\.xlsx" />
+                <data android:scheme="content" android:mimeType="application/octet-stream" android:pathPattern=".*\\.docx" />
                 <data android:scheme="file" android:pathPattern=".*\\.xlsx" />
+                <data android:scheme="file" android:pathPattern=".*\\.docx" />
             </intent-filter>
+            <!-- Share: one file at a time, from another app's share sheet. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
             </intent-filter>
         </activity>
         <provider
