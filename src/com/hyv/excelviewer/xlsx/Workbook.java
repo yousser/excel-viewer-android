@@ -650,7 +650,13 @@ public final class Workbook {
                 nextCol = rc[1] + 1;
                 Cell cell = new Cell(rc[0], rc[1]);
                 cell.styleIdx = intAttr(ce, "s", 0);
-                readCellValue(cell, ce, sh);
+                try {
+                    readCellValue(cell, ce, sh);
+                } catch (RuntimeException ex) {
+                    // One bad value shows as an error in its own cell; the rest of the workbook still opens.
+                    cell.type = T_ERR;
+                    cell.text = "#VALUE!";
+                }
                 sh.cells.put(key(rc[0], rc[1]), cell);
                 sh.maxRow = Math.max(sh.maxRow, rc[0]);
                 sh.maxCol = Math.max(sh.maxCol, rc[1]);
@@ -720,6 +726,10 @@ public final class Workbook {
                     cell.type = T_NUM;
                     try {
                         cell.num = Double.parseDouble(v.trim());
+                        if (Double.isNaN(cell.num) || Double.isInfinite(cell.num)) {
+                            cell.type = T_ERR;
+                            cell.text = "#NUM!";
+                        }
                     } catch (NumberFormatException ex) {
                         cell.type = T_STR;
                         cell.text = v;
