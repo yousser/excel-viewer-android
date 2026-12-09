@@ -132,6 +132,19 @@ public final class ToolsPanelTest {
                     c + " greyed: panel stays open and the reason is shown");
         }
 
+        // A Word file is read only: only Close and the Home tab work; everything else is greyed with the Word reason.
+        for (Control c : Control.values()) {
+            boolean ok = c == Control.CLOSE || c == Control.TAB_HOME;
+            check(ToolsPanel.supportedFor(c, true) == ok, c + " for a Word file: " + (ok ? "works" : "greyed"));
+            check(ToolsPanel.reasonFor(c, true).isEmpty() == ok, c + " for a Word file: reason only when greyed");
+            check(!ToolsPanel.closesOnPickFor(c, true), c + " never closes the panel for a Word file");
+        }
+        check(ToolsPanel.reasonFor(Control.BOLD, true).equals(ToolsPanel.WORD_REASON), "Word reason is shown for a greyed control");
+        check(ToolsPanel.supportedFor(Control.BOLD, false) == ToolsPanel.supported(Control.BOLD), "sheet rules unchanged");
+        check(ToolsPanel.reasonFor(Control.DATA_RECALC, false).equals(ToolsPanel.reason(Control.DATA_RECALC)), "sheet reasons unchanged");
+        check(ToolsPanel.closesOnPickFor(Control.KEYBOARD, false) && ToolsPanel.closesOnPickFor(Control.VIEW_ROTATE, false),
+                "sheet keyboard and rotation still close the panel");
+
         System.out.println("ToolsPanelTest: " + failed + " failed");
         if (failed > 0) System.exit(1);
     }

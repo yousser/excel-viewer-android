@@ -110,6 +110,30 @@ public final class ToolsPanel {
         return supported(c) && (c == Control.KEYBOARD || c == Control.VIEW_ROTATE);
     }
 
+    /** The line shown when a control is greyed because the open file is a Word file, read only. */
+    public static final String WORD_REASON = "هذا ملف وورد مفتوح للقراءة فقط، وهذا الأمر لا يعمل معه";
+
+    /**
+     * True when the app can do the control for the open file. A Word file is read only, so only closing the
+     * panel and the Home tab work for it; every other control is greyed out there, whatever the sheet rules say.
+     */
+    public static boolean supportedFor(Control c, boolean word) {
+        if (!word) return supported(c);
+        return c == Control.CLOSE || c == Control.TAB_HOME;
+    }
+
+    /** The line shown when a greyed control is tapped, for the open file: the Word reason for a Word file. */
+    public static String reasonFor(Control c, boolean word) {
+        if (supportedFor(c, word)) return "";
+        if (word) return WORD_REASON;
+        return reason(c);
+    }
+
+    /** True when a tap closes the panel for the open file: only a supported keyboard or rotation pick does. */
+    public static boolean closesOnPickFor(Control c, boolean word) {
+        return supportedFor(c, word) && (c == Control.KEYBOARD || c == Control.VIEW_ROTATE);
+    }
+
     /** True when a tab can be opened: all four tabs open, the Home tab first. */
     public static boolean tabSupported(int index) {
         return index >= 0 && index < TABS.length;
