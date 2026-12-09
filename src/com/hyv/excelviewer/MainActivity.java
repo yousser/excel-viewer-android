@@ -50,6 +50,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.hyv.excelviewer.docx.DocxReader;
 import com.hyv.excelviewer.xlsx.CellFormat;
 import com.hyv.excelviewer.xlsx.CellReplace;
 import com.hyv.excelviewer.xlsx.CellSearch;
