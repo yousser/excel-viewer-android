@@ -91,10 +91,14 @@ public final class DocxReader {
         public final boolean pageBreakBefore;
         /** Table column widths in twips. Empty for a paragraph or when the file gives no grid. */
         public final List<Integer> columnWidthsTw;
+        /** The resolved paragraph formatting under the keys of WordFormat. Empty for a table. */
+        public final Map<String, String> para;
+        /** The runs of the paragraph with their own formatting, in order. Empty for a table. */
+        public final List<Span> spans;
 
         private Block(String text, int heading, boolean bold, boolean italic, List<List<String>> rows,
                 List<DocxImages.Picture> pictures, int align, int indentTw, int sizeHalfPt, String listMarker,
-                boolean pageBreakBefore, List<Integer> columnWidthsTw) {
+                boolean pageBreakBefore, List<Integer> columnWidthsTw, Map<String, String> para, List<Span> spans) {
             this.text = text;
             this.heading = heading;
             this.bold = bold;
@@ -107,6 +111,8 @@ public final class DocxReader {
             this.listMarker = listMarker;
             this.pageBreakBefore = pageBreakBefore;
             this.columnWidthsTw = columnWidthsTw;
+            this.para = para;
+            this.spans = spans;
         }
 
         static Block paragraph(String text, int heading, boolean bold, boolean italic) {
@@ -121,8 +127,16 @@ public final class DocxReader {
         static Block paragraph(String text, int heading, boolean bold, boolean italic,
                 List<DocxImages.Picture> pictures, int align, int indentTw, int sizeHalfPt, String listMarker,
                 boolean pageBreakBefore) {
+            return paragraph(text, heading, bold, italic, pictures, align, indentTw, sizeHalfPt, listMarker,
+                    pageBreakBefore, Collections.<String, String>emptyMap(), Collections.<Span>emptyList());
+        }
+
+        static Block paragraph(String text, int heading, boolean bold, boolean italic,
+                List<DocxImages.Picture> pictures, int align, int indentTw, int sizeHalfPt, String listMarker,
+                boolean pageBreakBefore, Map<String, String> para, List<Span> spans) {
             return new Block(text, heading, bold, italic, null, Collections.unmodifiableList(pictures), align,
-                    indentTw, sizeHalfPt, listMarker, pageBreakBefore, Collections.<Integer>emptyList());
+                    indentTw, sizeHalfPt, listMarker, pageBreakBefore, Collections.<Integer>emptyList(),
+                    Collections.unmodifiableMap(para), Collections.unmodifiableList(spans));
         }
 
         static Block table(List<List<String>> rows) {
@@ -132,7 +146,8 @@ public final class DocxReader {
         static Block table(List<List<String>> rows, List<Integer> widths, boolean pageBreakBefore) {
             return new Block(null, 0, false, false, Collections.unmodifiableList(rows),
                     Collections.<DocxImages.Picture>emptyList(), 0, 0, 0, null, pageBreakBefore,
-                    Collections.unmodifiableList(widths));
+                    Collections.unmodifiableList(widths), Collections.<String, String>emptyMap(),
+                    Collections.<Span>emptyList());
         }
 
         public boolean isTable() {
@@ -140,7 +155,25 @@ public final class DocxReader {
         }
     }
 
-    /** The size and margins of the page, in twips (1/20 of a point). Defaults are A4 with 2.5 cm margins. */
+    /** A run of a paragraph with its own formatting. Start and end are offsets in the paragraph text. */
+    public static final class Span {
+        public final int start;
+        public final int end;
+        /** The resolved run formatting under the keys of WordFormat. */
+        public final Map<String, String> format;
+
+        Span(int start, int end, Map<String, String> format) {
+            this.start = start;
+            this.end = end;
+            this.format = Collections.unmodifiableMap(format);
+        }
+    }
+
+    /**
+     * The size and margins of the page, in twips (1/20 of a point). Defaults are A4 with 2.5 cm margins. The
+     * background is the page colour of the file, as six hex digits, or null for none. The border colour and width
+     * (in eighths of a point) are from the page borders of the file; the width is 0 when there is no border.
+     */
     public static final class Page {
         public final int widthTw;
         public final int heightTw;
@@ -148,19 +181,26 @@ public final class DocxReader {
         public final int bottomTw;
         public final int leftTw;
         public final int rightTw;
+        public final String background;
+        public final String borderColour;
+        public final int borderEighthPt;
 
-        Page(int widthTw, int heightTw, int topTw, int bottomTw, int leftTw, int rightTw) {
+        Page(int widthTw, int heightTw, int topTw, int bottomTw, int leftTw, int rightTw, String background,
+                String borderColour, int borderEighthPt) {
             this.widthTw = widthTw;
             this.heightTw = heightTw;
             this.topTw = topTw;
             this.bottomTw = bottomTw;
             this.leftTw = leftTw;
             this.rightTw = rightTw;
+            this.background = background;
+            this.borderColour = borderColour;
+            this.borderEighthPt = borderEighthPt;
         }
 
         /** The page the reader uses when the file gives no size. */
         public static Page standard() {
-            return new Page(11906, 16838, 1440, 1440, 1440, 1440);
+            return new Page(11906, 16838, 1440, 1440, 1440, 1440, null, null, 0);
         }
     }
 
@@ -245,6 +285,7 @@ public final class DocxReader {
         byte[] doc = parts.get(DOCUMENT_PART);
         if (doc == null) throw new IOException(MSG_UNSUPPORTED);
         Map<String, Integer> levels = styleLevels(parts.get(STYLES_PART));
+        WordStyles formats = styleFormats(parts.get(STYLES_PART));
         ListNumbers numbers = new ListNumbers(numberings(parts.get(NUMBERING_PART)));
         Map<String, String> rels;
         try {
@@ -255,20 +296,22 @@ public final class DocxReader {
             rels = new HashMap<>();
         }
         Element body;
+        Element root;
         try {
             Document xml = parseXml(doc);
-            body = firstNamed(xml.getDocumentElement(), "body");
+            root = xml.getDocumentElement();
+            body = firstNamed(root, "body");
         } catch (RuntimeException ex) {
             throw new IOException(MSG_BROKEN, ex);
         }
         if (body == null) throw new IOException(MSG_BROKEN);
-        Walker w = new Walker(levels, rels, media, skipped, numbers);
+        Walker w = new Walker(levels, formats, rels, media, skipped, numbers);
         try {
             w.body(body);
         } catch (RuntimeException ex) {
             throw new IOException(MSG_BROKEN, ex);
         }
-        return new Content(w.blocks, w.truncated, pageOf(body));
+        return new Content(w.blocks, w.truncated, pageOf(body, root));
     }
 
     // ---- Reading the parts -------------------------------------------------------------------------------
@@ -343,10 +386,26 @@ public final class DocxReader {
     }
 
     /** The page size and margins. Missing or wrong values keep the standard page. */
-    private static Page pageOf(Element body) {
+    private static Page pageOf(Element body, Element root) {
         Page d = Page.standard();
+        Element bg = root == null ? null : firstNamed(root, "background");
+        String background = bg == null ? null : WordFormat.hex(attr(bg, "color"));
         Element sect = firstNamed(body, "sectPr");
-        if (sect == null) return d;
+        if (sect == null) return new Page(d.widthTw, d.heightTw, d.topTw, d.bottomTw, d.leftTw, d.rightTw,
+                background, null, 0);
+        String borderColour = null;
+        int borderEighths = 0;
+        Element borders = firstNamed(sect, "pgBorders");
+        if (borders != null) {
+            for (String side : new String[] {"top", "left", "bottom", "right"}) {
+                Element b = firstNamed(borders, side);
+                if (b == null || attr(b, "val") == null || "none".equals(attr(b, "val"))) continue;
+                String c = WordFormat.hex(attr(b, "color"));
+                borderColour = c != null ? c : "000000";
+                borderEighths = intOf(attr(b, "sz"), 2, 96, 4);
+                break;
+            }
+        }
         int w = d.widthTw;
         int h = d.heightTw;
         Element size = firstNamed(sect, "pgSz");
@@ -365,7 +424,143 @@ public final class DocxReader {
             l = intOf(attr(m, "left"), 0, 5000, l);
             r = intOf(attr(m, "right"), 0, 5000, r);
         }
-        return new Page(w, h, t, b, l, r);
+        return new Page(w, h, t, b, l, r, background, borderColour, borderEighths);
+    }
+
+    /**
+     * The resolved formatting rules of the styles part: the document defaults, and each paragraph and character style
+     * with the formatting it sets. A damaged part leaves the defaults empty, so the text keeps its plain form.
+     */
+    private static WordStyles styleFormats(byte[] styles) throws IOException {
+        Map<String, String> docPara = new HashMap<>();
+        Map<String, String> docRun = new HashMap<>();
+        List<WordStyles.Style> list = new ArrayList<>();
+        if (styles == null) return new WordStyles(docPara, docRun, list);
+        Document sd;
+        try {
+            sd = parseXml(styles);
+        } catch (IOException ex) {
+            if (MSG_UNSAFE.equals(ex.getMessage())) throw ex;
+            return new WordStyles(docPara, docRun, list);
+        }
+        Element root = sd.getDocumentElement();
+        Element defaults = root == null ? null : firstNamed(root, "docDefaults");
+        if (defaults != null) {
+            Element ppd = firstNamed(defaults, "pPrDefault");
+            docPara = paraProps(ppd == null ? null : firstNamed(ppd, "pPr"));
+            Element rpd = firstNamed(defaults, "rPrDefault");
+            docRun = runProps(rpd == null ? null : firstNamed(rpd, "rPr"));
+        }
+        org.w3c.dom.NodeList all = sd.getElementsByTagNameNS("*", "style");
+        for (int i = 0; i < all.getLength(); i++) {
+            Element s = (Element) all.item(i);
+            String id = attr(s, "styleId");
+            if (id == null) continue;
+            String type = attr(s, "type");
+            if (type == null) type = "paragraph";
+            Element based = firstNamed(s, "basedOn");
+            String basedOn = based == null ? null : attr(based, "val");
+            boolean isDefault = "1".equals(attr(s, "default")) || "true".equals(attr(s, "default"));
+            list.add(new WordStyles.Style(id, type, basedOn, isDefault, paraProps(firstNamed(s, "pPr")),
+                    runProps(firstNamed(s, "rPr"))));
+        }
+        return new WordStyles(docPara, docRun, list);
+    }
+
+    /** The paragraph formatting written in a paragraph properties element, under the keys of WordFormat. */
+    static Map<String, String> paraProps(Element pPr) {
+        Map<String, String> m = new HashMap<>();
+        if (pPr == null) return m;
+        boolean bidi = flagOn(pPr, "bidi");
+        if (firstNamed(pPr, "bidi") != null) m.put(WordFormat.BIDI, bidi ? WordFormat.ON : "0");
+        Element jc = firstNamed(pPr, "jc");
+        if (jc != null && attr(jc, "val") != null) m.put(WordFormat.JC, attr(jc, "val"));
+        Element sp = firstNamed(pPr, "spacing");
+        if (sp != null) {
+            putNum(m, WordFormat.BEFORE, attr(sp, "before"), 0, 20000);
+            putNum(m, WordFormat.AFTER, attr(sp, "after"), 0, 20000);
+            putNum(m, WordFormat.LINE, attr(sp, "line"), 0, 10000);
+            String rule = attr(sp, "lineRule");
+            if (rule != null) m.put(WordFormat.LINE_RULE, rule);
+        }
+        Element ind = firstNamed(pPr, "ind");
+        if (ind != null) {
+            // In a right-to-left paragraph "start" is the right side and "end" the left side.
+            String start = attr(ind, "start");
+            String end = attr(ind, "end");
+            String left = attr(ind, "left");
+            String right = attr(ind, "right");
+            if (left == null) left = bidi ? end : start;
+            if (right == null) right = bidi ? start : end;
+            putNum(m, WordFormat.IND_LEFT, left, 0, 4000);
+            putNum(m, WordFormat.IND_RIGHT, right, 0, 4000);
+            Integer hang = num(attr(ind, "hanging"), 0, 4000);
+            Integer first = num(attr(ind, "firstLine"), 0, 4000);
+            if (hang != null) {
+                m.put(WordFormat.IND_FIRST, Integer.toString(-hang));
+            } else if (first != null) {
+                m.put(WordFormat.IND_FIRST, Integer.toString(first));
+            }
+        }
+        Element shd = firstNamed(pPr, "shd");
+        String fill = shd == null ? null : WordFormat.hex(attr(shd, "fill"));
+        if (fill != null) m.put(WordFormat.SHADE, fill);
+        return m;
+    }
+
+    /** The run formatting written in a run properties element, under the keys of WordFormat. */
+    static Map<String, String> runProps(Element rPr) {
+        Map<String, String> m = new HashMap<>();
+        if (rPr == null) return m;
+        flagInto(m, WordFormat.BOLD, rPr, "b");
+        flagInto(m, WordFormat.ITALIC, rPr, "i");
+        flagInto(m, WordFormat.STRIKE, rPr, "strike");
+        Element u = firstNamed(rPr, "u");
+        if (u != null) {
+            String v = attr(u, "val");
+            m.put(WordFormat.UNDERLINE, "none".equals(v) ? "0" : WordFormat.ON);
+        }
+        Element c = firstNamed(rPr, "color");
+        String colour = c == null ? null : WordFormat.hex(attr(c, "val"));
+        if (colour != null) m.put(WordFormat.COLOR, colour);
+        Element hl = firstNamed(rPr, "highlight");
+        String high = hl == null ? null : WordFormat.highlight(attr(hl, "val"));
+        if (high != null) m.put(WordFormat.HIGHLIGHT, high);
+        Element shd = firstNamed(rPr, "shd");
+        String fill = shd == null ? null : WordFormat.hex(attr(shd, "fill"));
+        if (fill != null) m.put(WordFormat.RUN_SHADE, fill);
+        Element sz = firstNamed(rPr, "sz");
+        if (sz != null) putNum(m, WordFormat.SIZE, attr(sz, "val"), 8, 144);
+        Element fonts = firstNamed(rPr, "rFonts");
+        if (fonts != null) {
+            String name = attr(fonts, "ascii");
+            if (name == null) name = attr(fonts, "hAnsi");
+            if (name == null) name = attr(fonts, "cs");
+            String family = WordFormat.family(name);
+            if (family != null) m.put(WordFormat.FONT, family);
+        }
+        return m;
+    }
+
+    /** A flag written in run or paragraph properties: on when present without "0", off when written as "0". */
+    private static void flagInto(Map<String, String> m, String key, Element props, String name) {
+        if (firstNamed(props, name) != null) m.put(key, flagOn(props, name) ? WordFormat.ON : "0");
+    }
+
+    private static void putNum(Map<String, String> m, String key, String v, int min, int max) {
+        Integer n = num(v, min, max);
+        if (n != null) m.put(key, Integer.toString(n));
+    }
+
+    /** The whole number of a text in the range, or null when it is missing, not a number or out of range. */
+    private static Integer num(String v, int min, int max) {
+        if (v == null) return null;
+        try {
+            int n = Integer.parseInt(v.trim());
+            return n < min || n > max ? null : n;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     /** A whole number in a range, or the fallback when the text is missing, not a number or out of range. */
@@ -456,6 +651,7 @@ public final class DocxReader {
         int italicRuns;
         int sizeHalfPt;
         boolean pageBreak;
+        final List<Span> spans = new ArrayList<>();
 
         boolean bold() {
             return runs > 0 && boldRuns == runs;
@@ -481,9 +677,14 @@ public final class DocxReader {
         /** True when the next block starts a new page, after a page or section break. */
         private boolean breakNext = false;
 
-        Walker(Map<String, Integer> levels, Map<String, String> rels, Map<String, byte[]> media,
-                Set<String> skipped, ListNumbers numbers) {
+        /** The style id of the paragraph being read, for the runs in it. Null when it names none. */
+        private String paraStyle;
+        private final WordStyles formats;
+
+        Walker(Map<String, Integer> levels, WordStyles formats, Map<String, String> rels,
+                Map<String, byte[]> media, Set<String> skipped, ListNumbers numbers) {
             this.levels = levels;
+            this.formats = formats;
             this.rels = rels;
             this.media = media;
             this.skipped = skipped;
@@ -511,14 +712,17 @@ public final class DocxReader {
                 return;
             }
             paragraphs++;
+            Element pPr = firstNamed(p, "pPr");
+            paraStyle = styleIdOf(pPr);
             Acc acc = new Acc();
             collect(p, acc);
             String text = take(acc.text.toString());
-            Element pPr = firstNamed(p, "pPr");
+            Map<String, String> para = new HashMap<>(formats.paragraph(paraStyle));
+            para.putAll(paraProps(pPr));
             boolean brk = breakNext || (pPr != null && flagOn(pPr, "pageBreakBefore"));
             breakNext = acc.pageBreak || sectionBreak(pPr);
-            int align = alignOf(pPr);
-            int indent = intOf(indentAttr(pPr), 0, 4000, -1);
+            int align = WordFormat.align(para);
+            int indent = WordFormat.twips(para, WordFormat.IND_LEFT, 0, 4000, -1);
             String marker = null;
             Element numPr = pPr == null ? null : firstNamed(pPr, "numPr");
             Element numEl = numPr == null ? null : firstNamed(numPr, "numId");
@@ -530,7 +734,28 @@ public final class DocxReader {
                 if (indent < 0) indent = 720 * (level + 1);
             }
             blocks.add(Block.paragraph(text, headingOf(p), acc.bold(), acc.italic(), pictures(p), align,
-                    Math.max(0, indent), acc.sizeHalfPt, marker, brk));
+                    Math.max(0, indent), acc.sizeHalfPt, marker, brk, para, clip(acc.spans, text.length())));
+        }
+
+        /** The runs cut to the text that was kept, with neighbouring runs of the same formatting joined. */
+        private List<Span> clip(List<Span> spans, int length) {
+            List<Span> out = new ArrayList<>();
+            for (Span s : spans) {
+                int end = Math.min(s.end, length);
+                if (s.start >= end) continue;
+                int last = out.size() - 1;
+                if (last >= 0 && out.get(last).end == s.start && out.get(last).format.equals(s.format)) {
+                    out.set(last, new Span(out.get(last).start, end, s.format));
+                } else {
+                    out.add(new Span(s.start, end, s.format));
+                }
+            }
+            return out;
+        }
+
+        private String styleIdOf(Element pPr) {
+            Element st = pPr == null ? null : firstNamed(pPr, "pStyle");
+            return st == null ? null : attr(st, "val");
         }
 
         /** The pictures of a paragraph in order, each resolved to its media part or to a plain note. */
@@ -706,35 +931,17 @@ public final class DocxReader {
             collect(r, inner);
             if (inner.pageBreak) acc.pageBreak = true;
             if (inner.text.length() == 0) return;
-            acc.text.append(inner.text);
-            acc.runs++;
             Element rPr = firstNamed(r, "rPr");
-            if (acc.sizeHalfPt == 0 && rPr != null) {
-                Element sz = firstNamed(rPr, "sz");
-                if (sz != null) acc.sizeHalfPt = intOf(attr(sz, "val"), 8, 144, 0);
-            }
-            if (flagOn(rPr, "b")) acc.boldRuns++;
-            if (flagOn(rPr, "i")) acc.italicRuns++;
+            Element rs = rPr == null ? null : firstNamed(rPr, "rStyle");
+            Map<String, String> fmt = formats.run(paraStyle, rs == null ? null : attr(rs, "val"), runProps(rPr));
+            int start = acc.text.length();
+            acc.text.append(inner.text);
+            acc.spans.add(new Span(start, acc.text.length(), fmt));
+            acc.runs++;
+            if (acc.sizeHalfPt == 0) acc.sizeHalfPt = WordFormat.twips(fmt, WordFormat.SIZE, 8, 144, 0);
+            if (WordFormat.flag(fmt, WordFormat.BOLD)) acc.boldRuns++;
+            if (WordFormat.flag(fmt, WordFormat.ITALIC)) acc.italicRuns++;
         }
-    }
-
-    /** 0 left, 1 centred, 2 right, 3 justified, from the justification of a paragraph. */
-    private static int alignOf(Element pPr) {
-        Element jc = pPr == null ? null : firstNamed(pPr, "jc");
-        String v = jc == null ? null : attr(jc, "val");
-        if (v == null) return 0;
-        if (v.equals("center")) return 1;
-        if (v.equals("right") || v.equals("end")) return 2;
-        if (v.equals("both") || v.equals("distribute")) return 3;
-        return 0;
-    }
-
-    /** The left indent text of a paragraph, from its indent element. Null when the file gives none. */
-    private static String indentAttr(Element pPr) {
-        Element ind = pPr == null ? null : firstNamed(pPr, "ind");
-        if (ind == null) return null;
-        String v = attr(ind, "left");
-        return v != null ? v : attr(ind, "start");
     }
 
     /** True when the paragraph ends a section that starts a new page (a section that is not continuous). */

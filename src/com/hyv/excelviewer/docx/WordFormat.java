@@ -1,0 +1,168 @@
+package com.hyv.excelviewer.docx;
+
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * The keys and value rules of the formatting that the Word page view shows. The reader writes the formatting of each
+ * paragraph and run as text values under these keys, after styles are resolved (see WordStyles). The view turns the
+ * values into spans and spacing. Values are text so that a formatting set can be merged and tested without Android.
+ *
+ * Paragraph keys: JC, BEFORE, AFTER, LINE, LINE_RULE, IND_LEFT, IND_RIGHT, IND_FIRST, BIDI, SHADE. Run keys: BOLD,
+ * ITALIC, UNDERLINE, STRIKE, COLOR, HIGHLIGHT, RUN_SHADE, SIZE, FONT. Lengths are in twips (1/20 of a point). Flags
+ * are ON or absent. Colours are six hex digits without the sign.
+ */
+public final class WordFormat {
+    private WordFormat() {
+    }
+
+    public static final String JC = "jc";
+    public static final String BEFORE = "before";
+    public static final String AFTER = "after";
+    public static final String LINE = "line";
+    public static final String LINE_RULE = "lineRule";
+    public static final String IND_LEFT = "indLeft";
+    public static final String IND_RIGHT = "indRight";
+    /** The first line indent: positive for a first line indent, negative for a hanging indent. */
+    public static final String IND_FIRST = "indFirst";
+    public static final String BIDI = "bidi";
+    public static final String SHADE = "shade";
+
+    public static final String BOLD = "b";
+    public static final String ITALIC = "i";
+    public static final String UNDERLINE = "u";
+    public static final String STRIKE = "strike";
+    public static final String COLOR = "color";
+    public static final String HIGHLIGHT = "hl";
+    public static final String RUN_SHADE = "rshade";
+    /** The text size in half points. */
+    public static final String SIZE = "sz";
+    /** The font family group: "serif", "mono" or "sans". */
+    public static final String FONT = "font";
+
+    /** The value of a flag that is on. */
+    public static final String ON = "1";
+
+    /** Alignment codes used by the view: 0 left, 1 centred, 2 right, 3 justified. */
+    public static final int LEFT = 0;
+    public static final int CENTER = 1;
+    public static final int RIGHT = 2;
+    public static final int JUSTIFY = 3;
+
+    /**
+     * The alignment code of a paragraph. Left and right are taken as written. Start and end follow the reading
+     * direction: in a right-to-left paragraph start is on the right. A paragraph with no alignment starts on its
+     * start side.
+     */
+    public static int align(Map<String, String> para) {
+        boolean bidi = para != null && ON.equals(para.get(BIDI));
+        String jc = para == null ? null : para.get(JC);
+        if (jc == null) return bidi ? RIGHT : LEFT;
+        switch (jc) {
+            case "left":
+                return LEFT;
+            case "right":
+                return RIGHT;
+            case "center":
+                return CENTER;
+            case "both":
+            case "distribute":
+            case "thaiDistribute":
+            case "justify":
+                return JUSTIFY;
+            case "start":
+                return bidi ? RIGHT : LEFT;
+            case "end":
+                return bidi ? LEFT : RIGHT;
+            default:
+                return bidi ? RIGHT : LEFT;
+        }
+    }
+
+    /** True when the value is one of the flag values that mean on. Absent means off. */
+    public static boolean flag(Map<String, String> m, String key) {
+        return m != null && ON.equals(m.get(key));
+    }
+
+    /** A length in twips from the map, kept between the bounds. The default when the key is absent or wrong. */
+    public static int twips(Map<String, String> m, String key, int min, int max, int dflt) {
+        if (m == null) return dflt;
+        String v = m.get(key);
+        if (v == null) return dflt;
+        try {
+            int n = Integer.parseInt(v.trim());
+            return Math.max(min, Math.min(max, n));
+        } catch (NumberFormatException ex) {
+            return dflt;
+        }
+    }
+
+    /**
+     * The line spacing as a multiple of one line of text. Auto spacing is the file's multiple (240 is one line). Exact
+     * and at-least spacing are a rough multiple of the text size, since the view works in multiples. Kept between a
+     * half line and four lines.
+     */
+    public static float lineMultiple(int line, String rule, int sizeHalfPt) {
+        if (line <= 0) return 1f;
+        float m;
+        if (rule == null || "auto".equals(rule)) {
+            m = line / 240f;
+        } else {
+            int fontTw = sizeHalfPt > 0 ? sizeHalfPt * 10 : 220;
+            m = line / (fontTw * 1.2f);
+        }
+        return Math.max(0.5f, Math.min(4f, m));
+    }
+
+    /** A six digit hex colour in upper case, or null for "auto", an empty value or anything else. */
+    public static String hex(String v) {
+        if (v == null) return null;
+        String s = v.trim();
+        if (s.length() != 6) return null;
+        for (int i = 0; i < 6; i++) {
+            if (Character.digit(s.charAt(i), 16) < 0) return null;
+        }
+        return s.toUpperCase(Locale.ROOT);
+    }
+
+    /** The colour of a Word highlight name, or null for none and for names it does not know. */
+    public static String highlight(String name) {
+        if (name == null) return null;
+        switch (name) {
+            case "yellow": return "FFFF00";
+            case "green": return "00FF00";
+            case "cyan": return "00FFFF";
+            case "magenta": return "FF00FF";
+            case "blue": return "0000FF";
+            case "red": return "FF0000";
+            case "darkBlue": return "000080";
+            case "darkCyan": return "008080";
+            case "darkGreen": return "008000";
+            case "darkMagenta": return "800080";
+            case "darkRed": return "800000";
+            case "darkYellow": return "808000";
+            case "darkGray": return "808080";
+            case "lightGray": return "C0C0C0";
+            case "black": return "000000";
+            case "white": return "FFFFFF";
+            default: return null;
+        }
+    }
+
+    /**
+     * The font group of a font name: "mono" for fixed width fonts, "serif" for the common serif faces, and "sans" for
+     * the rest. Null when the name is empty. The phone may not have the named font, so only the group is kept.
+     */
+    public static String family(String name) {
+        if (name == null || name.trim().isEmpty()) return null;
+        String n = name.trim().toLowerCase(Locale.ROOT);
+        if (n.contains("courier") || n.contains("consolas") || n.contains("mono")) return "mono";
+        if (n.contains("sans")) return "sans";
+        String[] serif = {"times", "georgia", "cambria", "garamond", "palatino", "antiqua", "century", "constantia",
+            "bookman", "serif"};
+        for (String s : serif) {
+            if (n.contains(s)) return "serif";
+        }
+        return "sans";
+    }
+}
