@@ -613,7 +613,8 @@ public class MainActivity extends Activity implements GridView.Listener {
             if (onFailed != null) onFailed.run();
             return;
         }
-        final File dir = new File(getExternalFilesDir(null), "saved");
+        final File base = getExternalFilesDir(null) != null ? getExternalFilesDir(null) : getFilesDir();
+        final File dir = new File(base, "saved");
         final String name = copyName != null ? copyName
                 : "excel-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".xlsx";
         new Thread(() -> {
