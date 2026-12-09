@@ -50,6 +50,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.hyv.excelviewer.docx.DocxEdit;
 import com.hyv.excelviewer.docx.DocxReader;
 import com.hyv.excelviewer.xlsx.CellFormat;
 import com.hyv.excelviewer.xlsx.CellReplace;
@@ -88,7 +89,7 @@ public class MainActivity extends Activity implements GridView.Listener {
     private static final String DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     private static final String DOC_MIME = "application/msword";
     /** The one line in the tools panel of a Word file, on the Home and View tabs. */
-    private static final String WORD_PANEL_LABEL = "هذا ملف وورد مفتوح للقراءة فقط";
+    private static final String WORD_PANEL_LABEL = "هذا ملف وورد، والتعديل يتم في النسخة فقط";
     // The most bytes read from a picked file; a bigger file is refused.
     private static final int MAX_FILE_BYTES = 100 * 1024 * 1024;
     private static final int REQ_OPEN = 1, REQ_SAVE = 2, REQ_PDF = 3;
@@ -145,6 +146,8 @@ public class MainActivity extends Activity implements GridView.Listener {
     private long docxSize;
     private ScrollView wordScroll;
     private LinearLayout wordText, wordRow;
+    /** The editable copy of the open Word file; null when the file is shown read only. */
+    private DocxEdit edit;
     private View tabsBar, valueBar, checkBtn, shareBtn;
     private EditText startSearch;
     private LinearLayout startList, screen, floating;
@@ -293,7 +296,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         });
         root.addView(grid, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // A Word file is shown here instead of the grid: its text and tables, read only.
+        // A Word file is shown here instead of the grid: its text and tables; the copy can be edited.
         wordScroll = new ScrollView(this);
         wordScroll.setVisibility(View.GONE);
         wordText = new LinearLayout(this);
@@ -339,6 +342,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         wordRow.setOrientation(LinearLayout.HORIZONTAL);
         wordRow.setGravity(Gravity.CENTER_VERTICAL);
         wordRow.setVisibility(View.GONE);
+        addShare(wordRow, barItem("حفظ نسخة", iconFor(MenuRows.Action.EXPORT_COPY), tone(INK_TEXT), v -> exportFile()));
         addShare(wordRow, viewItem(BarButtons.Item.TOOLS));
         items.addView(wordRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
@@ -520,8 +524,35 @@ public class MainActivity extends Activity implements GridView.Listener {
         }).start();
     }
 
+    /**
+     * Saves the edited Word copy to a place the member picks, as a new .docx with today's date in its name.
+     * The original file is never written: the save screen refuses it, and only the copy's bytes go out.
+     */
+    private void exportWordCopy() {
+        if (edit == null) return;
+        try {
+            pendingSave = edit.toBytes();
+        } catch (IOException e) {
+            Toast.makeText(this, "تعذر تجهيز الملف للحفظ", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType(DOCX_MIME);
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        String base = displayName(openedUri);
+        int dot = base.lastIndexOf('.');
+        if (dot > 0) base = base.substring(0, dot);
+        i.putExtra(Intent.EXTRA_TITLE, base + "-" + today + ".docx");
+        startActivityForResult(i, REQ_SAVE);
+    }
+
     /** Saves a copy to a place the member picks. */
     private void exportFile() {
+        if (edit != null) {
+            exportWordCopy();
+            return;
+        }
         if (wb == null) return;
         saveEdit();
         try {
@@ -715,7 +746,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         }).start();
     }
 
-    /** Reads a Word file on the background thread, then shows it read only. Every path ends the busy state. */
+    /** Reads a Word file on the background thread, then shows it: editable as a copy when allowed, else read only. Every path ends the busy state. */
     private void openWord(final Uri uri, final byte[] bytes) {
         final DocxReader.Content c;
         try {
@@ -728,6 +759,16 @@ public class MainActivity extends Activity implements GridView.Listener {
             });
             return;
         }
+        // A copy that can be edited is made when the file allows it; otherwise the file stays read only and the reason is shown.
+        DocxEdit made = null;
+        String reason = null;
+        try {
+            made = DocxEdit.open(bytes);
+        } catch (IOException e) {
+            reason = e.getMessage();
+        }
+        final DocxEdit ed = made;
+        final String why = reason;
         ui.post(() -> {
             busy = false;
             saveEdit();
@@ -735,14 +776,19 @@ public class MainActivity extends Activity implements GridView.Listener {
                 Toast.makeText(this, "هناك تعديلات غير محفوظة في الملف المفتوح، احفظ نسخة منه أولا", Toast.LENGTH_LONG).show();
                 return;
             }
-            showWord(c, uri, bytes.length);
+            showWord(c, ed, uri, bytes.length);
+            if (why != null) Toast.makeText(this, why, Toast.LENGTH_LONG).show();
         });
     }
 
-    /** Shows a Word file read only: its text and tables take the grid's place; the sheet bars are hidden. */
-    private void showWord(DocxReader.Content c, Uri uri, long size) {
+    /**
+     * Shows a Word file: editable when ed is not null (the copy changes, the file does not), otherwise read only.
+     * Its text and tables take the grid's place; the sheet bars are hidden.
+     */
+    private void showWord(DocxReader.Content c, DocxEdit ed, Uri uri, long size) {
         wb = null;
         docx = c;
+        edit = ed;
         docxSize = size;
         openedUri = uri;
         loadedSheet = -1;
@@ -753,7 +799,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         mode.reset();
         searchRow.setVisibility(View.GONE);
         String shown = displayName(uri);
-        buildWordText(c, shown);
+        if (ed != null) renderWordEdit(shown); else buildWordText(c, shown);
         applyMode();
         updateReplaceRow();
         updateHistoryButtons();
@@ -771,16 +817,13 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** Cells drawn for a Word file's tables at most; the rest is cut and the note says so. */
     private static final int WORD_VIEW_CELLS = 20000;
 
+    /** Under the save-copy row of a Word file: the change goes to the copy only. */
+    private static final String WORD_COPY_NOTE = "التعديل يحدث في النسخة فقط، الملف الأصلي لا يتغير";
+
     /** Fills the Word view: the file name, then each paragraph and table as read. Nothing here can be edited. */
     private void buildWordText(DocxReader.Content c, String name) {
         wordText.removeAllViews();
-        TextView title = new TextView(this);
-        title.setText(name);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setTextColor(tone(INK_TEXT));
-        title.setPadding(0, 0, 0, dp(12));
-        wordText.addView(title);
+        wordText.addView(wordTitle(name));
         int cells = 0;
         boolean cut = c.truncated;
         for (DocxReader.Block b : c.blocks) {
@@ -792,7 +835,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             for (List<String> r : b.rows) cols = Math.max(cols, r.size());
             int fit = cols == 0 ? b.rows.size() : Math.min(b.rows.size(), Math.max(0, (WORD_VIEW_CELLS - cells) / cols));
             if (fit < b.rows.size()) cut = true;
-            wordText.addView(wordTable(b.rows.subList(0, fit), cols));
+            wordText.addView(wordTable(b.rows.subList(0, fit), cols, -1));
             cells += fit * cols;
             if (cut) break;
         }
@@ -804,6 +847,137 @@ public class MainActivity extends Activity implements GridView.Listener {
             note.setPadding(0, dp(12), 0, 0);
             wordText.addView(note);
         }
+    }
+
+    /** The file name at the top of the Word view. */
+    private TextView wordTitle(String name) {
+        TextView title = new TextView(this);
+        title.setText(name);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(tone(INK_TEXT));
+        title.setPadding(0, 0, 0, dp(12));
+        return title;
+    }
+
+    /** Fills the Word view from the editable copy. Tapping a paragraph or a cell opens its options. */
+    private void renderWordEdit(String name) {
+        wordText.removeAllViews();
+        wordText.addView(wordTitle(name));
+        if (edit == null) return;
+        for (int i = 0; i < edit.blockCount(); i++) {
+            if (!edit.isTable(i)) {
+                final int block = i;
+                String text;
+                try {
+                    text = edit.paragraphText(i);
+                } catch (DocxEdit.EditException e) {
+                    text = "";
+                }
+                TextView t = new TextView(this);
+                t.setText(text);
+                t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+                t.setTextColor(tone(INK_TEXT));
+                t.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+                t.setPadding(0, dp(6), 0, dp(6));
+                t.setClickable(true);
+                t.setOnClickListener(v -> wordParagraphOptions(block));
+                wordText.addView(t);
+            } else {
+                try {
+                    List<List<String>> rows = edit.tableRows(i);
+                    int cols = 0;
+                    for (List<String> r : rows) cols = Math.max(cols, r.size());
+                    wordText.addView(wordTable(rows, cols, i));
+                } catch (DocxEdit.EditException e) {
+                    showWordError(e.getMessage());
+                }
+            }
+        }
+    }
+
+    /** Shows a plain reason for a Word change that did not work. */
+    private void showWordError(String msg) {
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+    }
+
+    /** Re-draws the editable Word view and the undo button after a change. */
+    private void wordChanged() {
+        renderWordEdit(displayName(openedUri));
+        updateHistoryButtons();
+    }
+
+    /** The options for a paragraph: edit its text, add a paragraph after it, or delete it. */
+    private void wordParagraphOptions(final int block) {
+        new AlertDialog.Builder(this)
+                .setItems(new String[]{"تعديل النص", "إضافة فقرة بعد", "حذف الفقرة"}, (d, which) -> {
+                    try {
+                        if (which == 0) {
+                            wordTextDialog("تعديل الفقرة", edit.paragraphText(block), text -> edit.setParagraphText(block, text));
+                        } else if (which == 1) {
+                            edit.addParagraphAfter(block);
+                            wordChanged();
+                        } else {
+                            edit.deleteParagraph(block);
+                            wordChanged();
+                        }
+                    } catch (DocxEdit.EditException e) {
+                        showWordError(e.getMessage());
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    /** The options for a table cell: edit its text, or add or delete the row it is in. */
+    private void wordCellOptions(final int tbl, final int row, final int col) {
+        new AlertDialog.Builder(this)
+                .setItems(new String[]{"تعديل النص", "إضافة صف بعد هذا الصف", "حذف هذا الصف"}, (d, which) -> {
+                    try {
+                        if (which == 0) {
+                            String cur = edit.tableRows(tbl).get(row).get(col);
+                            wordTextDialog("تعديل الخلية", cur, text -> edit.setCellText(tbl, row, col, text));
+                        } else if (which == 1) {
+                            edit.addRowAfter(tbl, row);
+                            wordChanged();
+                        } else {
+                            edit.deleteRow(tbl, row);
+                            wordChanged();
+                        }
+                    } catch (DocxEdit.EditException e) {
+                        showWordError(e.getMessage());
+                    } catch (IndexOutOfBoundsException e) {
+                        showWordError("لا يمكن تعديل هذه الخلية هنا.");
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    /** Receives the typed text of a dialog; may refuse it. */
+    private interface WordSave {
+        void save(String text) throws DocxEdit.EditException;
+    }
+
+    /** A plain text box with the current text; OK hands the typed text to save and redraws the Word view. */
+    private void wordTextDialog(String title, String current, final WordSave save) {
+        final EditText input = new EditText(this);
+        input.setText(current);
+        input.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        input.setMinLines(2);
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(input)
+                .setPositiveButton("حفظ", (d, which) -> {
+                    try {
+                        save.save(input.getText().toString());
+                        wordChanged();
+                    } catch (DocxEdit.EditException e) {
+                        showWordError(e.getMessage());
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
     }
 
     /** A paragraph of a Word file: headings are larger and bold; bold and italic are kept as in the file. */
@@ -822,16 +996,23 @@ public class MainActivity extends Activity implements GridView.Listener {
     }
 
     /** A table of a Word file as rows of cells with a thin border. Short rows are padded, so the columns line up. */
-    private View wordTable(List<List<String>> rows, int cols) {
+    private View wordTable(List<List<String>> rows, int cols, final int tbl) {
         LinearLayout table = new LinearLayout(this);
         table.setOrientation(LinearLayout.VERTICAL);
         table.setPadding(0, dp(6), 0, dp(6));
-        for (List<String> r : rows) {
+        for (int ri = 0; ri < rows.size(); ri++) {
+            List<String> r = rows.get(ri);
+            final int row = ri;
             LinearLayout line = new LinearLayout(this);
             line.setOrientation(LinearLayout.HORIZONTAL);
             for (int i = 0; i < cols; i++) {
+                final int col = i;
                 TextView cell = new TextView(this);
                 cell.setText(i < r.size() ? r.get(i) : "");
+                if (tbl >= 0) {
+                    cell.setClickable(true);
+                    cell.setOnClickListener(v -> wordCellOptions(tbl, row, col));
+                }
                 cell.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
                 cell.setTextColor(tone(INK_TEXT));
                 cell.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
@@ -852,6 +1033,7 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** Puts the new workbook on the screen in place of the current one. */
     private void showWorkbook(Workbook w, Uri uri) {
         docx = null;
+        edit = null;
         loadedSheet = -1;
         wb = w;
         openedUri = uri;
@@ -945,6 +1127,15 @@ public class MainActivity extends Activity implements GridView.Listener {
      */
     private void leaveFile() {
         if (wb == null && docx == null) return;
+        if (edit != null && edit.canUndo()) {
+            new AlertDialog.Builder(this)
+                    .setMessage("التعديلات في النسخة لم تُحفظ. ماذا تريد أن تفعل قبل إغلاق الملف؟")
+                    .setPositiveButton("حفظ نسخة", (d, which) -> exportWordCopy())
+                    .setNeutralButton("تجاهل التعديلات", (d, which) -> closeFile())
+                    .setNegativeButton("إلغاء", null)
+                    .show();
+            return;
+        }
         if (wb == null || !OpenChoice.mustAsk(wb.isDirty())) {
             closeFile();
             return;
@@ -962,6 +1153,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         if (wb == null && docx == null) return;
         wb = null;
         docx = null;
+        edit = null;
         wordText.removeAllViews();
         openedUri = null;
         copyName = null;
@@ -1520,7 +1712,8 @@ public class MainActivity extends Activity implements GridView.Listener {
         valueBar.setVisibility(sheetPart);
         checkBtn.setVisibility(sheetPart);
         shareBtn.setVisibility(sheetPart);
-        undoBtn.setVisibility(sheetPart);
+        // Undo works for a sheet and for a Word copy, so the button stays on screen in both.
+        undoBtn.setVisibility(View.VISIBLE);
         redoBtn.setVisibility(sheetPart);
         nextBtn.setVisibility(sheetPart);
         wordScroll.setVisibility(word ? View.VISIBLE : View.GONE);
@@ -3474,7 +3667,7 @@ public class MainActivity extends Activity implements GridView.Listener {
     }
 
     /**
-     * The tools panel for a Word file. The file is read only, so the controls are shown greyed out with the reason
+     * The tools panel for a Word file. The changes go to a copy only, so the sheet controls are shown greyed out with the reason
      * when tapped; only Close and the tabs work (see ToolsPanel.supportedFor).
      */
     private void toolsWord(final Dialog sheet, LinearLayout body, int tab) {
@@ -3596,8 +3789,9 @@ public class MainActivity extends Activity implements GridView.Listener {
             line.setOrientation(LinearLayout.HORIZONTAL);
             line.setGravity(Gravity.CENTER_VERTICAL);
             line.setPadding(dp(4), dp(12), dp(4), dp(12));
-            // A Word file is read only: only opening another file works; every other row is greyed with the reason.
-            boolean on = word ? row.action == MenuRows.Action.OPEN_OTHER : row.enabled;
+            // A Word file: opening another file and saving the copy work; every other row is greyed with the reason.
+            boolean on = word ? row.action == MenuRows.Action.OPEN_OTHER || row.action == MenuRows.Action.EXPORT_COPY : row.enabled;
+            final String rowNote = word && row.action == MenuRows.Action.EXPORT_COPY ? WORD_COPY_NOTE : row.note;
             int color = on ? tone(INK_TEXT) : tone(HINT_GREY);
             TextView label = new TextView(this);
             label.setText(row.label);
@@ -3606,9 +3800,9 @@ public class MainActivity extends Activity implements GridView.Listener {
             label.setCompoundDrawablePadding(dp(12));
             label.setCompoundDrawablesWithIntrinsicBounds(glyph(iconFor(row.action), color), null, null, null);
             line.addView(label, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            if (!row.note.isEmpty()) {
+            if (!rowNote.isEmpty()) {
                 TextView note = new TextView(this);
-                note.setText(row.note);
+                note.setText(rowNote);
                 note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
                 note.setTextColor(tone(HINT_GREY));
                 line.addView(note);
@@ -3763,7 +3957,9 @@ public class MainActivity extends Activity implements GridView.Listener {
     }
 
     private void updateHistoryButtons() {
-        boolean u = mode.undoAllowed() && history.canUndo(), r = mode.undoAllowed() && history.canRedo();
+        // A Word copy has its own undo steps and no redo.
+        boolean u = edit != null ? edit.canUndo() : mode.undoAllowed() && history.canUndo();
+        boolean r = edit == null && mode.undoAllowed() && history.canRedo();
         undoBtn.setEnabled(u);
         undoBtn.setAlpha(u ? 1f : 0.35f);
         redoBtn.setEnabled(r);
@@ -3772,6 +3968,14 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** Takes back the last change: one typed value, or one Replace all. */
     private void undo() {
+        if (edit != null) {
+            if (edit.canUndo()) {
+                edit.undo();
+                renderWordEdit(displayName(openedUri));
+            }
+            updateHistoryButtons();
+            return;
+        }
         if (wb == null) return;
         saveEdit();
         List<EditHistory.Edit> step = history.undo();
