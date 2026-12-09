@@ -50,19 +50,20 @@ public final class WordFormat {
     public static final int JUSTIFY = 3;
 
     /**
-     * The alignment code of a paragraph. Left and right are taken as written. Start and end follow the reading
-     * direction: in a right-to-left paragraph start is on the right. A paragraph with no alignment starts on its
-     * start side.
+     * The alignment code of a paragraph. In a left-to-right paragraph left and right are taken as written. In a
+     * right-to-left paragraph, left and right are the start and end edges as Word writes them, so left is on the
+     * right. Start and end follow the reading direction. A paragraph with no alignment starts on its start side.
      */
     public static int align(Map<String, String> para) {
         boolean bidi = para != null && ON.equals(para.get(BIDI));
         String jc = para == null ? null : para.get(JC);
         if (jc == null) return bidi ? RIGHT : LEFT;
         switch (jc) {
+            // In a right-to-left paragraph Word writes left for the start edge and right for the end edge.
             case "left":
-                return LEFT;
+                return bidi ? RIGHT : LEFT;
             case "right":
-                return RIGHT;
+                return bidi ? LEFT : RIGHT;
             case "center":
                 return CENTER;
             case "both":

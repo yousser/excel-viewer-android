@@ -128,6 +128,8 @@ public final class WordFormatTest {
         check(WordFormat.align(map("jc", "end", "bidi", "1")) == WordFormat.LEFT,
                 "end in a right-to-left paragraph is left");
         check(WordFormat.align(map("bidi", "1")) == WordFormat.RIGHT, "a right-to-left paragraph starts on the right");
+        check(WordFormat.align(map("jc", "left", "bidi", "1")) == WordFormat.RIGHT,
+                "left in a right-to-left paragraph is the start edge, on the right");
 
         // Colours, highlight, fonts and line spacing.
         check("FF00AA".equals(WordFormat.hex("ff00aa")), "hex colour is upper case");
