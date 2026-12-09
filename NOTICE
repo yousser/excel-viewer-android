@@ -13,6 +13,9 @@ tb_align_justified, tb_text_direction, tb_line_height, tb_paragraph_frame, tb_te
 tb_list_hollow and tb_list_numbers are drawn in the same Tabler outline style (not copied from the set); they
 are covered by the same MIT licence reproduced below.
 
+tb_eye, tb_bookmark, tb_page_turn and tb_outline are drawn in the same Tabler outline style (not copied from the set);
+they are covered by the same MIT licence reproduced below.
+
 tb_file_word, tb_file_excel and tb_file_powerpoint use the Tabler file outline with a letter added
 for this app (W, X and P), in the same outline style.
 

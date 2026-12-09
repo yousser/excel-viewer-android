@@ -4353,8 +4353,10 @@ public class MainActivity extends Activity implements GridView.Listener {
             toolsWordHome(sheet, body);
         } else if (wordNow() && tab == ToolsPanel.INSERT_TAB) {
             toolsWordInsert(sheet, body);
+        } else if (wordNow() && tab == ToolsPanel.VIEW_TAB) {
+            toolsWordView(sheet, body);
         } else if (wordNow()) {
-            toolsWord(sheet, body, tab);
+            toolsWord(sheet, body);
         } else switch (tab) {
             case ToolsPanel.HOME_TAB: toolsHome(sheet, body); break;
             case ToolsPanel.VIEW_TAB: toolsView(sheet, body); break;
@@ -4531,28 +4533,87 @@ public class MainActivity extends Activity implements GridView.Listener {
     }
 
     /**
-     * The tools panel for a Word file. The changes go to a copy only, so the sheet controls are shown greyed out with the reason
-     * when tapped; only Close and the tabs work (see ToolsPanel.supportedFor).
+     * The View tab of a Word file, in the design of the reference: four tiles, then the reading progress, the page background,
+     * the reading settings and the document navigation. Search, night mode, rotation and the no-colour background work; the
+     * rest stay greyed with their reasons (see ToolsPanel.reasonFor).
      */
-    private void toolsWord(final Dialog sheet, LinearLayout body, int tab) {
+    private void toolsWordView(final Dialog sheet, LinearLayout body) {
+        final int ink = tone(PANEL_INK);
+
+        // The row runs left to right, so the reference order (search, night mode, eye, rotation from right to left) is added in reverse.
+        toolTiles(body,
+                toolTile(sheet, ToolsPanel.Control.VIEW_ROTATE, R.drawable.tb_rotate, "تدوير الشاشة", null, true),
+                toolTile(sheet, ToolsPanel.Control.WORD_VIEW_EYE, R.drawable.tb_eye, "حماية العين", null, true),
+                toolTile(sheet, ToolsPanel.Control.VIEW_DARK_MODE, R.drawable.tb_moon, "وضع الليل", null, true),
+                toolTile(sheet, ToolsPanel.Control.VIEW_SEARCH, R.drawable.tb_search, "بحث واستبدال", null, true));
+
+        // Reading progress: the label, the page number in its box, then the slider. Greyed: a tap says why.
+        toolHeading(body, "تقدم القراءة");
+        LinearLayout progress = toolCard(body);
+        LinearLayout pr = toolRow(progress);
+        pr.addView(toolLabel("الصفحات"), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        TextView page = new TextView(this);
+        page.setText("1");
+        page.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        page.setTextColor(tone(PANEL_INK));
+        page.setGravity(Gravity.CENTER);
+        page.setBackgroundColor(tone(0xFFE6E6E6));
+        pr.addView(page, new LinearLayout.LayoutParams(dp(52), dp(34)));
+        final android.widget.SeekBar slider = new android.widget.SeekBar(this);
+        slider.setMax(100);
+        slider.setProgress(100);
+        slider.setProgressTintList(android.content.res.ColorStateList.valueOf(tone(PANEL_GREYED)));
+        slider.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(tone(0xFFE6E6E6)));
+        slider.setThumbTintList(android.content.res.ColorStateList.valueOf(tone(Color.WHITE)));
+        slider.setOnTouchListener((v, e) -> {
+            if (e.getAction() == android.view.MotionEvent.ACTION_UP) {
+                Toast.makeText(this, ToolsPanel.reasonFor(ToolsPanel.Control.WORD_PAGE_PROGRESS, true), Toast.LENGTH_SHORT).show();
+            }
+            return true;
+        });
+        toolAdd(pr, slider);
+
+        // Page background: the "..." more button, then peach, light blue, grey, black, and no colour (in use, ringed in blue).
+        toolHeading(body, "خلفية الصفحة");
+        LinearLayout bg = toolCard(body);
+        LinearLayout br = toolRow(bg);
+        toolAdd(br, toolIcon(sheet, ToolsPanel.Control.WORD_BG_MORE, R.drawable.tb_dots, ink, null, "ألوان خلفية أخرى"));
+        toolAdd(br, toolDot(sheet, ToolsPanel.Control.WORD_BG_PEACH, 0xFFFFCC99, "خلفية برتقالية فاتحة"));
+        toolAdd(br, toolDot(sheet, ToolsPanel.Control.WORD_BG_BLUE, 0xFF99CCFF, "خلفية زرقاء فاتحة"));
+        toolAdd(br, toolDot(sheet, ToolsPanel.Control.WORD_BG_GREY, 0xFF808080, "خلفية رمادية"));
+        toolAdd(br, toolDot(sheet, ToolsPanel.Control.WORD_BG_BLACK, 0xFF000000, "خلفية سوداء"));
+        ImageView noColour = toolIcon(sheet, ToolsPanel.Control.WORD_BG_NONE, R.drawable.tb_circle_off, WORD_BLUE, null, "بدون لون");
+        GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.OVAL);
+        ring.setStroke(dp(2), WORD_BLUE);
+        noColour.setBackground(ring);
+        toolAdd(br, noColour);
+
+        // Reading settings: the page turn with the volume buttons, a switch that is greyed for now.
+        toolHeading(body, "إعدادات القراءة");
+        LinearLayout settings = toolCard(body);
+        toolListRowLook(sheet, settings, ToolsPanel.Control.WORD_PAGE_TURN, "تقليب الصفحات بأزرار مستوى الصوت", null,
+                R.drawable.tb_page_turn, null, KIND_SWITCH, false, true);
+
+        // Document navigation: the bookmarks, the outline and the thumbnails, each a row with a chevron; all greyed for now.
+        toolHeading(body, "توجيه المستند");
+        LinearLayout nav = toolCard(body);
+        toolListRowLook(sheet, nav, ToolsPanel.Control.WORD_BOOKMARK, "الإشارة المرجعية", null, R.drawable.tb_bookmark, null, KIND_CHEVRON, false, true);
+        toolListRowLook(sheet, nav, ToolsPanel.Control.WORD_OUTLINE, "إطار", null, R.drawable.tb_outline, null, KIND_CHEVRON, false, true);
+        toolListRowLook(sheet, nav, ToolsPanel.Control.WORD_THUMBNAILS, "صور مصغرة", null, R.drawable.tb_photo, null, KIND_CHEVRON, false, true);
+    }
+
+    /**
+     * The Word fallback for the tabs that have no Word design: the review tab, shown greyed because the Word copy has no review
+     * tools yet. The changes go to a copy only, so the sheet controls are shown greyed out with the reason when tapped; only
+     * Close and the tabs work (see ToolsPanel.supportedFor).
+     */
+    private void toolsWord(final Dialog sheet, LinearLayout body) {
         body.addView(toolLabel(WORD_PANEL_LABEL));
-        ToolsPanel.Control[] ctl;
-        String[] labels;
-        switch (tab) {
-            case ToolsPanel.VIEW_TAB:
-                ctl = new ToolsPanel.Control[]{ToolsPanel.Control.VIEW_SEARCH, ToolsPanel.Control.VIEW_GO_TO,
-                        ToolsPanel.Control.VIEW_FREEZE, ToolsPanel.Control.VIEW_HIDE_GRID, ToolsPanel.Control.VIEW_HIDE_HEADINGS,
-                        ToolsPanel.Control.VIEW_DARK_MODE, ToolsPanel.Control.VIEW_ROTATE, ToolsPanel.Control.VIEW_FULL_SCREEN};
-                labels = new String[]{"بحث", "الانتقال إلى", "تجميد الأجزاء", "إخفاء الشبكة", "إخفاء العناوين",
-                        "الوضع الداكن", "تدوير الشاشة", "ملء الشاشة"};
-                break;
-            default:
-                ctl = new ToolsPanel.Control[]{ToolsPanel.Control.SORT_ASC, ToolsPanel.Control.SORT_DESC,
-                        ToolsPanel.Control.TABLE_FILTER, ToolsPanel.Control.DUPLICATES, ToolsPanel.Control.AUTO_SUM,
-                        ToolsPanel.Control.EXPORT_PDF};
-                labels = new String[]{"فرز تصاعدي", "فرز تنازلي", "تصفية", "التكرارات", "المجموع التلقائي", "تصدير PDF"};
-                break;
-        }
+        ToolsPanel.Control[] ctl = new ToolsPanel.Control[]{ToolsPanel.Control.SORT_ASC, ToolsPanel.Control.SORT_DESC,
+                ToolsPanel.Control.TABLE_FILTER, ToolsPanel.Control.DUPLICATES, ToolsPanel.Control.AUTO_SUM,
+                ToolsPanel.Control.EXPORT_PDF};
+        String[] labels = new String[]{"فرز تصاعدي", "فرز تنازلي", "تصفية", "التكرارات", "المجموع التلقائي", "تصدير PDF"};
         LinearLayout card = toolCard(body);
         for (int i = 0; i < ctl.length; i += 3) {
             LinearLayout row = toolRow(card);
@@ -4594,6 +4655,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             case VIEW_DARK_MODE: return this::toggleDark;
             case VIEW_ROTATE: return this::toggleRotate;
             case VIEW_FULL_SCREEN: return this::toggleFullScreen;
+            case WORD_BG_NONE: return () -> { };
             default: return () -> { };
         }
     }

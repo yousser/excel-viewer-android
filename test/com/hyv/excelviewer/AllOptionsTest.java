@@ -74,6 +74,11 @@ public final class AllOptionsTest {
             Control.WORD_BLANK_LANDSCAPE, Control.WORD_BREAKS, Control.WORD_PAGE_NUMBER, Control.WORD_HEADER_FOOTER,
             Control.WORD_FOOTNOTE, Control.WORD_ENDNOTE);
 
+    /** Items that exist only on the View tab of a Word file, greyed with their own reasons (see ToolsPanel). */
+    static final Set<Control> WORD_VIEW_ONLY = EnumSet.of(Control.WORD_VIEW_EYE, Control.WORD_PAGE_PROGRESS, Control.WORD_BG_MORE,
+            Control.WORD_BG_PEACH, Control.WORD_BG_BLUE, Control.WORD_BG_GREY, Control.WORD_BG_BLACK, Control.WORD_BG_NONE,
+            Control.WORD_PAGE_TURN, Control.WORD_BOOKMARK, Control.WORD_OUTLINE, Control.WORD_THUMBNAILS);
+
     /** Home items that exist only on the Home tab of a Word file, greyed with their own group reason (see ToolsPanel). */
     static final Set<Control> WORD_HOME_ONLY = EnumSet.of(Control.COLOUR_YELLOW,
             Control.WORD_SCRIPT_MORE, Control.WORD_FONT_MORE, Control.WORD_STYLE_MORE, Control.WORD_STYLE_NORMAL,
@@ -634,7 +639,7 @@ public final class AllOptionsTest {
         System.out.println("BAR: " + BAR.length + " options, " + BAR.length + " work, 0 greyed");
 
         for (Control c : Control.values()) {
-            if (placed.contains(c) || WORD_ONLY.contains(c)) continue;
+            if (placed.contains(c) || WORD_ONLY.contains(c) || WORD_VIEW_ONLY.contains(c)) continue;
             if (ToolsPanel.supported(c)) {
                 warn("works but has no button on any tab: " + c);
                 if (ENGINE.contains(c)) runEngine("no button / " + c, c, bytes);
@@ -653,7 +658,7 @@ public final class AllOptionsTest {
                     ToolsPanel.reasonFor(c, true).isEmpty() == (c != Control.WORD_SCAN) ? null : "wrong reason");
         }
         for (Control c : Control.values()) {
-            if (WORD_ONLY.contains(c) || WORD_HOME_ONLY.contains(c)) continue;
+            if (WORD_ONLY.contains(c) || WORD_HOME_ONLY.contains(c) || WORD_VIEW_ONLY.contains(c)) continue;
             if (!ToolsPanel.supported(c)) expectGreyed.add(c);
             boolean closes = ToolsPanel.closesOnPick(c);
             check("closes only when deliberate: " + c,

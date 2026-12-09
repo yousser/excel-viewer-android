@@ -60,6 +60,11 @@ public final class ToolsPanel {
         WORD_DIR_RTL, WORD_DIR_LTR,
         WORD_LIST_NONE, WORD_LIST_BULLET, WORD_LIST_HOLLOW, WORD_LIST_NUMBER, WORD_LIST_MORE, WORD_LIST_DECREASE,
         WORD_LIST_INCREASE, WORD_LIST_CONTINUE, WORD_LIST_RESTART, WORD_AUTO_NUMBER,
+        // View tab of a Word file, as in its reference: the eye protection, the reading progress, the page background,
+        // the page turn with the volume buttons, and the three document items (bookmarks, outline, thumbnails).
+        // Search, night mode, rotation and the no-colour background work; the rest are greyed with their own reasons.
+        WORD_VIEW_EYE, WORD_PAGE_PROGRESS, WORD_BG_MORE, WORD_BG_PEACH, WORD_BG_BLUE, WORD_BG_GREY, WORD_BG_BLACK, WORD_BG_NONE,
+        WORD_PAGE_TURN, WORD_BOOKMARK, WORD_OUTLINE, WORD_THUMBNAILS,
         // Data tab
         SORT_ASC, SORT_DESC, DUPLICATES, CONDITIONAL_FORMAT, TEXT_TO_COLUMNS, VALIDATION, AUTO_SUM, DATA_RECALC, DATA_NAME, EXPORT_PDF
     }
@@ -135,7 +140,7 @@ public final class ToolsPanel {
     /**
      * True when the app can do the control for the open file. For a Word file the controls the Word copy can take
      * work (every Insert item except the scan, bold, italic, underline, alignment, font size, fill, borders, merge,
-     * search, go to a paragraph, full screen, dark mode, rotation), plus closing and the Home tab; every other control is
+     * search, go to a paragraph, full screen, dark mode, rotation, the no-colour page background), plus closing and the Home tab; every other control is
      * greyed out there, whatever the sheet rules say.
      */
     public static boolean supportedFor(Control c, boolean word) {
@@ -148,11 +153,21 @@ public final class ToolsPanel {
             case FONT_SIZE_UP: case FONT_SIZE_DOWN: case FILL_COLOUR: case BORDER_ALL: case MERGE:
             case VIEW_SEARCH: case VIEW_GO_TO: case VIEW_DARK_MODE: case VIEW_ROTATE:
             case VIEW_FULL_SCREEN:
+            case WORD_BG_NONE:
                 return true;
             default:
                 return false;
         }
     }
+
+    /** The reasons for the greyed items of the View tab of a Word file, one line each. */
+    public static final String WORD_EYE_REASON = "حماية العين في ملف وورد غير متاحة بعد";
+    public static final String WORD_PROGRESS_REASON = "تقدم القراءة بالصفحات في ملف وورد غير متاح بعد";
+    public static final String WORD_BG_REASON = "لون خلفية الصفحة في ملف وورد غير متاح بعد";
+    public static final String WORD_PAGE_TURN_REASON = "تقليب الصفحات بأزرار مستوى الصوت غير متاح بعد";
+    public static final String WORD_BOOKMARK_REASON = "الإشارات المرجعية في ملف وورد غير متاحة بعد";
+    public static final String WORD_OUTLINE_REASON = "إطار المستند في ملف وورد غير متاح بعد";
+    public static final String WORD_THUMBNAILS_REASON = "معاينة الصفحات المصغرة في ملف وورد غير متاحة بعد";
 
     /** The line shown for a sheet-only View or Home item greyed for a Word file, with its own reason. */
     public static final String WORD_WRAP_REASON = "ملفات وورد تلتف فيها الكلمات والأسطر تلقائيا، فلا حاجة لهذا الأمر";
@@ -192,6 +207,14 @@ public final class ToolsPanel {
             case WORD_LIST_DECREASE: case WORD_LIST_INCREASE: case WORD_LIST_CONTINUE: case WORD_LIST_RESTART:
             case WORD_AUTO_NUMBER:
                 return WORD_LIST_REASON;
+            case WORD_VIEW_EYE: return WORD_EYE_REASON;
+            case WORD_PAGE_PROGRESS: return WORD_PROGRESS_REASON;
+            case WORD_BG_MORE: case WORD_BG_PEACH: case WORD_BG_BLUE: case WORD_BG_GREY: case WORD_BG_BLACK:
+                return WORD_BG_REASON;
+            case WORD_PAGE_TURN: return WORD_PAGE_TURN_REASON;
+            case WORD_BOOKMARK: return WORD_BOOKMARK_REASON;
+            case WORD_OUTLINE: return WORD_OUTLINE_REASON;
+            case WORD_THUMBNAILS: return WORD_THUMBNAILS_REASON;
             default:
                 return null;
         }

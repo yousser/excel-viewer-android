@@ -153,7 +153,8 @@ public final class ToolsPanelTest {
                     || c == Control.UNDERLINE || c == Control.ALIGN_LEFT || c == Control.ALIGN_CENTER || c == Control.ALIGN_RIGHT
                     || c == Control.FONT_SIZE_UP || c == Control.FONT_SIZE_DOWN || c == Control.FILL_COLOUR
                     || c == Control.BORDER_ALL || c == Control.MERGE || c == Control.VIEW_SEARCH || c == Control.VIEW_GO_TO
-                    || c == Control.VIEW_DARK_MODE || c == Control.VIEW_ROTATE || c == Control.VIEW_FULL_SCREEN;
+                    || c == Control.VIEW_DARK_MODE || c == Control.VIEW_ROTATE || c == Control.VIEW_FULL_SCREEN
+                    || c == Control.WORD_BG_NONE;
             check(ToolsPanel.supportedFor(c, true) == ok, c + " for a Word file: " + (ok ? "works" : "greyed"));
             check(ToolsPanel.reasonFor(c, true).isEmpty() == ok, c + " for a Word file: reason only when greyed");
             check(ToolsPanel.closesOnPickFor(c, true) == (c == Control.VIEW_ROTATE),
@@ -171,6 +172,22 @@ public final class ToolsPanelTest {
             check(ToolsPanel.reasonFor(c, true).equals(ToolsPanel.WORD_SHEET_REASON), c + " says it is for sheets");
         }
         check(ToolsPanel.closesOnPickFor(Control.VIEW_ROTATE, true), "rotation for Word closes the panel before the turn");
+        // The View tab of a Word file: the greyed items say why, with no internal word.
+        Control[] wordViewGreyed = {Control.WORD_VIEW_EYE, Control.WORD_PAGE_PROGRESS, Control.WORD_BG_MORE, Control.WORD_BG_PEACH,
+                Control.WORD_BG_BLUE, Control.WORD_BG_GREY, Control.WORD_BG_BLACK, Control.WORD_PAGE_TURN, Control.WORD_BOOKMARK,
+                Control.WORD_OUTLINE, Control.WORD_THUMBNAILS};
+        java.util.Set<String> wordViewReasons = new java.util.HashSet<>();
+        for (Control c : wordViewGreyed) {
+            String r = ToolsPanel.reasonFor(c, true);
+            check(!ToolsPanel.supportedFor(c, true) && r != null && !r.trim().isEmpty() && !ToolsPanel.NOT_YET.equals(r),
+                    c + " for a Word file is greyed with its own reason");
+            check(!r.matches(".*(parser|workflow|model|overlay|ToolsPanel|test|Toolspanel).*"), c + " reason has no internal word");
+            wordViewReasons.add(r);
+        }
+        check(wordViewReasons.size() == 7, "greyed View items of a Word file give seven distinct reasons (the five page colours share one)");
+        check(ToolsPanel.supportedFor(Control.WORD_BG_NONE, true) && ToolsPanel.reasonFor(Control.WORD_BG_NONE, true).isEmpty(),
+                "no-colour page background works for Word");
+        check(ToolsPanel.reasonFor(Control.WORD_VIEW_EYE, true).equals(ToolsPanel.WORD_EYE_REASON), "eye protection says why it is greyed");
         // The Home tab keeps its Excel items for a Word file; the no-fill icon is greyed with the Word reason.
         check(!ToolsPanel.supportedFor(Control.WORD_FILL_NONE, true) && !ToolsPanel.closesOnPickFor(Control.WORD_FILL_NONE, true)
                 && ToolsPanel.reasonFor(Control.WORD_FILL_NONE, true).equals(ToolsPanel.WORD_REASON), "no fill is greyed for a Word file");
