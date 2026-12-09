@@ -1016,22 +1016,25 @@ public final class DocxEdit {
             insertInOrder(pPr, jc, PPR_ORDER);
             return;
         }
+        for (Element r : childrenNamed(p, "r")) applyRunMark(r, f, on);
+    }
+
+    /** Switches one bold, italic or underline mark on or off in the properties of one run. */
+    private void applyRunMark(Element r, Format f, boolean on) {
         String tag = tagOf(f);
-        for (Element r : childrenNamed(p, "r")) {
-            Element rPr = childNamedIn(r, "rPr");
-            if (!on) {
-                if (rPr != null) removeChildrenNamed(rPr, tag);
-                continue;
-            }
-            if (rPr == null) {
-                rPr = element("rPr");
-                r.insertBefore(rPr, r.getFirstChild());
-            }
-            if (childNamedIn(rPr, tag) != null) continue;
-            Element el = element(tag);
-            if (f == Format.UNDERLINE) el.setAttributeNS(W_NS, prefix + ":val", "single");
-            insertInOrder(rPr, el, RPR_ORDER);
+        Element rPr = childNamedIn(r, "rPr");
+        if (!on) {
+            if (rPr != null) removeChildrenNamed(rPr, tag);
+            return;
         }
+        if (rPr == null) {
+            rPr = element("rPr");
+            r.insertBefore(rPr, r.getFirstChild());
+        }
+        if (childNamedIn(rPr, tag) != null) return;
+        Element el = element(tag);
+        if (f == Format.UNDERLINE) el.setAttributeNS(W_NS, prefix + ":val", "single");
+        insertInOrder(rPr, el, RPR_ORDER);
     }
 
     /** Puts a child into its place among the children of a properties element, as the schema orders them. */
@@ -1103,6 +1106,194 @@ public final class DocxEdit {
         push(() -> restore(ps, before));
         rebuildBlocks();
     }
+
+    /**
+     * Makes the selected characters from `from` to `to` bold, italic or underlined. The offsets count the text the view
+     * shows: the paragraph's text, or for the cell at (row, col) its paragraphs joined by line breaks. Runs are split
+     * where the selection starts and ends, so the text outside it keeps its marks. The mark switches on for the whole
+     * selection, or off when all of it has it already. One undo step; the text is not changed.
+     */
+    public void applyFormatSelection(int block, int row, int col, int from, int to, Format f) throws EditException {
+        if (f != Format.BOLD && f != Format.ITALIC && f != Format.UNDERLINE) {
+            throw new IllegalArgumentException("not a character format: " + f);
+        }
+        List<Element> ps = paragraphsOf(block, row, col);
+        checkSelection(ps, from, to);
+        List<List<Node>> before = snapshot(ps);
+        List<Element> runs = splitSelection(ps, from, to);
+        if (runs.isEmpty()) {
+            restore(ps, before);
+            throw new EditException(MSG_NO_EDIT_HERE);
+        }
+        String tag = tagOf(f);
+        boolean allHave = true;
+        for (Element r : runs) {
+            Element rPr = childNamedIn(r, "rPr");
+            if (rPr == null || childNamedIn(rPr, tag) == null) allHave = false;
+        }
+        for (Element r : runs) applyRunMark(r, f, !allHave);
+        push(() -> restore(ps, before));
+        rebuildBlocks();
+    }
+
+    /** Makes the selected characters one step bigger or smaller, as changeFontSize does for whole paragraphs. */
+    public void changeFontSizeSelection(int block, int row, int col, int from, int to, boolean bigger, int baseHalfPt)
+            throws EditException {
+        List<Element> ps = paragraphsOf(block, row, col);
+        checkSelection(ps, from, to);
+        List<List<Node>> before = snapshot(ps);
+        List<Element> runs = splitSelection(ps, from, to);
+        if (runs.isEmpty()) {
+            restore(ps, before);
+            throw new EditException(MSG_NO_EDIT_HERE);
+        }
+        int step = bigger ? SIZE_STEP_HALF_PT : -SIZE_STEP_HALF_PT;
+        for (Element r : runs) {
+            Element rPr = childNamedIn(r, "rPr");
+            if (rPr == null) {
+                rPr = element("rPr");
+                r.insertBefore(rPr, r.getFirstChild());
+            }
+            setSize(rPr, halfPtOf(rPr, baseHalfPt), step);
+        }
+        push(() -> restore(ps, before));
+        rebuildBlocks();
+    }
+
+    /** Refuses a selection that is empty, runs backwards or goes past the text the view shows. */
+    private static void checkSelection(List<Element> ps, int from, int to) throws EditException {
+        int total = 0;
+        int parts = 0;
+        for (Element p : ps) {
+            int len = textOf(p).length();
+            if (len == 0) continue;
+            total += len + (parts > 0 ? 1 : 0);
+            parts++;
+        }
+        if (from < 0 || to > total || from >= to) throw new EditException(MSG_NO_EDIT_HERE);
+    }
+
+    /**
+     * Splits the runs at the two ends of the selection in each paragraph, and returns the runs that lie inside it.
+     * The paragraphs of a cell are joined by one line break each, and empty paragraphs are left out, as the view joins them.
+     */
+    private static List<Element> splitSelection(List<Element> ps, int from, int to) {
+        List<Element> inside = new ArrayList<>();
+        int base = 0;
+        boolean first = true;
+        for (Element p : ps) {
+            int len = textOf(p).length();
+            if (len == 0) continue;
+            if (!first) base += 1;
+            int a = Math.max(0, from - base);
+            int b = Math.min(len, to - base);
+            if (b > a) {
+                if (b < len) splitRunAt(p, b);
+                if (a > 0) splitRunAt(p, a);
+                int cum = 0;
+                for (Element r : runsOf(p)) {
+                    int u = textOf(r).length();
+                    if (u > 0 && cum >= a && cum + u <= b) inside.add(r);
+                    cum += u;
+                }
+            }
+            base += len;
+            first = false;
+        }
+        return inside;
+    }
+
+    /** The runs of a paragraph in reading order, as the view reads them: deleted text and fields' codes are left out. */
+    private static List<Element> runsOf(Node container) {
+        List<Element> out = new ArrayList<>();
+        collectRuns(container, out);
+        return out;
+    }
+
+    private static void collectRuns(Node container, List<Element> out) {
+        for (Node c = container.getFirstChild(); c != null; c = c.getNextSibling()) {
+            if (!(c instanceof Element)) continue;
+            Element e = (Element) c;
+            String n = e.getLocalName();
+            if (n == null || NO_TEXT.contains(n)) continue;
+            if ("r".equals(n)) out.add(e);
+            else collectRuns(e, out);
+        }
+    }
+
+    /** Splits the run that holds offset `at` of a paragraph's text, so that a run starts there. */
+    private static void splitRunAt(Element p, int at) {
+        int cum = 0;
+        for (Element r : runsOf(p)) {
+            int u = textOf(r).length();
+            if (cum < at && at < cum + u) {
+                splitRun(r, at - cum);
+                return;
+            }
+            cum += u;
+        }
+    }
+
+    /** Splits a run after k characters of its text. The second part is a new run after the first, with the same mark. */
+    private static void splitRun(Element r, int k) {
+        int cum = 0;
+        Node cut = null;
+        for (Element c : childElements(r)) {
+            if ("rPr".equals(c.getLocalName())) continue;
+            int u = unitsOf(c);
+            if (cum == k) {
+                cut = c;
+                break;
+            }
+            if (cum + u > k) {
+                if (!"t".equals(c.getLocalName())) {
+                    cut = c;
+                    break;
+                }
+                String s = c.getTextContent();
+                int j = k - cum;
+                c.setTextContent(s.substring(0, j));
+                c.setAttributeNS(XML_NS, "xml:space", "preserve");
+                Element rest = (Element) c.cloneNode(false);
+                rest.setTextContent(s.substring(j));
+                rest.setAttributeNS(XML_NS, "xml:space", "preserve");
+                r.insertBefore(rest, c.getNextSibling());
+                cut = rest;
+                break;
+            }
+            cum += u;
+        }
+        if (cut == null) return;
+        Element second = (Element) r.cloneNode(false);
+        Element rPr = childNamedIn(r, "rPr");
+        if (rPr != null) second.appendChild(rPr.cloneNode(true));
+        for (Node n = cut; n != null; ) {
+            Node next = n.getNextSibling();
+            r.removeChild(n);
+            second.appendChild(n);
+            n = next;
+        }
+        r.getParentNode().insertBefore(second, r.getNextSibling());
+    }
+
+    /** The number of text characters one element counts for, as the view reads it. */
+    private static int unitsOf(Element e) {
+        String n = e.getLocalName();
+        if (n == null || NO_TEXT.contains(n)) return 0;
+        switch (n) {
+            case "t": return e.getTextContent().length();
+            case "tab":
+            case "br":
+            case "cr":
+            case "noBreakHyphen": return 1;
+            default: return textOf(e).length();
+        }
+    }
+
+    /** Elements whose text the view does not show. */
+    private static final Set<String> NO_TEXT = new HashSet<>(java.util.Arrays.asList(
+            "pPr", "rPr", "sdtPr", "tblPr", "trPr", "tcPr", "sectPr", "delText", "moveFrom", "del", "instrText",
+            "drawing", "pict", "object"));
 
     /** The size of the text in half points, from its own mark or from the given size when it has none. */
     private int halfPtOf(Element rPr, int fallback) {

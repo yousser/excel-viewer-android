@@ -121,6 +121,12 @@ public final class ReadText extends TextView {
         return getText().toString().substring(caret.selectionFrom(), caret.selectionTo());
     }
 
+    /** The selected offsets as {from, to}, or null when nothing is selected. */
+    public int[] selectedRange() {
+        if (!caret.hasSelection()) return null;
+        return new int[] {caret.selectionFrom(), caret.selectionTo()};
+    }
+
     /** The offsets an insert or a paste takes: the selection, else the caret, else the end of the text. Both are equal without a selection. */
     public int[] insertRange() {
         if (caret.hasSelection()) return new int[] {caret.selectionFrom(), caret.selectionTo()};

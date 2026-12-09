@@ -5206,21 +5206,37 @@ public class MainActivity extends Activity implements GridView.Listener {
                 .show();
     }
 
-    /** Bold, italic, underline or alignment on the paragraph or cell last taken, in the copy. */
-    private void formatWord(DocxEdit.Format f) {
-        if (edit == null) return;
-        if (!WordBar.hasTarget(wordTarget)) {
-            Toast.makeText(this, WordBar.PICK_FIRST, Toast.LENGTH_LONG).show();
-            return;
-        }
-        try {
-            edit.applyFormat(wordTarget.block(), wordTarget.row(), wordTarget.col(), f);
-            wordChanged();
-        } catch (DocxEdit.EditException e) {
-            showWordError(e.getMessage());
-        } catch (IndexOutOfBoundsException e) {
-            showWordError("لا يمكن تعديل هذه الخلية هنا.");
-        }
+    /**
+     * Bold, italic, underline or alignment in the copy. With text selected, bold, italic and underline apply to the
+     * selected characters only; alignment applies to the paragraph that holds the selection, as Word does.
+     */
+    private void formatWord(final DocxEdit.Format f) {
+        runWordEdit((b, r, c) -> {
+            int[] sel = isCharacterFormat(f) ? wordSelectionAt(b, r, c) : null;
+            if (sel != null) edit.applyFormatSelection(b, r, c, sel[0], sel[1], f);
+            else edit.applyFormat(b, r, c, f);
+        });
+    }
+
+    private static boolean isCharacterFormat(DocxEdit.Format f) {
+        return f == DocxEdit.Format.BOLD || f == DocxEdit.Format.ITALIC || f == DocxEdit.Format.UNDERLINE;
+    }
+
+    /**
+     * The selected offsets in the text of the paragraph or cell at (block, row, col), as the copy counts them, or null
+     * when no text is selected there. A paragraph's shown text starts with its list marker, which is not in the file,
+     * so the offsets move back by the marker's length.
+     */
+    private int[] wordSelectionAt(int block, int row, int col) throws DocxEdit.EditException {
+        ReadText t = readActive;
+        if (t == null || wordAllSelected) return null;
+        int[] range = t.selectedRange();
+        if (range == null) return null;
+        if (row >= 0 && col >= 0) return range;
+        int shift = Math.max(0, t.getText().length() - edit.paragraphText(block).length());
+        int to = range[1] - shift;
+        if (to <= 0) return null;
+        return new int[] {Math.max(0, range[0] - shift), to};
     }
 
     /** Runs one edit on the paragraph or cell last taken, in the copy, and redraws the view. Asks for a pick when there is none. */
@@ -5247,7 +5263,11 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** One step bigger or smaller for the text of the paragraph or cell last taken. */
     private void changeWordSize(final boolean bigger) {
-        runWordEdit((b, r, c) -> edit.changeFontSize(b, r, c, bigger, wordBaseHalfPt(b)));
+        runWordEdit((b, r, c) -> {
+            int[] sel = wordSelectionAt(b, r, c);
+            if (sel != null) edit.changeFontSizeSelection(b, r, c, sel[0], sel[1], bigger, wordBaseHalfPt(b));
+            else edit.changeFontSize(b, r, c, bigger, wordBaseHalfPt(b));
+        });
     }
 
     /** The size the view shows for a paragraph of the copy, in half points: the file's size, else 11 points. */
