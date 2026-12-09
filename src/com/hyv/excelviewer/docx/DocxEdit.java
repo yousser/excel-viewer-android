@@ -336,7 +336,7 @@ public final class DocxEdit {
 
     public static final long MAX_PICTURE_BYTES = 10L * 1024 * 1024;
     public static final String MSG_PICTURE_BIG = "هذه الصورة أكبر من 10 ميغابايت، اختر صورة أصغر.";
-    public static final String MSG_PICTURE_TYPE = "نوع هذه الصورة غير مدعوم، المدعوم صور PNG وJPEG فقط.";
+    public static final String MSG_PICTURE_TYPE = "نوع هذه الصورة غير مدعوم، اختر صورة عادية من صور الهاتف.";
     public static final String MSG_PICTURE_BROKEN = "تعذر قراءة هذه الصورة، اختر صورة أخرى.";
 
     /** A picture is never wider than 6 inches on the page; 914400 EMU make an inch, 9525 EMU a pixel at 96 dpi. */

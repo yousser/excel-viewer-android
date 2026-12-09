@@ -133,13 +133,22 @@ public final class ToolsPanelTest {
         }
 
         // A Word file is read only: only Close and the Home tab work; everything else is greyed with the Word reason.
+        // The picture on the Insert tab works in a Word file; the other Word Insert items are greyed and say they come later.
         for (Control c : Control.values()) {
-            boolean ok = c == Control.CLOSE || c == Control.TAB_HOME;
+            boolean ok = c == Control.CLOSE || c == Control.TAB_HOME || c == Control.WORD_PICTURE;
             check(ToolsPanel.supportedFor(c, true) == ok, c + " for a Word file: " + (ok ? "works" : "greyed"));
             check(ToolsPanel.reasonFor(c, true).isEmpty() == ok, c + " for a Word file: reason only when greyed");
             check(!ToolsPanel.closesOnPickFor(c, true), c + " never closes the panel for a Word file");
         }
         check(ToolsPanel.reasonFor(Control.BOLD, true).equals(ToolsPanel.WORD_REASON), "Word reason is shown for a greyed control");
+        for (Control c : new Control[]{Control.WORD_TABLE, Control.WORD_BLANK_PAGE, Control.WORD_PAGE_BREAK, Control.WORD_TEXTBOX,
+                Control.WORD_PAGE_NUMBER, Control.WORD_HEADER_FOOTER, Control.WORD_FOOTNOTE, Control.WORD_ENDNOTE,
+                Control.WORD_SHAPE, Control.WORD_NOTES}) {
+            check(ToolsPanel.isWordLater(c) && ToolsPanel.reasonFor(c, true).equals(ToolsPanel.WORD_LATER), c + " says it comes later");
+            check(!ToolsPanel.supportedFor(c, true) && !ToolsPanel.closesOnPickFor(c, true), c + " greyed and keeps the panel open");
+        }
+        check(!ToolsPanel.isWordLater(Control.WORD_PICTURE) && ToolsPanel.supportedFor(Control.WORD_PICTURE, true),
+                "picture is built for a Word file");
         check(ToolsPanel.supportedFor(Control.BOLD, false) == ToolsPanel.supported(Control.BOLD), "sheet rules unchanged");
         check(ToolsPanel.reasonFor(Control.DATA_RECALC, false).equals(ToolsPanel.reason(Control.DATA_RECALC)), "sheet reasons unchanged");
         check(ToolsPanel.closesOnPickFor(Control.KEYBOARD, false) && ToolsPanel.closesOnPickFor(Control.VIEW_ROTATE, false),

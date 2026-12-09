@@ -46,6 +46,9 @@ public final class ToolsPanel {
         // Insert tab
         INSERT_CELL, INSERT_PICTURE_CELL, INSERT_PICTURE_OVER, INSERT_SHAPE, INSERT_TEXTBOX, INSERT_CHART,
         INSERT_NOTE, INSERT_FUNCTION, INSERT_PIVOT, INSERT_HYPERLINK,
+        // Insert tab of a Word file: the picture works, the rest comes later
+        WORD_PICTURE, WORD_TABLE, WORD_BLANK_PAGE, WORD_PAGE_BREAK, WORD_TEXTBOX, WORD_PAGE_NUMBER,
+        WORD_HEADER_FOOTER, WORD_FOOTNOTE, WORD_ENDNOTE, WORD_SHAPE, WORD_NOTES,
         // Data tab
         SORT_ASC, SORT_DESC, DUPLICATES, CONDITIONAL_FORMAT, TEXT_TO_COLUMNS, VALIDATION, AUTO_SUM, DATA_RECALC, DATA_NAME, EXPORT_PDF
     }
@@ -65,6 +68,10 @@ public final class ToolsPanel {
         switch (c) {
             case CELL_FORMAT_MORE: return "خيارات تنسيق الخلية الكاملة غير متاحة هنا بعد";
             case DATA_RECALC: return "إعادة الحساب تحتاج محرك حساب، وهي غير مدعومة الآن";
+            case WORD_PICTURE: return "الصورة تُضاف إلى ملفات وورد فقط";
+            case WORD_TABLE: case WORD_BLANK_PAGE: case WORD_PAGE_BREAK: case WORD_TEXTBOX: case WORD_PAGE_NUMBER:
+            case WORD_HEADER_FOOTER: case WORD_FOOTNOTE: case WORD_ENDNOTE: case WORD_SHAPE: case WORD_NOTES:
+                return "هذا العنصر يخص ملفات وورد، وهو ستأتي لاحقا";
             default: return NOT_YET;
         }
     }
@@ -119,13 +126,27 @@ public final class ToolsPanel {
      */
     public static boolean supportedFor(Control c, boolean word) {
         if (!word) return supported(c);
-        return c == Control.CLOSE || c == Control.TAB_HOME;
+        return c == Control.CLOSE || c == Control.TAB_HOME || c == Control.WORD_PICTURE;
+    }
+
+    /** The line shown for an Insert item of a Word file that is not built yet. */
+    public static final String WORD_LATER = "ستأتي لاحقا";
+
+    /** True for an Insert item of a Word file that the app does not do yet (every one but the picture). */
+    public static boolean isWordLater(Control c) {
+        switch (c) {
+            case WORD_TABLE: case WORD_BLANK_PAGE: case WORD_PAGE_BREAK: case WORD_TEXTBOX: case WORD_PAGE_NUMBER:
+            case WORD_HEADER_FOOTER: case WORD_FOOTNOTE: case WORD_ENDNOTE: case WORD_SHAPE: case WORD_NOTES:
+                return true;
+            default:
+                return false;
+        }
     }
 
     /** The line shown when a greyed control is tapped, for the open file: the Word reason for a Word file. */
     public static String reasonFor(Control c, boolean word) {
         if (supportedFor(c, word)) return "";
-        if (word) return WORD_REASON;
+        if (word) return isWordLater(c) ? WORD_LATER : WORD_REASON;
         return reason(c);
     }
 

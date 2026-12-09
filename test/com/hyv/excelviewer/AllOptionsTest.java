@@ -67,6 +67,11 @@ public final class AllOptionsTest {
     /** Greyed on purpose: each shows its own reason and changes nothing. */
     static final Set<Control> GREYED_EXPECTED = EnumSet.of(Control.CELL_FORMAT_MORE, Control.DATA_RECALC);
 
+    /** Insert items that exist only on the Insert tab of a Word file: not sheet options, so not in the sheet greyed set. */
+    static final Set<Control> WORD_ONLY = EnumSet.of(Control.WORD_PICTURE, Control.WORD_TABLE, Control.WORD_BLANK_PAGE,
+            Control.WORD_PAGE_BREAK, Control.WORD_TEXTBOX, Control.WORD_PAGE_NUMBER, Control.WORD_HEADER_FOOTER,
+            Control.WORD_FOOTNOTE, Control.WORD_ENDNOTE, Control.WORD_SHAPE, Control.WORD_NOTES);
+
     /** Working options the host runs against the engine or the screen look. Each one has a case in engine(). */
     static final Set<Control> ENGINE = EnumSet.of(
             Control.BOLD, Control.ITALIC, Control.UNDERLINE, Control.STRIKE, Control.SUBSCRIPT, Control.SUPERSCRIPT,
@@ -615,7 +620,7 @@ public final class AllOptionsTest {
         System.out.println("BAR: " + BAR.length + " options, " + BAR.length + " work, 0 greyed");
 
         for (Control c : Control.values()) {
-            if (placed.contains(c)) continue;
+            if (placed.contains(c) || WORD_ONLY.contains(c)) continue;
             if (ToolsPanel.supported(c)) {
                 warn("works but has no button on any tab: " + c);
                 if (ENGINE.contains(c)) runEngine("no button / " + c, c, bytes);
@@ -626,7 +631,14 @@ public final class AllOptionsTest {
         }
 
         Set<Control> expectGreyed = EnumSet.noneOf(Control.class);
+        for (Control c : WORD_ONLY) {
+            check("Word Insert item " + c + " is not a sheet option",
+                    !ToolsPanel.supported(c) && !ToolsPanel.closesOnPick(c) ? null : "is a sheet option");
+            check("Word Insert item " + c + " has the right Word-file reason",
+                    ToolsPanel.reasonFor(c, true).isEmpty() == (c == Control.WORD_PICTURE) ? null : "wrong reason");
+        }
         for (Control c : Control.values()) {
+            if (WORD_ONLY.contains(c)) continue;
             if (!ToolsPanel.supported(c)) expectGreyed.add(c);
             boolean closes = ToolsPanel.closesOnPick(c);
             check("closes only when deliberate: " + c,
