@@ -72,8 +72,6 @@ import java.util.Locale;
 public class MainActivity extends Activity implements GridView.Listener {
 
     private static final String XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-    // The most bytes read from a picked file; a bigger file is refused.
-    private static final int MAX_FILE_BYTES = 100 * 1024 * 1024;
     private static final int REQ_OPEN = 1, REQ_SAVE = 2;
     private static final String RECENT_PREFS = "recent", RECENT_KEY = "list";
 
@@ -1156,7 +1154,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             int n;
             while ((n = in.read(buf)) > 0) {
                 // A file this big is refused before it fills the memory of the phone.
-                if (bo.size() + n > MAX_FILE_BYTES) throw new IOException("file too big");
+                if (bo.size() + n > FileLimits.MAX_FILE_BYTES) throw new IOException("file too big");
                 bo.write(buf, 0, n);
             }
             return bo.toByteArray();

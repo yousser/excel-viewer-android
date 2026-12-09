@@ -1,5 +1,7 @@
 package com.hyv.excelviewer.xlsx;
 
+import com.hyv.excelviewer.FileLimits;
+
 import java.io.ByteArrayOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -135,8 +137,8 @@ public final class Workbook {
     public static long key(int r, int c) { return ((long) r << 14) | c; }
 
     /** Most bytes one part may hold once unpacked, and most for the whole file. Bigger files are refused. */
-    static final int MAX_PART_BYTES = 25 * 1024 * 1024;
-    static final long MAX_TOTAL_BYTES = 100L * 1024 * 1024;
+    static final int MAX_PART_BYTES = FileLimits.MAX_PART_BYTES;
+    static final long MAX_TOTAL_BYTES = FileLimits.MAX_TOTAL_BYTES;
 
     public static Workbook load(byte[] data) throws IOException {
         return load(data, MAX_PART_BYTES, MAX_TOTAL_BYTES);

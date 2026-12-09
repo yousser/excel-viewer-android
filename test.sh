@@ -3,9 +3,15 @@
 # Needs no Android SDK. Output goes to a temporary folder that is removed afterwards.
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
-JDK="${JDK:-${JAVA_HOME:-/home/node/tools/jdk}}"
+JDK="${JDK:-${JAVA_HOME:-}}"
+if [ -z "$JDK" ]; then
+  JAVAC_BIN="$(command -v javac || true)"
+  if [ -z "$JAVAC_BIN" ]; then echo "test.sh: set JAVA_HOME to a JDK folder" >&2; exit 1; fi
+  JDK="$(dirname "$(dirname "$JAVAC_BIN")")"
+fi
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
+sh "$HERE/gen-limits.sh" "$HERE" "$OUT/gen"
 "$JDK/bin/javac" --release 8 -encoding UTF-8 -d "$OUT" \
     "$HERE"/src/com/hyv/excelviewer/xlsx/*.java \
     "$HERE/src/com/hyv/excelviewer/OpenChoice.java" \
@@ -21,6 +27,7 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/src/com/hyv/excelviewer/GridSize.java" \
     "$HERE/src/com/hyv/excelviewer/ViewInfo.java" \
     "$HERE/src/com/hyv/excelviewer/ToolsPanel.java" \
+    "$OUT/gen/com/hyv/excelviewer/FileLimits.java" \
     "$HERE/test/com/hyv/excelviewer/MenuTest.java" \
     "$HERE/test/com/hyv/excelviewer/RecentListTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/XlsxTest.java" \

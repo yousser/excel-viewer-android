@@ -2,8 +2,13 @@
 # Builds the debug APK without Gradle. Usage: build.sh
 set -euo pipefail
 ROOT="${ROOT:-$(cd "$(dirname "$0")" && pwd)}"
-SDK="${ANDROID_HOME:-/home/node/android-sdk}"
-JDK="${JDK:-${JAVA_HOME:-/home/node/tools/jdk}}"
+SDK="${ANDROID_HOME:?build.sh: set ANDROID_HOME to the Android SDK folder}"
+JDK="${JDK:-${JAVA_HOME:-}}"
+if [ -z "$JDK" ]; then
+  JAVAC_BIN="$(command -v javac || true)"
+  if [ -z "$JAVAC_BIN" ]; then echo "build.sh: set JAVA_HOME to a JDK folder" >&2; exit 1; fi
+  JDK="$(dirname "$(dirname "$JAVAC_BIN")")"
+fi
 BT=$SDK/build-tools/35.0.0
 PLAT=$SDK/platforms/android-35/android.jar
 KS="${KS:-}"
@@ -17,14 +22,16 @@ fi
 : "${ANDROID_KEY_ALIAS:?build.sh: the key alias is not set}"
 export JAVA_HOME=$JDK
 export PATH=$JDK/bin:$PATH
+. "$ROOT/app.conf"
 OUT=$ROOT/build
 rm -rf "$OUT"; mkdir -p "$OUT/classes" "$OUT/gen"
+sh "$ROOT/gen-limits.sh" "$ROOT" "$OUT/gen"
 # Resources come first: aapt2 writes the R class that the Java sources use.
 "$BT/aapt2" compile --dir "$ROOT/res" -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" --manifest "$ROOT/AndroidManifest.xml" -I "$PLAT" \
-    --java "$OUT/gen" --min-sdk-version 24 --target-sdk-version 35 --version-code 58 --version-name 0058 "$OUT/res.zip"
+    --java "$OUT/gen" --min-sdk-version 24 --target-sdk-version 35 --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" "$OUT/res.zip"
 find "$ROOT/src" -name '*.java' > "$OUT/sources.txt"
-find "$OUT/gen" -name 'R.java' >> "$OUT/sources.txt"
+find "$OUT/gen" -name '*.java' >> "$OUT/sources.txt"
 javac -encoding UTF-8 --release 8 -classpath "$PLAT" -d "$OUT/classes" @"$OUT/sources.txt"
 (cd "$OUT/classes" && find . -name '*.class' | sort > "$OUT/classlist.txt")
 "$BT/d8" --release --min-api 24 --lib "$PLAT" --output "$OUT" $(sed "s#^\./#$OUT/classes/#" "$OUT/classlist.txt")
