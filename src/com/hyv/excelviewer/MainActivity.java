@@ -51,6 +51,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.hyv.excelviewer.docx.DocxEdit;
+import com.hyv.excelviewer.docx.DocxImages;
 import com.hyv.excelviewer.docx.DocxReader;
 import com.hyv.excelviewer.xlsx.CellFormat;
 import com.hyv.excelviewer.xlsx.CellReplace;
@@ -819,6 +820,10 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** Cells drawn for a Word file's tables at most; the rest is cut and the note says so. */
     private static final int WORD_VIEW_CELLS = 20000;
 
+    /** Most decoded picture pixels kept at once in the Word view, about 48 MB of bitmaps. Pictures past it say too big. */
+    private static final long WORD_PICTURE_PIXELS = 12L * 1024 * 1024;
+    private long wordPictureBudget = WORD_PICTURE_PIXELS;
+
     /** Under the save-copy row of a Word file: the change goes to the copy only. */
     private static final String WORD_COPY_NOTE = "التعديل يحدث في النسخة فقط، الملف الأصلي لا يتغير";
 
@@ -828,9 +833,11 @@ public class MainActivity extends Activity implements GridView.Listener {
         wordText.addView(wordTitle(name));
         int cells = 0;
         boolean cut = c.truncated;
+        wordPictureBudget = WORD_PICTURE_PIXELS;
         for (DocxReader.Block b : c.blocks) {
             if (!b.isTable()) {
                 wordText.addView(wordParagraph(b));
+                addWordPictures(b.pictures);
                 continue;
             }
             int cols = 0;
@@ -848,6 +855,52 @@ public class MainActivity extends Activity implements GridView.Listener {
             note.setTextColor(tone(MUTED_TEXT));
             note.setPadding(0, dp(12), 0, 0);
             wordText.addView(note);
+        }
+    }
+
+    /**
+     * Adds the pictures of a paragraph under its text, in order. A picture that cannot be shown gets its plain note
+     * instead. Decoding stops once the view's pixel budget is spent, so many large pictures cannot exhaust memory.
+     */
+    private void addWordPictures(List<DocxImages.Picture> pics) {
+        for (DocxImages.Picture p : pics) {
+            Bitmap bm = null;
+            String note = p.note();
+            if (p.status == DocxImages.Status.SHOW) {
+                if (wordPictureBudget <= 0) {
+                    note = DocxImages.MSG_TOO_BIG;
+                } else {
+                    bm = decodePicture(p.bytes);
+                    if (bm == null) {
+                        note = DocxImages.MSG_MISSING;
+                    } else {
+                        long px = (long) bm.getWidth() * bm.getHeight();
+                        if (px > wordPictureBudget) {
+                            bm.recycle();
+                            bm = null;
+                            note = DocxImages.MSG_TOO_BIG;
+                        } else {
+                            wordPictureBudget -= px;
+                        }
+                    }
+                }
+            }
+            if (bm != null) {
+                ImageView image = new ImageView(this);
+                image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                image.setAdjustViewBounds(true);
+                image.setImageBitmap(bm);
+                image.setPadding(0, dp(6), 0, dp(6));
+                wordText.addView(image, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+            } else if (note != null) {
+                TextView t = new TextView(this);
+                t.setText(note);
+                t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+                t.setTextColor(tone(MUTED_TEXT));
+                t.setPadding(0, dp(6), 0, dp(6));
+                wordText.addView(t);
+            }
         }
     }
 
