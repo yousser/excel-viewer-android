@@ -74,6 +74,18 @@ public final class AllOptionsTest {
             Control.WORD_BLANK_LANDSCAPE, Control.WORD_BREAKS, Control.WORD_PAGE_NUMBER, Control.WORD_HEADER_FOOTER,
             Control.WORD_FOOTNOTE, Control.WORD_ENDNOTE);
 
+    /** Home items that exist only on the Home tab of a Word file, greyed with their own group reason (see ToolsPanel). */
+    static final Set<Control> WORD_HOME_ONLY = EnumSet.of(Control.COLOUR_YELLOW,
+            Control.WORD_SCRIPT_MORE, Control.WORD_FONT_MORE, Control.WORD_STYLE_MORE, Control.WORD_STYLE_NORMAL,
+            Control.WORD_STYLE_HEADING3, Control.WORD_STYLE_HEADING2, Control.WORD_STYLE_HEADING1,
+            Control.WORD_COPY_FORMAT, Control.WORD_PASTE_FORMAT, Control.WORD_HIGHLIGHT_MORE, Control.WORD_HIGHLIGHT_NONE,
+            Control.WORD_HIGHLIGHT_YELLOW, Control.WORD_HIGHLIGHT_GREEN, Control.WORD_HIGHLIGHT_CYAN,
+            Control.WORD_HIGHLIGHT_MAGENTA, Control.WORD_TEXT_DIRECTION, Control.WORD_ALIGN_JUSTIFY,
+            Control.WORD_LINE_SPACING, Control.WORD_PARAGRAPH_LAYOUT, Control.WORD_PARAGRAPH_FORMAT,
+            Control.WORD_DIR_LTR, Control.WORD_DIR_RTL, Control.WORD_LIST_NONE, Control.WORD_LIST_BULLET,
+            Control.WORD_LIST_HOLLOW, Control.WORD_LIST_NUMBER, Control.WORD_LIST_MORE, Control.WORD_LIST_DECREASE,
+            Control.WORD_LIST_INCREASE, Control.WORD_LIST_CONTINUE, Control.WORD_LIST_RESTART, Control.WORD_AUTO_NUMBER);
+
     /** Working options the host runs against the engine or the screen look. Each one has a case in engine(). */
     static final Set<Control> ENGINE = EnumSet.of(
             Control.BOLD, Control.ITALIC, Control.UNDERLINE, Control.STRIKE, Control.SUBSCRIPT, Control.SUPERSCRIPT,
@@ -641,7 +653,7 @@ public final class AllOptionsTest {
                     ToolsPanel.reasonFor(c, true).isEmpty() == (c != Control.WORD_SCAN) ? null : "wrong reason");
         }
         for (Control c : Control.values()) {
-            if (WORD_ONLY.contains(c)) continue;
+            if (WORD_ONLY.contains(c) || WORD_HOME_ONLY.contains(c)) continue;
             if (!ToolsPanel.supported(c)) expectGreyed.add(c);
             boolean closes = ToolsPanel.closesOnPick(c);
             check("closes only when deliberate: " + c,

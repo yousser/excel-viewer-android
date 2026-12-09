@@ -159,7 +159,13 @@ public final class ToolsPanelTest {
             check(ToolsPanel.closesOnPickFor(c, true) == (c == Control.VIEW_ROTATE),
                     c + " closes the panel for a Word file only when it is rotation");
         }
-        check(ToolsPanel.reasonFor(Control.STRIKE, true).equals(ToolsPanel.WORD_REASON), "Word reason is shown for a greyed control");
+        check(ToolsPanel.reasonFor(Control.STRIKE, true).equals(ToolsPanel.WORD_SCRIPT_REASON), "strike says why it is greyed for Word");
+        check(ToolsPanel.reasonFor(Control.COLOUR_YELLOW, true).equals(ToolsPanel.WORD_COLOUR_REASON), "yellow colour greyed for Word");
+        check(ToolsPanel.reasonFor(Control.WORD_HIGHLIGHT_YELLOW, true).equals(ToolsPanel.WORD_HIGHLIGHT_REASON), "highlight greyed for Word");
+        check(ToolsPanel.reasonFor(Control.WORD_AUTO_NUMBER, true).equals(ToolsPanel.WORD_LIST_REASON), "auto numbering greyed for Word");
+        check(ToolsPanel.reasonFor(Control.WORD_COPY_FORMAT, true).equals(ToolsPanel.WORD_PAINTER_REASON), "copy format greyed for Word");
+        check(ToolsPanel.reasonFor(Control.FONT_SIZE_UP, true).isEmpty() && ToolsPanel.supportedFor(Control.FONT_SIZE_UP, true),
+                "font size works for Word");
         check(ToolsPanel.reasonFor(Control.WRAP, true).equals(ToolsPanel.WORD_WRAP_REASON), "wrap says Word already wraps");
         for (Control c : new Control[]{Control.VIEW_FREEZE, Control.VIEW_HIDE_GRID, Control.VIEW_HIDE_HEADINGS}) {
             check(ToolsPanel.reasonFor(c, true).equals(ToolsPanel.WORD_SHEET_REASON), c + " says it is for sheets");

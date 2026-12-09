@@ -28,7 +28,7 @@ public final class ToolsPanel {
     public enum Control {
         SUBSCRIPT, SUPERSCRIPT, BOLD, ITALIC, UNDERLINE, STRIKE,
         FONT_NAME, FONT_SIZE_UP, FONT_SIZE_DOWN,
-        COLOUR_MORE, COLOUR_BLUE, COLOUR_GREEN, COLOUR_ORANGE, COLOUR_RED, COLOUR_BLACK,
+        COLOUR_MORE, COLOUR_BLUE, COLOUR_GREEN, COLOUR_ORANGE, COLOUR_YELLOW, COLOUR_RED, COLOUR_BLACK,
         FORMAT_PAINTER, FILL_COLOUR,
         ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT, ALIGN_TOP, ALIGN_MIDDLE, ALIGN_BOTTOM, INDENT_LESS, INDENT_MORE,
         BORDER_NONE, BORDER_ALL, BORDER_OUTER, BORDER_MORE,
@@ -51,6 +51,15 @@ public final class ToolsPanel {
         WORD_SHAPE, WORD_SCAN, WORD_BREAKS, WORD_PAGE_NUMBER, WORD_HEADER_FOOTER, WORD_FOOTNOTE, WORD_ENDNOTE,
         // Home tab of a Word file: no fill, which the Word copy cannot take yet, so greyed
         WORD_FILL_NONE,
+        // Home tab of a Word file, the new sections: each is greyed for now, with its own reason, and enabled one at a time
+        WORD_SCRIPT_MORE, WORD_FONT_MORE, WORD_STYLE_MORE, WORD_STYLE_NORMAL, WORD_STYLE_HEADING3, WORD_STYLE_HEADING2, WORD_STYLE_HEADING1,
+        WORD_COPY_FORMAT, WORD_PASTE_FORMAT,
+        WORD_HIGHLIGHT_MORE, WORD_HIGHLIGHT_NONE, WORD_HIGHLIGHT_YELLOW, WORD_HIGHLIGHT_GREEN, WORD_HIGHLIGHT_CYAN,
+        WORD_HIGHLIGHT_MAGENTA,
+        WORD_TEXT_DIRECTION, WORD_ALIGN_JUSTIFY, WORD_LINE_SPACING, WORD_PARAGRAPH_LAYOUT, WORD_PARAGRAPH_FORMAT,
+        WORD_DIR_RTL, WORD_DIR_LTR,
+        WORD_LIST_NONE, WORD_LIST_BULLET, WORD_LIST_HOLLOW, WORD_LIST_NUMBER, WORD_LIST_MORE, WORD_LIST_DECREASE,
+        WORD_LIST_INCREASE, WORD_LIST_CONTINUE, WORD_LIST_RESTART, WORD_AUTO_NUMBER,
         // Data tab
         SORT_ASC, SORT_DESC, DUPLICATES, CONDITIONAL_FORMAT, TEXT_TO_COLUMNS, VALIDATION, AUTO_SUM, DATA_RECALC, DATA_NAME, EXPORT_PDF
     }
@@ -71,6 +80,7 @@ public final class ToolsPanel {
             case CELL_FORMAT_MORE: return "خيارات تنسيق الخلية الكاملة غير متاحة هنا بعد";
             case DATA_RECALC: return "إعادة الحساب تحتاج محرك حساب، وهي غير مدعومة الآن";
             case WORD_SCAN: return WORD_SCAN_REASON;
+            case COLOUR_YELLOW: return "اللون الأصفر للخط غير متاح بعد";
             default: return NOT_YET;
         }
     }
@@ -148,6 +158,45 @@ public final class ToolsPanel {
     public static final String WORD_WRAP_REASON = "ملفات وورد تلتف فيها الكلمات والأسطر تلقائيا، فلا حاجة لهذا الأمر";
     public static final String WORD_SHEET_REASON = "هذا الأمر خاص بجداول البيانات، ولا يعمل في ملفات وورد";
 
+    /** The reasons for the greyed Home items of a Word file, by group: each says why that group does not work yet. */
+    public static final String WORD_SCRIPT_REASON = "الأحرف العليا والسفلى والمشطوب لا تعمل في ملف وورد بعد";
+    public static final String WORD_FONT_REASON = "تغيير نوع الخط أو المزيد من خياراته في ملف وورد غير متاح بعد";
+    public static final String WORD_COLOUR_REASON = "تغيير لون الخط في ملف وورد غير متاح بعد";
+    public static final String WORD_STYLE_REASON = "أنماط العناوين في ملف وورد غير متاحة بعد";
+    public static final String WORD_PAINTER_REASON = "نسخ التنسيق ولصقه في ملف وورد غير متاح بعد";
+    public static final String WORD_HIGHLIGHT_REASON = "تمييز النص بالألوان في ملف وورد غير متاح بعد";
+    public static final String WORD_PARAGRAPH_REASON = "تنسيق الفقرات واتجاهها في ملف وورد غير متاح بعد";
+    public static final String WORD_LIST_REASON = "القوائم والترقيم في ملف وورد غير متاحة بعد";
+
+    /** The reason for a greyed Home item of a Word file in one of the groups above, or null for the generic line. */
+    private static String wordGroupReason(Control c) {
+        switch (c) {
+            case SUPERSCRIPT: case SUBSCRIPT: case STRIKE: case WORD_SCRIPT_MORE:
+                return WORD_SCRIPT_REASON;
+            case FONT_NAME: case WORD_FONT_MORE:
+                return WORD_FONT_REASON;
+            case COLOUR_MORE: case COLOUR_BLUE: case COLOUR_GREEN: case COLOUR_ORANGE: case COLOUR_YELLOW: case COLOUR_RED: case COLOUR_BLACK:
+                return WORD_COLOUR_REASON;
+            case WORD_STYLE_MORE: case WORD_STYLE_NORMAL: case WORD_STYLE_HEADING1: case WORD_STYLE_HEADING2:
+            case WORD_STYLE_HEADING3:
+                return WORD_STYLE_REASON;
+            case FORMAT_PAINTER: case WORD_COPY_FORMAT: case WORD_PASTE_FORMAT:
+                return WORD_PAINTER_REASON;
+            case WORD_HIGHLIGHT_MORE: case WORD_HIGHLIGHT_NONE: case WORD_HIGHLIGHT_YELLOW: case WORD_HIGHLIGHT_GREEN:
+            case WORD_HIGHLIGHT_CYAN: case WORD_HIGHLIGHT_MAGENTA:
+                return WORD_HIGHLIGHT_REASON;
+            case WORD_TEXT_DIRECTION: case WORD_ALIGN_JUSTIFY: case WORD_LINE_SPACING: case WORD_PARAGRAPH_LAYOUT:
+            case WORD_PARAGRAPH_FORMAT: case WORD_DIR_RTL: case WORD_DIR_LTR:
+                return WORD_PARAGRAPH_REASON;
+            case WORD_LIST_NONE: case WORD_LIST_BULLET: case WORD_LIST_HOLLOW: case WORD_LIST_NUMBER: case WORD_LIST_MORE:
+            case WORD_LIST_DECREASE: case WORD_LIST_INCREASE: case WORD_LIST_CONTINUE: case WORD_LIST_RESTART:
+            case WORD_AUTO_NUMBER:
+                return WORD_LIST_REASON;
+            default:
+                return null;
+        }
+    }
+
     /** The line shown when a greyed control is tapped, for the open file: the Word reason for a Word file. */
     public static String reasonFor(Control c, boolean word) {
         if (supportedFor(c, word)) return "";
@@ -155,7 +204,8 @@ public final class ToolsPanel {
             if (c == Control.WORD_SCAN) return WORD_SCAN_REASON;
             if (c == Control.WRAP) return WORD_WRAP_REASON;
             if (c == Control.VIEW_FREEZE || c == Control.VIEW_HIDE_GRID || c == Control.VIEW_HIDE_HEADINGS) return WORD_SHEET_REASON;
-            return WORD_REASON;
+            String group = wordGroupReason(c);
+            return group != null ? group : WORD_REASON;
         }
         return reason(c);
     }
