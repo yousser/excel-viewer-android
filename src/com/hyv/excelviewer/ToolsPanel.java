@@ -111,7 +111,7 @@ public final class ToolsPanel {
     }
 
     /** The line shown when a control is greyed because the open file is a Word file, read only. */
-    public static final String WORD_REASON = "هذا ملف وورد مفتوح للقراءة فقط، وهذا الأمر لا يعمل معه";
+    public static final String WORD_REASON = "هذا الأمر لا يعمل مع ملف وورد، والتعديل يقتصر على النص والجداول";
 
     /**
      * True when the app can do the control for the open file. A Word file is read only, so only closing the
