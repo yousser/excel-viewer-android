@@ -4513,6 +4513,39 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolListRowLook(sheet, pages, ToolsPanel.Control.WORD_ENDNOTE, "التعليق الختامي", null, R.drawable.tb_endnote, null, KIND_PLAIN, false, true);
     }
 
+    /**
+     * The tools panel for a Word file. The changes go to a copy only, so the sheet controls are shown greyed out with the reason
+     * when tapped; only Close and the tabs work (see ToolsPanel.supportedFor).
+     */
+    private void toolsWord(final Dialog sheet, LinearLayout body, int tab) {
+        body.addView(toolLabel(WORD_PANEL_LABEL));
+        ToolsPanel.Control[] ctl;
+        String[] labels;
+        switch (tab) {
+            case ToolsPanel.VIEW_TAB:
+                ctl = new ToolsPanel.Control[]{ToolsPanel.Control.VIEW_SEARCH, ToolsPanel.Control.VIEW_GO_TO,
+                        ToolsPanel.Control.VIEW_FREEZE, ToolsPanel.Control.VIEW_HIDE_GRID, ToolsPanel.Control.VIEW_HIDE_HEADINGS,
+                        ToolsPanel.Control.VIEW_DARK_MODE, ToolsPanel.Control.VIEW_ROTATE, ToolsPanel.Control.VIEW_FULL_SCREEN};
+                labels = new String[]{"بحث", "الانتقال إلى", "تجميد الأجزاء", "إخفاء الشبكة", "إخفاء العناوين",
+                        "الوضع الداكن", "تدوير الشاشة", "ملء الشاشة"};
+                break;
+            default:
+                ctl = new ToolsPanel.Control[]{ToolsPanel.Control.SORT_ASC, ToolsPanel.Control.SORT_DESC,
+                        ToolsPanel.Control.TABLE_FILTER, ToolsPanel.Control.DUPLICATES, ToolsPanel.Control.AUTO_SUM,
+                        ToolsPanel.Control.EXPORT_PDF};
+                labels = new String[]{"فرز تصاعدي", "فرز تنازلي", "تصفية", "التكرارات", "المجموع التلقائي", "تصدير PDF"};
+                break;
+        }
+        LinearLayout card = toolCard(body);
+        for (int i = 0; i < ctl.length; i += 3) {
+            LinearLayout row = toolRow(card);
+            for (int j = i; j < Math.min(i + 3, ctl.length); j++) {
+                toolAdd(row, toolText(sheet, ctl[j], labels[j], wordAct(ctl[j])));
+            }
+        }
+    }
+
+    /** What a control does in a Word file. Only the controls the Word copy can take do anything; the others are greyed. */
     private Runnable wordAct(ToolsPanel.Control c) {
         switch (c) {
             case WORD_PICTURE: return this::pickWordPicture;
