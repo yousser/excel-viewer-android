@@ -84,6 +84,10 @@ import java.util.Locale;
 public class MainActivity extends Activity implements GridView.Listener {
 
     private static final String XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    private static final String DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    private static final String DOC_MIME = "application/msword";
+    /** The one line in the tools panel of a Word file, on the Home and View tabs. */
+    private static final String WORD_PANEL_LABEL = "هذا ملف وورد مفتوح للقراءة فقط";
     // The most bytes read from a picked file; a bigger file is refused.
     private static final int MAX_FILE_BYTES = 100 * 1024 * 1024;
     private static final int REQ_OPEN = 1, REQ_SAVE = 2, REQ_PDF = 3;
@@ -135,6 +139,12 @@ public class MainActivity extends Activity implements GridView.Listener {
     // Start screen (no file open): the recent files, a search box and the red + button.
     private RecentList recent = new RecentList();
     private FrameLayout startView;
+    /** The Word file open now, read only, or null. It is shown in wordScroll; no workbook is open then. */
+    private DocxReader.Content docx;
+    private long docxSize;
+    private ScrollView wordScroll;
+    private LinearLayout wordText, wordRow;
+    private View tabsBar, valueBar, checkBtn, shareBtn;
     private EditText startSearch;
     private LinearLayout startList, screen, floating;
 
@@ -168,10 +178,12 @@ public class MainActivity extends Activity implements GridView.Listener {
         pill.setCornerRadius(dp(18));
         check.setBackground(pill);
         check.setOnClickListener(v -> saveCopy());
+        checkBtn = check;
         ImageButton menu = icon(R.drawable.tb_menu_2, tone(INK_TEXT), "القائمة");
         menu.setOnClickListener(v -> showMenu());
         ImageButton share = icon(R.drawable.tb_share, tone(INK_TEXT), "مشاركة");
         share.setOnClickListener(v -> shareCopy());
+        shareBtn = share;
         redoBtn = icon(R.drawable.tb_arrow_forward_up, tone(INK_TEXT), "إعادة");
         redoBtn.setOnClickListener(v -> redo());
         undoBtn = icon(R.drawable.tb_arrow_back_up, tone(INK_TEXT), "تراجع");
@@ -193,12 +205,14 @@ public class MainActivity extends Activity implements GridView.Listener {
         root.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         HorizontalScrollView hs = new HorizontalScrollView(this);
+        tabsBar = hs;
         tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         hs.addView(tabs);
         root.addView(hs, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         LinearLayout vb = new LinearLayout(this);
+        valueBar = vb;
         vb.setOrientation(LinearLayout.HORIZONTAL);
         vb.setGravity(Gravity.CENTER_VERTICAL);
         refLabel = new TextView(this);
@@ -278,6 +292,15 @@ public class MainActivity extends Activity implements GridView.Listener {
         });
         root.addView(grid, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        // A Word file is shown here instead of the grid: its text and tables, read only.
+        wordScroll = new ScrollView(this);
+        wordScroll.setVisibility(View.GONE);
+        wordText = new LinearLayout(this);
+        wordText.setOrientation(LinearLayout.VERTICAL);
+        wordText.setPadding(dp(12), dp(8), dp(12), dp(16));
+        wordScroll.addView(wordText);
+        root.addView(wordScroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
         // Floating bar at the bottom. Edit mode: keyboard, merge (off), fill colour, font colour, bold, done.
         screen = root;
         FrameLayout frame = new FrameLayout(this);
@@ -310,6 +333,13 @@ public class MainActivity extends Activity implements GridView.Listener {
         for (BarButtons.Item it : BarButtons.viewRow()) addShare(viewRow, viewItem(it));
         items.addView(editRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         items.addView(viewRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        // A Word file has only the tools button in this bar: the sheet buttons do not apply to it.
+        wordRow = new LinearLayout(this);
+        wordRow.setOrientation(LinearLayout.HORIZONTAL);
+        wordRow.setGravity(Gravity.CENTER_VERTICAL);
+        wordRow.setVisibility(View.GONE);
+        addShare(wordRow, viewItem(BarButtons.Item.TOOLS));
+        items.addView(wordRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
         flp.setMargins(dp(8), 0, dp(8), dp(12));
         frame.addView(items, flp);
@@ -440,7 +470,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
-        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{XLSX_MIME});
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{XLSX_MIME, DOCX_MIME, DOC_MIME});
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         startActivityForResult(i, REQ_OPEN);
     }
@@ -631,11 +661,21 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     private void load(final Uri uri) {
         if (busy) return;
+        final String fileName = displayName(uri);
+        // An old Word file (doc) is not read here: it is refused by its name, before anything is read.
+        if (fileName.toLowerCase(Locale.ROOT).endsWith(".doc")) {
+            Toast.makeText(this, DocxReader.MSG_UNSUPPORTED, Toast.LENGTH_LONG).show();
+            return;
+        }
         busy = true;
         status.setText("جاري الفتح...");
         new Thread(() -> {
             try {
                 byte[] bytes = readAll(uri);
+                if (DocxReader.isDocx(bytes) || fileName.toLowerCase(Locale.ROOT).endsWith(".docx")) {
+                    openWord(uri, bytes);
+                    return;
+                }
                 final Workbook w = Workbook.load(bytes);
                 ui.post(() -> {
                     saveEdit();
@@ -674,8 +714,143 @@ public class MainActivity extends Activity implements GridView.Listener {
         }).start();
     }
 
+    /** Reads a Word file on the background thread, then shows it read only. Every path ends the busy state. */
+    private void openWord(final Uri uri, final byte[] bytes) {
+        final DocxReader.Content c;
+        try {
+            c = DocxReader.read(bytes);
+        } catch (IOException e) {
+            ui.post(() -> {
+                busy = false;
+                Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+                status.setText("تعذر فتح الملف");
+            });
+            return;
+        }
+        ui.post(() -> {
+            busy = false;
+            saveEdit();
+            if (wb != null && OpenChoice.mustAsk(wb.isDirty())) {
+                Toast.makeText(this, "هناك تعديلات غير محفوظة في الملف المفتوح، احفظ نسخة منه أولا", Toast.LENGTH_LONG).show();
+                return;
+            }
+            showWord(c, uri, bytes.length);
+        });
+    }
+
+    /** Shows a Word file read only: its text and tables take the grid's place; the sheet bars are hidden. */
+    private void showWord(DocxReader.Content c, Uri uri, long size) {
+        wb = null;
+        docx = c;
+        docxSize = size;
+        openedUri = uri;
+        loadedSheet = -1;
+        copyName = null;
+        lastCopy = null;
+        history.clear();
+        looks.clear();
+        mode.reset();
+        searchRow.setVisibility(View.GONE);
+        String shown = displayName(uri);
+        buildWordText(c, shown);
+        applyMode();
+        updateReplaceRow();
+        updateHistoryButtons();
+        recordRecent(uri, shown);
+        useGridWeight();
+        showScreen();
+        status.setText(shown);
+    }
+
+    /** True while a Word file is open: the screen then shows its text and no sheet. */
+    private boolean wordNow() {
+        return docx != null;
+    }
+
+    /** Cells drawn for a Word file's tables at most; the rest is cut and the note says so. */
+    private static final int WORD_VIEW_CELLS = 20000;
+
+    /** Fills the Word view: the file name, then each paragraph and table as read. Nothing here can be edited. */
+    private void buildWordText(DocxReader.Content c, String name) {
+        wordText.removeAllViews();
+        TextView title = new TextView(this);
+        title.setText(name);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(tone(INK_TEXT));
+        title.setPadding(0, 0, 0, dp(12));
+        wordText.addView(title);
+        int cells = 0;
+        boolean cut = c.truncated;
+        for (DocxReader.Block b : c.blocks) {
+            if (!b.isTable()) {
+                wordText.addView(wordParagraph(b));
+                continue;
+            }
+            int cols = 0;
+            for (List<String> r : b.rows) cols = Math.max(cols, r.size());
+            int fit = cols == 0 ? b.rows.size() : Math.min(b.rows.size(), Math.max(0, (WORD_VIEW_CELLS - cells) / cols));
+            if (fit < b.rows.size()) cut = true;
+            wordText.addView(wordTable(b.rows.subList(0, fit), cols));
+            cells += fit * cols;
+            if (cut) break;
+        }
+        if (cut) {
+            TextView note = new TextView(this);
+            note.setText(DocxReader.MSG_CUT);
+            note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            note.setTextColor(tone(MUTED_TEXT));
+            note.setPadding(0, dp(12), 0, 0);
+            wordText.addView(note);
+        }
+    }
+
+    /** A paragraph of a Word file: headings are larger and bold; bold and italic are kept as in the file. */
+    private TextView wordParagraph(DocxReader.Block b) {
+        TextView t = new TextView(this);
+        t.setText(b.text == null ? "" : b.text);
+        float sp = b.heading == 1 ? 24 : b.heading == 2 ? 20 : b.heading == 3 ? 18 : 16;
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(tone(INK_TEXT));
+        boolean bold = b.bold || b.heading > 0;
+        int style = bold && b.italic ? Typeface.BOLD_ITALIC : bold ? Typeface.BOLD : b.italic ? Typeface.ITALIC : Typeface.NORMAL;
+        t.setTypeface(Typeface.DEFAULT, style);
+        t.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        t.setPadding(0, dp(6), 0, dp(6));
+        return t;
+    }
+
+    /** A table of a Word file as rows of cells with a thin border. Short rows are padded, so the columns line up. */
+    private View wordTable(List<List<String>> rows, int cols) {
+        LinearLayout table = new LinearLayout(this);
+        table.setOrientation(LinearLayout.VERTICAL);
+        table.setPadding(0, dp(6), 0, dp(6));
+        for (List<String> r : rows) {
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            for (int i = 0; i < cols; i++) {
+                TextView cell = new TextView(this);
+                cell.setText(i < r.size() ? r.get(i) : "");
+                cell.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+                cell.setTextColor(tone(INK_TEXT));
+                cell.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+                cell.setPadding(dp(6), dp(4), dp(6), dp(4));
+                GradientDrawable border = new GradientDrawable();
+                border.setColor(tone(Color.WHITE));
+                border.setStroke(dp(1), tone(RULE_GREY));
+                cell.setBackground(border);
+                line.addView(cell, new LinearLayout.LayoutParams(dp(120), LinearLayout.LayoutParams.WRAP_CONTENT));
+            }
+            table.addView(line);
+        }
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.addView(table);
+        return scroll;
+    }
+
     /** Puts the new workbook on the screen in place of the current one. */
     private void showWorkbook(Workbook w, Uri uri) {
+        docx = null;
         loadedSheet = -1;
         wb = w;
         openedUri = uri;
@@ -703,8 +878,10 @@ public class MainActivity extends Activity implements GridView.Listener {
      */
     private void applyMode() {
         boolean editing = mode.isEditing();
-        editRow.setVisibility(editing ? View.VISIBLE : View.GONE);
-        viewRow.setVisibility(editing ? View.GONE : View.VISIBLE);
+        boolean word = wordNow();
+        editRow.setVisibility(editing && !word ? View.VISIBLE : View.GONE);
+        viewRow.setVisibility(editing || word ? View.GONE : View.VISIBLE);
+        wordRow.setVisibility(word ? View.VISIBLE : View.GONE);
         valueBox.setFocusable(editing);
         valueBox.setFocusableInTouchMode(editing);
         valueBox.setCursorVisible(editing);
@@ -716,7 +893,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         refreshValueBar();
         updateReplaceRow();
         // Every mode change draws the grid again, so view mode never keeps an old or empty picture.
-        if (RedrawRule.mustRedraw(RedrawRule.Trigger.MODE_CHANGED)) grid.redraw();
+        if (!word && RedrawRule.mustRedraw(RedrawRule.Trigger.MODE_CHANGED)) grid.redraw();
     }
 
     /** The replace row shows only in edit mode, and only while the search row is open. */
@@ -755,7 +932,7 @@ public class MainActivity extends Activity implements GridView.Listener {
      */
     @Override
     public void onBackPressed() {
-        ViewMode.BackAction action = ViewMode.backAction(mode.get(), wb != null);
+        ViewMode.BackAction action = ViewMode.backAction(mode.get(), wb != null || docx != null);
         if (action == ViewMode.BackAction.EDIT_TO_VIEW) stopEdit();
         else if (action == ViewMode.BackAction.VIEW_TO_START) leaveFile();
         else super.onBackPressed();
@@ -766,8 +943,8 @@ public class MainActivity extends Activity implements GridView.Listener {
      * Unsaved edits are asked about first, the same way as before another file is opened.
      */
     private void leaveFile() {
-        if (wb == null) return;
-        if (!OpenChoice.mustAsk(wb.isDirty())) {
+        if (wb == null && docx == null) return;
+        if (wb == null || !OpenChoice.mustAsk(wb.isDirty())) {
             closeFile();
             return;
         }
@@ -781,8 +958,10 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** Closes the open file and shows the start screen. The file stays in the recent list. */
     private void closeFile() {
-        if (wb == null) return;
+        if (wb == null && docx == null) return;
         wb = null;
+        docx = null;
+        wordText.removeAllViews();
         openedUri = null;
         copyName = null;
         lastCopy = null;
@@ -1328,12 +1507,24 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** The start screen while no file is open; the grid screen with its bars once a file is open. */
     private void showScreen() {
-        boolean open = wb != null;
+        boolean open = wb != null || docx != null;
+        boolean word = docx != null;
         screen.setVisibility(open ? View.VISIBLE : View.GONE);
         floating.setVisibility(open ? View.VISIBLE : View.GONE);
         startView.setVisibility(open ? View.GONE : View.VISIBLE);
+        // A Word file takes the grid's place; the sheet-only parts of the screen are hidden while it is shown.
+        int sheetPart = word ? View.GONE : View.VISIBLE;
+        grid.setVisibility(sheetPart);
+        tabsBar.setVisibility(sheetPart);
+        valueBar.setVisibility(sheetPart);
+        checkBtn.setVisibility(sheetPart);
+        shareBtn.setVisibility(sheetPart);
+        undoBtn.setVisibility(sheetPart);
+        redoBtn.setVisibility(sheetPart);
+        nextBtn.setVisibility(sheetPart);
+        wordScroll.setVisibility(word ? View.VISIBLE : View.GONE);
         // When a file is shown, the grid is laid out and drawn again with the sheet that was just loaded.
-        if (open && RedrawRule.mustRedraw(RedrawRule.Trigger.SCREEN_SHOWN)) {
+        if (wb != null && RedrawRule.mustRedraw(RedrawRule.Trigger.SCREEN_SHOWN)) {
             grid.redraw();
             // The screen was hidden until now: the grid is drawn again once its first layout pass has run.
             screen.post(() -> grid.redraw());
@@ -1855,9 +2046,9 @@ public class MainActivity extends Activity implements GridView.Listener {
      * (see ToolsPanel.closesOnPick); a greyed control says why it is not supported yet and keeps the panel open; a working one then runs.
      */
     private void toolTap(final Dialog sheet, ToolsPanel.Control c, Runnable act) {
-        if (ToolsPanel.closesOnPick(c)) sheet.dismiss();
-        if (!ToolsPanel.supported(c)) {
-            Toast.makeText(this, ToolsPanel.reason(c), Toast.LENGTH_SHORT).show();
+        if (ToolsPanel.closesOnPickFor(c, wordNow())) sheet.dismiss();
+        if (!ToolsPanel.supportedFor(c, wordNow())) {
+            Toast.makeText(this, ToolsPanel.reasonFor(c, wordNow()), Toast.LENGTH_SHORT).show();
             return;
         }
         act.run();
@@ -1868,14 +2059,14 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** An icon in a row of the tools panel. Greyed when the app cannot do it; the colour is used for the icon when it works. */
     private ImageView toolIcon(final Dialog sheet, final ToolsPanel.Control c, int res, int colour, final Runnable act, String desc) {
-        boolean on = ToolsPanel.supported(c);
+        boolean on = ToolsPanel.supportedFor(c, wordNow());
         ImageView v = new ImageView(this);
         v.setImageDrawable(glyph(res, on ? colour : tone(PANEL_GREYED)));
         v.setScaleType(ImageView.ScaleType.FIT_CENTER);
         v.setPadding(dp(9), dp(9), dp(9), dp(9));
         v.setMinimumWidth(dp(PhoneFit.TOUCH_DP));
         v.setMinimumHeight(dp(PhoneFit.TOUCH_DP));
-        v.setContentDescription(on ? desc : desc + ", " + ToolsPanel.reason(c));
+        v.setContentDescription(on ? desc : desc + ", " + ToolsPanel.reasonFor(c, wordNow()));
         v.setOnClickListener(x -> toolTap(sheet, c, act));
         return v;
     }
@@ -1895,7 +2086,7 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** A text button in a row of the tools panel, greyed when the app cannot do it. */
     private TextView toolText(final Dialog sheet, final ToolsPanel.Control c, String label, final Runnable act) {
         TextView t = new TextView(this);
-        boolean on = ToolsPanel.supported(c);
+        boolean on = ToolsPanel.supportedFor(c, wordNow());
         t.setText(label);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         t.setTextColor(on ? tone(PANEL_INK) : tone(PANEL_GREYED));
@@ -2066,7 +2257,7 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** A tile of a tab: a white rounded card with an icon above its label, greyed when the app cannot do it yet. */
     private LinearLayout toolTile(final Dialog sheet, final ToolsPanel.Control c, int res, String label, final Runnable act) {
-        boolean on = ToolsPanel.supported(c);
+        boolean on = ToolsPanel.supportedFor(c, wordNow());
         LinearLayout tile = new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
@@ -2087,7 +2278,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         tl.setMargins(0, dp(6), 0, 0);
         tile.addView(t, tl);
-        tile.setContentDescription(on ? label : label + ", " + ToolsPanel.reason(c));
+        tile.setContentDescription(on ? label : label + ", " + ToolsPanel.reasonFor(c, wordNow()));
         tile.setOnClickListener(x -> toolTap(sheet, c, act));
         return tile;
     }
@@ -2114,7 +2305,7 @@ public class MainActivity extends Activity implements GridView.Listener {
      */
     private void toolListRow(final Dialog sheet, LinearLayout card, final ToolsPanel.Control c, String label, int res,
                              final Runnable act, int kind, boolean on) {
-        final boolean works = ToolsPanel.supported(c);
+        final boolean works = ToolsPanel.supportedFor(c, wordNow());
         LinearLayout row = toolRow(card);
         final android.widget.Switch sw = kind == KIND_SWITCH ? new android.widget.Switch(this) : null;
         if (sw != null) {
@@ -2135,7 +2326,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolFixed(row, toolDecor(res, works ? tone(PANEL_INK) : tone(PANEL_GREYED), label), dp(PhoneFit.TOUCH_DP));
         row.setOnClickListener(x -> {
             if (!works) {
-                Toast.makeText(this, ToolsPanel.reason(c), Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, ToolsPanel.reasonFor(c, wordNow()), Toast.LENGTH_SHORT).show();
             } else if (sw != null) {
                 act.run();
                 sw.setChecked(!sw.isChecked());
@@ -2147,7 +2338,7 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** A text with an icon before it, for a button inside a row; greyed when the app cannot do it yet. */
     private LinearLayout toolIconText(final Dialog sheet, final ToolsPanel.Control c, String label, int res, final Runnable act) {
-        boolean on = ToolsPanel.supported(c);
+        boolean on = ToolsPanel.supportedFor(c, wordNow());
         int colour = on ? tone(PANEL_INK) : tone(PANEL_GREYED);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.HORIZONTAL);
@@ -2163,7 +2354,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         t.setTextColor(colour);
         t.setPadding(dp(6), 0, 0, 0);
         box.addView(t, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        box.setContentDescription(on ? label : label + ", " + ToolsPanel.reason(c));
+        box.setContentDescription(on ? label : label + ", " + ToolsPanel.reasonFor(c, wordNow()));
         box.setOnClickListener(x -> toolTap(sheet, c, act));
         return box;
     }
@@ -3235,7 +3426,7 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** Opens one tab of the tools panel: the tab strip on top, then the tab's body. */
     private void showTools(int tab) {
-        if (wb == null || grid == null || !grid.hasSheet()) return;
+        if (docx == null && (wb == null || grid == null || !grid.hasSheet())) return;
         if (toolsSheet != null) {
             toolsSheet.dismiss();
             toolsSheet = null;
@@ -3258,7 +3449,9 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(12), dp(0), dp(12), dp(16));
-        switch (tab) {
+        if (wordNow()) {
+            toolsWord(sheet, body, tab);
+        } else switch (tab) {
             case ToolsPanel.HOME_TAB: toolsHome(sheet, body); break;
             case ToolsPanel.VIEW_TAB: toolsView(sheet, body); break;
             case ToolsPanel.INSERT_TAB: toolsInsert(sheet, body); break;
@@ -3277,6 +3470,51 @@ public class MainActivity extends Activity implements GridView.Listener {
             w.setBackgroundDrawable(new ColorDrawable(tone(Color.WHITE)));
         }
         sheet.show();
+    }
+
+    /**
+     * The tools panel for a Word file. The file is read only, so the controls are shown greyed out with the reason
+     * when tapped; only Close and the tabs work (see ToolsPanel.supportedFor).
+     */
+    private void toolsWord(final Dialog sheet, LinearLayout body, int tab) {
+        body.addView(toolLabel(WORD_PANEL_LABEL));
+        ToolsPanel.Control[] ctl;
+        String[] labels;
+        switch (tab) {
+            case ToolsPanel.HOME_TAB:
+                ctl = new ToolsPanel.Control[]{ToolsPanel.Control.BOLD, ToolsPanel.Control.ITALIC, ToolsPanel.Control.UNDERLINE,
+                        ToolsPanel.Control.FONT_SIZE_UP, ToolsPanel.Control.FONT_SIZE_DOWN, ToolsPanel.Control.ALIGN_LEFT,
+                        ToolsPanel.Control.ALIGN_CENTER, ToolsPanel.Control.ALIGN_RIGHT, ToolsPanel.Control.FILL_COLOUR,
+                        ToolsPanel.Control.BORDER_ALL, ToolsPanel.Control.WRAP, ToolsPanel.Control.MERGE};
+                labels = new String[]{"غامق", "مائل", "تسطير", "تكبير الخط", "تصغير الخط", "محاذاة لليسار", "توسيط",
+                        "محاذاة لليمين", "لون التعبئة", "كل الحدود", "التفاف النص", "دمج الخلايا"};
+                break;
+            case ToolsPanel.VIEW_TAB:
+                ctl = new ToolsPanel.Control[]{ToolsPanel.Control.VIEW_SEARCH, ToolsPanel.Control.VIEW_GO_TO,
+                        ToolsPanel.Control.VIEW_FREEZE, ToolsPanel.Control.VIEW_HIDE_GRID, ToolsPanel.Control.VIEW_HIDE_HEADINGS,
+                        ToolsPanel.Control.VIEW_DARK_MODE, ToolsPanel.Control.VIEW_ROTATE, ToolsPanel.Control.VIEW_FULL_SCREEN};
+                labels = new String[]{"بحث", "الانتقال إلى", "تجميد الأجزاء", "إخفاء الشبكة", "إخفاء العناوين",
+                        "الوضع الداكن", "تدوير الشاشة", "ملء الشاشة"};
+                break;
+            case ToolsPanel.INSERT_TAB:
+                ctl = new ToolsPanel.Control[]{ToolsPanel.Control.INSERT_CELL, ToolsPanel.Control.INSERT_PICTURE_CELL,
+                        ToolsPanel.Control.INSERT_NOTE, ToolsPanel.Control.INSERT_HYPERLINK, ToolsPanel.Control.INSERT_CHART};
+                labels = new String[]{"إدراج خلية", "صورة في خلية", "ملاحظة", "رابط", "مخطط"};
+                break;
+            default:
+                ctl = new ToolsPanel.Control[]{ToolsPanel.Control.SORT_ASC, ToolsPanel.Control.SORT_DESC,
+                        ToolsPanel.Control.TABLE_FILTER, ToolsPanel.Control.DUPLICATES, ToolsPanel.Control.AUTO_SUM,
+                        ToolsPanel.Control.EXPORT_PDF};
+                labels = new String[]{"فرز تصاعدي", "فرز تنازلي", "تصفية", "التكرارات", "المجموع التلقائي", "تصدير PDF"};
+                break;
+        }
+        LinearLayout card = toolCard(body);
+        for (int i = 0; i < ctl.length; i += 3) {
+            LinearLayout row = toolRow(card);
+            for (int j = i; j < Math.min(i + 3, ctl.length); j++) {
+                toolAdd(row, toolText(sheet, ctl[j], labels[j], () -> { }));
+            }
+        }
     }
 
     /** A label of a row, on the right of its row, not a control. */
@@ -3319,7 +3557,8 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** The menu bottom sheet: the file name and size, a quick row, then the list of actions. */
     private void showMenu() {
-        if (wb == null) return;
+        if (wb == null && docx == null) return;
+        final boolean word = wordNow();
         final Dialog sheet = new Dialog(this);
         sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout body = new LinearLayout(this);
@@ -3334,28 +3573,31 @@ public class MainActivity extends Activity implements GridView.Listener {
         name.setTextColor(tone(INK_TEXT));
         body.addView(name);
         TextView size = new TextView(this);
-        size.setText("حجم الملف: " + MenuRows.sizeText(wb.sourceSize));
+        size.setText("حجم الملف: " + MenuRows.sizeText(word ? docxSize : wb.sourceSize));
         size.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         size.setTextColor(tone(MUTED_TEXT));
         body.addView(size);
 
+        // A Word file has no quick row: its sheet actions (print, share, save, pdf) do not apply to it.
         LinearLayout quick = new LinearLayout(this);
         quick.setOrientation(LinearLayout.HORIZONTAL);
         quick.setPadding(0, dp(12), 0, dp(8));
-        for (MenuRows.Row row : MenuRows.quickRow()) {
+        for (MenuRows.Row row : word ? new ArrayList<MenuRows.Row>() : MenuRows.quickRow()) {
             addShare(quick, barItem(row.label, iconFor(row.action), tone(INK_TEXT), v -> {
                 sheet.dismiss();
                 runMenu(row.action);
             }));
         }
-        body.addView(quick);
+        if (!word) body.addView(quick);
 
         for (MenuRows.Row row : MenuRows.listRows()) {
             LinearLayout line = new LinearLayout(this);
             line.setOrientation(LinearLayout.HORIZONTAL);
             line.setGravity(Gravity.CENTER_VERTICAL);
             line.setPadding(dp(4), dp(12), dp(4), dp(12));
-            int color = row.enabled ? tone(INK_TEXT) : tone(HINT_GREY);
+            // A Word file is read only: only opening another file works; every other row is greyed with the reason.
+            boolean on = word ? row.action == MenuRows.Action.OPEN_OTHER : row.enabled;
+            int color = on ? tone(INK_TEXT) : tone(HINT_GREY);
             TextView label = new TextView(this);
             label.setText(row.label);
             label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
@@ -3370,12 +3612,14 @@ public class MainActivity extends Activity implements GridView.Listener {
                 note.setTextColor(tone(HINT_GREY));
                 line.addView(note);
             }
-            if (row.enabled) {
+            if (on) {
                 line.setBackgroundColor(Color.TRANSPARENT);
                 line.setOnClickListener(v -> {
                     sheet.dismiss();
                     runMenu(row.action);
                 });
+            } else if (word) {
+                line.setOnClickListener(v -> Toast.makeText(this, ToolsPanel.WORD_REASON, Toast.LENGTH_SHORT).show());
             }
             body.addView(line);
         }
