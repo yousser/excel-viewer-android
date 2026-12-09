@@ -1394,8 +1394,23 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** Re-draws the editable Word view and the undo button after a change. */
     private void wordChanged() {
+        refreshWordLayout();
         renderWordEdit(displayName(openedUri));
         updateHistoryButtons();
+    }
+
+    /**
+     * Reads the copy as it is now, so the view draws its marks (bold, italic, size and so on) and its layout from the
+     * edited text. Without this the view keeps the file as it was opened and an edit does not show until reopening.
+     * When the copy cannot be read, the earlier layout stays.
+     */
+    private void refreshWordLayout() {
+        if (edit == null) return;
+        try {
+            docx = DocxReader.read(edit.toBytes());
+        } catch (IOException | RuntimeException e) {
+            // Keep the layout already shown.
+        }
     }
 
     /** Opens the system picker for PNG or JPEG pictures. The picker needs no permission of this app. */
@@ -5801,6 +5816,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         if (edit != null) {
             if (edit.canUndo()) {
                 edit.undo();
+                refreshWordLayout();
                 renderWordEdit(displayName(openedUri));
             }
             updateHistoryButtons();

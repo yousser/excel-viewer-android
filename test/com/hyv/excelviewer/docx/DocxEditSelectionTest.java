@@ -102,6 +102,23 @@ public final class DocxEditSelectionTest {
         return null;
     }
 
+    /** True when the characters from `from` to `to` of the block are all in spans with the bold mark (and there is at least one). */
+    private static boolean boldAt(DocxReader.Block b, int from, int to) {
+        int seen = 0;
+        for (int i = from; i < to; i++) {
+            boolean found = false;
+            for (DocxReader.Span s : b.spans) {
+                if (i >= s.start && i < s.end) {
+                    found = true;
+                    if (!WordFormat.flag(s.format, WordFormat.BOLD)) return false;
+                }
+            }
+            if (!found) return false;
+            seen++;
+        }
+        return seen > 0;
+    }
+
     public static void main(String[] args) throws Exception {
         String plain = "<w:p>" + run("Hello brave world", "") + "</w:p>";
 
@@ -169,6 +186,26 @@ public final class DocxEditSelectionTest {
         }
         check(!z.canUndo(), "refused selections leave no undo step");
         check(runsOf(z.toBytes(), 0).equals(java.util.Collections.singletonList("Hello brave world[]")), "refused selections leave the text as it was");
+
+        // Read back with the reader, as the Word view draws it: the bold word is a span with the bold mark, and the
+        // rest of the paragraph is not. The view draws the file as read, so this is what the member sees after a redraw.
+        DocxEdit rb = DocxEdit.open(docx(plain));
+        rb.applyFormatSelection(0, -1, -1, 6, 11, DocxEdit.Format.BOLD);
+        DocxReader.Content shown = DocxReader.read(rb.toBytes());
+        DocxReader.Block sb = shown.blocks.get(0);
+        check("Hello brave world".equals(sb.text), "reader reads the same text: " + sb.text);
+        check(boldAt(sb, 6, 11), "the selected word reads back bold");
+        check(!boldAt(sb, 0, 5) && !boldAt(sb, 11, 17), "the text around the word reads back plain");
+        check(!sb.bold, "the paragraph as a whole is not bold");
+
+        // A selection inside a run that already has a size and colour keeps them, and gains the bold.
+        String sized = "<w:p>" + run("Hello brave world", "<w:color w:val=\"FF0000\"/><w:sz w:val=\"28\"/>") + "</w:p>";
+        DocxEdit rs2 = DocxEdit.open(docx(sized));
+        rs2.applyFormatSelection(0, -1, -1, 6, 11, DocxEdit.Format.BOLD);
+        DocxReader.Block sb2 = DocxReader.read(rs2.toBytes()).blocks.get(0);
+        check(boldAt(sb2, 6, 11), "bold on a coloured, sized run reads back bold");
+        check(sb2.spans != null && sb2.spans.size() == 3, "the run splits into three spans: " + (sb2.spans == null ? -1 : sb2.spans.size()));
+        check(sb2.spans.get(1).format.get(WordFormat.COLOR) != null, "the selected word keeps its colour");
 
         System.out.println("DocxEditSelectionTest: " + failed + " failed");
         if (failed > 0) System.exit(1);
