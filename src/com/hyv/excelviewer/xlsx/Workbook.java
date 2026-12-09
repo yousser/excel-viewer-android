@@ -531,10 +531,12 @@ public final class Workbook {
         try {
             f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
         } catch (Exception ignored) {
+            // This parser does not support the switch. The DTD check above already refuses the risky files.
         }
         try {
             f.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
         } catch (Exception ignored) {
+            // This parser does not support the switch. The DTD check above already refuses the risky files.
         }
         f.setExpandEntityReferences(false);
         String plain = plainXml(text);
@@ -663,7 +665,11 @@ public final class Workbook {
         st.underline = ul.getLength() > 0 && !"none".equals(((Element) ul.item(0)).getAttribute("val")) && onElement(f, "u");
         NodeList sz = f.getElementsByTagName("sz");
         if (sz.getLength() > 0) {
-            try { st.fontSize = Float.parseFloat(((Element) sz.item(0)).getAttribute("val")); } catch (NumberFormatException ignored) { }
+            try {
+                st.fontSize = Float.parseFloat(((Element) sz.item(0)).getAttribute("val"));
+            } catch (NumberFormatException ignored) {
+                // A font size that is not a number keeps the default size.
+            }
         }
         NodeList col = f.getElementsByTagName("color");
         if (col.getLength() > 0) {
@@ -761,6 +767,7 @@ public final class Workbook {
             if (s.length() == 8) return 0xFF000000 | (int) Long.parseLong(s, 16);
             if (s.length() == 6) return 0xFF000000 | (int) Long.parseLong(s, 16);
         } catch (NumberFormatException ignored) {
+            // Not a hex colour: the caller's default applies.
         }
         return def;
     }
