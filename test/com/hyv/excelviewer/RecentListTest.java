@@ -122,6 +122,42 @@ public final class RecentListTest {
         RecentList saved = RecentList.fromStored(re.toStored());
         check("relink survives storage", "content://r/new", saved.all().get(2).uri);
 
+        // Private copies: set on open, kept by a plain reopen, a star or a label, replaced by setCopy.
+        String c1 = "11111111-aaaa-4bbb-8ccc-000000000001.xlsx";
+        String c2 = "22222222-aaaa-4bbb-8ccc-000000000002.xlsx";
+        RecentList cp = new RecentList();
+        cp.opened("content://c/1", "a.xlsx", "Download", c1);
+        check("copy stored on open", c1, cp.copyOf("content://c/1"));
+        cp.opened("content://c/1", "a.xlsx", "Download");
+        check("plain reopen keeps copy", c1, cp.copyOf("content://c/1"));
+        cp.toggleFavourite("content://c/1");
+        cp.rename("content://c/1", "Plan");
+        check("star and label keep copy", c1, cp.copyOf("content://c/1"));
+        check("set copy on listed file", true, cp.setCopy("content://c/1", c2));
+        check("set copy replaces", c2, cp.copyOf("content://c/1"));
+        check("set copy on unlisted file", false, cp.setCopy("content://nope", c1));
+        check("unsafe copy name is set to none", true, cp.setCopy("content://c/1", "../etc/passwd"));
+        check("unsafe copy name reads as none", "", cp.copyOf("content://c/1"));
+        cp.setCopy("content://c/1", c2);
+        cp.opened("content://c/2", "b.xlsx", "", "");
+        check("file without copy", "", cp.copyOf("content://c/2"));
+        RecentList cpSaved = RecentList.fromStored(cp.toStored());
+        check("copy survives storage", c2, cpSaved.copyOf("content://c/1"));
+        check("copy survives storage, label too", "Plan", cpSaved.all().get(1).title());
+        RecentList old5 = RecentList.fromStored("content://o/1\tx.xlsx\tDownload\t0\tLabel\n");
+        check("five column line has no copy", "", old5.copyOf("content://o/1"));
+        check("five column line keeps label", "Label", old5.all().get(0).title());
+        RecentList bad = RecentList.fromStored("content://b/1\tx.xlsx\t\t0\t\t../../secret\n");
+        check("six column line read", "content://b/1", bad.all().get(0).uri);
+        check("unsafe stored copy dropped", "", bad.copyOf("content://b/1"));
+        // Pick again: the copy stays with the entry until the caller sets the copy of the new pick.
+        RecentList rl = new RecentList();
+        rl.opened("content://p/old", "p.xlsx", "Download", c1);
+        rl.relink("content://p/old", "content://p/new", "p.xlsx", "Download");
+        check("relink keeps copy until replaced", c1, rl.copyOf("content://p/new"));
+        rl.setCopy("content://p/new", c2);
+        check("pick again sets new copy", c2, rl.copyOf("content://p/new"));
+
         System.out.println("recent list passed " + passes + ", failed " + failures);
         if (failures > 0) System.exit(1);
     }
