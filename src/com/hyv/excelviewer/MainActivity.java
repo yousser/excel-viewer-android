@@ -4373,7 +4373,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             case FONT_SIZE_UP: return () -> changeWordSize(true);
             case FONT_SIZE_DOWN: return () -> changeWordSize(false);
             case FILL_COLOUR: return this::pickWordFill;
-            case BORDER_ALL: return () -> runWordEdit((b, r, c) -> edit.applyBorders(b, r, c));
+            case BORDER_ALL: return () -> runWordEdit((b, r, k) -> edit.applyBorders(b, r, k));
             case MERGE: return this::mergeWordCells;
             case VIEW_SEARCH: return this::toggleSearch;
             case VIEW_GO_TO: return this::pickWordGoTo;
