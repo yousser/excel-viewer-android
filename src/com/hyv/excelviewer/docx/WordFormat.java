@@ -8,7 +8,8 @@ import java.util.Map;
  * paragraph and run as text values under these keys, after styles are resolved (see WordStyles). The view turns the
  * values into spans and spacing. Values are text so that a formatting set can be merged and tested without Android.
  *
- * Paragraph keys: JC, BEFORE, AFTER, LINE, LINE_RULE, IND_LEFT, IND_RIGHT, IND_FIRST, BIDI, SHADE. Run keys: BOLD,
+ * Paragraph keys: JC, BEFORE, AFTER, LINE, LINE_RULE, IND_LEFT, IND_RIGHT, IND_FIRST, BIDI, SHADE, NUM_ID, NUM_LVL
+ * (the list number id and level, set directly or through a style; "0" as the id means no list). Run keys: BOLD,
  * ITALIC, UNDERLINE, STRIKE, COLOR, HIGHLIGHT, RUN_SHADE, SIZE, FONT. Lengths are in twips (1/20 of a point). Flags
  * are ON or absent. Colours are six hex digits without the sign.
  */
@@ -27,6 +28,10 @@ public final class WordFormat {
     public static final String IND_FIRST = "indFirst";
     public static final String BIDI = "bidi";
     public static final String SHADE = "shade";
+    /** The list number id of the paragraph, as the file writes it. "0" means the paragraph is in no list. */
+    public static final String NUM_ID = "numId";
+    /** The list level of the paragraph, as the file writes it. Missing means level 0. */
+    public static final String NUM_LVL = "numLvl";
 
     public static final String BOLD = "b";
     public static final String ITALIC = "i";

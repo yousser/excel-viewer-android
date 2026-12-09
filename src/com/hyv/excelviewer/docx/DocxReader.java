@@ -507,6 +507,16 @@ public final class DocxReader {
         Element shd = firstNamed(pPr, "shd");
         String fill = shd == null ? null : WordFormat.hex(attr(shd, "fill"));
         if (fill != null) m.put(WordFormat.SHADE, fill);
+        // The list number and level, direct or from a style. A numId of 0 turns the list off.
+        Element numPr = firstNamed(pPr, "numPr");
+        if (numPr != null) {
+            Element numEl = firstNamed(numPr, "numId");
+            String id = numEl == null ? null : attr(numEl, "val");
+            if (id != null && !id.trim().isEmpty()) m.put(WordFormat.NUM_ID, id.trim());
+            Element ilvl = firstNamed(numPr, "ilvl");
+            String lvl = ilvl == null ? null : attr(ilvl, "val");
+            if (lvl != null && !lvl.trim().isEmpty()) m.put(WordFormat.NUM_LVL, lvl.trim());
+        }
         return m;
     }
 
@@ -729,12 +739,10 @@ public final class DocxReader {
             breakNext = acc.pageBreak || sectionBreak(pPr);
             String marker = null;
             int level = 0;
-            Element numPr = pPr == null ? null : firstNamed(pPr, "numPr");
-            Element numEl = numPr == null ? null : firstNamed(numPr, "numId");
-            String numId = numEl == null ? null : attr(numEl, "val");
+            // The list comes from the paragraph, or from its style when the paragraph names none.
+            String numId = para.get(WordFormat.NUM_ID);
             if (numId != null && !"0".equals(numId)) {
-                Element ilvl = firstNamed(numPr, "ilvl");
-                level = intOf(ilvl == null ? null : attr(ilvl, "val"), 0, ListNumbers.LEVELS - 1, 0);
+                level = intOf(para.get(WordFormat.NUM_LVL), 0, ListNumbers.LEVELS - 1, 0);
                 marker = numbers.next(numId, level);
                 // The list level's indents apply unless the paragraph sets its own.
                 Map<String, String> lv = numbers.paragraph(numId, level);
