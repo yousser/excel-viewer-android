@@ -564,6 +564,9 @@ public class MainActivity extends Activity implements GridView.Listener {
         new Thread(() -> {
             try {
                 if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("no folder");
+                // Copies from earlier shares are no longer needed: remove them so they do not pile up.
+                File[] old = dir.listFiles();
+                if (old != null) for (File o : old) o.delete();
                 final File f = new File(dir, name);
                 try (FileOutputStream fo = new FileOutputStream(f)) {
                     fo.write(bytes);
@@ -644,7 +647,8 @@ public class MainActivity extends Activity implements GridView.Listener {
                     busy = false;
                     showWorkbook(w, uri);
                 });
-            } catch (Exception e) {
+            } catch (Exception | OutOfMemoryError | StackOverflowError e) {
+                // A crafted file can run out of memory or recurse too deep: refuse it here, not crash the app.
                 ui.post(() -> {
                     busy = false;
                     if (e instanceof Workbook.LockedFileException) {
