@@ -32,6 +32,9 @@ public final class WordFormat {
     public static final String ITALIC = "i";
     public static final String UNDERLINE = "u";
     public static final String STRIKE = "strike";
+
+    /** Raised or lowered text: "superscript" or "subscript"; absent for the normal line. */
+    public static final String VERT = "vert";
     public static final String COLOR = "color";
     public static final String HIGHLIGHT = "hl";
     public static final String RUN_SHADE = "rshade";

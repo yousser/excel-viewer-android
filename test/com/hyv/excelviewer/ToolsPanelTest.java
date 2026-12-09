@@ -5,6 +5,18 @@ import com.hyv.excelviewer.ToolsPanel.Control;
 /** Checks the rules of the view-mode tools panel: its height, its tabs and sections, and which controls work. */
 public final class ToolsPanelTest {
 
+    /** The Home-tab controls of a Word file that work now: each one acts on the selection or on the whole copy. */
+    static final java.util.Set<Control> WORD_HOME_WORKS = java.util.EnumSet.of(Control.STRIKE, Control.SUPERSCRIPT,
+            Control.SUBSCRIPT, Control.WORD_SCRIPT_MORE, Control.FONT_NAME, Control.WORD_FONT_MORE, Control.COLOUR_MORE,
+            Control.COLOUR_BLUE, Control.COLOUR_GREEN, Control.COLOUR_ORANGE, Control.COLOUR_YELLOW, Control.COLOUR_RED,
+            Control.COLOUR_BLACK, Control.WORD_HIGHLIGHT_MORE, Control.WORD_HIGHLIGHT_NONE, Control.WORD_HIGHLIGHT_YELLOW,
+            Control.WORD_HIGHLIGHT_GREEN, Control.WORD_HIGHLIGHT_CYAN, Control.WORD_HIGHLIGHT_MAGENTA,
+            Control.WORD_STYLE_MORE, Control.WORD_STYLE_NORMAL, Control.WORD_STYLE_HEADING1, Control.WORD_STYLE_HEADING2,
+            Control.WORD_STYLE_HEADING3, Control.WORD_ALIGN_JUSTIFY, Control.WORD_TEXT_DIRECTION, Control.WORD_DIR_LTR,
+            Control.WORD_DIR_RTL, Control.WORD_LINE_SPACING, Control.WORD_LIST_NONE, Control.WORD_LIST_BULLET,
+            Control.WORD_LIST_HOLLOW, Control.WORD_LIST_NUMBER, Control.WORD_LIST_MORE, Control.WORD_LIST_DECREASE,
+            Control.WORD_LIST_INCREASE);
+
     private static int failed = 0;
 
     private static void check(boolean ok, String what) {
@@ -156,7 +168,7 @@ public final class ToolsPanelTest {
                     || c == Control.VIEW_DARK_MODE || c == Control.VIEW_ROTATE || c == Control.VIEW_FULL_SCREEN
                     || c == Control.WORD_BG_NONE || c == Control.WORD_PAGE_PROGRESS
                     || c == Control.WORD_BG_PEACH || c == Control.WORD_BG_BLUE || c == Control.WORD_BG_GREY
-                    || c == Control.WORD_BG_BLACK;
+                    || c == Control.WORD_BG_BLACK || WORD_HOME_WORKS.contains(c);
             check(ToolsPanel.supportedFor(c, true) == ok, c + " for a Word file: " + (ok ? "works" : "greyed"));
             check(ToolsPanel.reasonFor(c, true).isEmpty() == ok, c + " for a Word file: reason only when greyed");
             boolean closes = c == Control.VIEW_ROTATE || c == Control.WORD_BG_PEACH || c == Control.WORD_BG_BLUE
@@ -164,11 +176,12 @@ public final class ToolsPanelTest {
             check(ToolsPanel.closesOnPickFor(c, true) == closes,
                     c + " closes the panel for a Word file only when it is rotation or a page colour");
         }
-        check(ToolsPanel.reasonFor(Control.STRIKE, true).equals(ToolsPanel.WORD_SCRIPT_REASON), "strike says why it is greyed for Word");
-        check(ToolsPanel.reasonFor(Control.COLOUR_YELLOW, true).equals(ToolsPanel.WORD_COLOUR_REASON), "yellow colour greyed for Word");
-        check(ToolsPanel.reasonFor(Control.WORD_HIGHLIGHT_YELLOW, true).equals(ToolsPanel.WORD_HIGHLIGHT_REASON), "highlight greyed for Word");
-        check(ToolsPanel.reasonFor(Control.WORD_AUTO_NUMBER, true).equals(ToolsPanel.WORD_LIST_REASON), "auto numbering greyed for Word");
-        check(ToolsPanel.reasonFor(Control.WORD_COPY_FORMAT, true).equals(ToolsPanel.WORD_PAINTER_REASON), "copy format greyed for Word");
+        check(ToolsPanel.supportedFor(Control.STRIKE, true) && ToolsPanel.reasonFor(Control.STRIKE, true).isEmpty(), "strike works for Word");
+        check(ToolsPanel.supportedFor(Control.COLOUR_YELLOW, true), "yellow colour works for Word");
+        check(ToolsPanel.supportedFor(Control.WORD_HIGHLIGHT_YELLOW, true), "highlight works for Word");
+        check(ToolsPanel.supportedFor(Control.WORD_LIST_BULLET, true) && !ToolsPanel.closesOnPickFor(Control.WORD_LIST_BULLET, true),
+                "list works for Word and keeps the panel open");
+        check(ToolsPanel.supportedFor(Control.FORMAT_PAINTER, true) == false, "format painter stays greyed for Word");
         check(ToolsPanel.reasonFor(Control.FONT_SIZE_UP, true).isEmpty() && ToolsPanel.supportedFor(Control.FONT_SIZE_UP, true),
                 "font size works for Word");
         check(ToolsPanel.reasonFor(Control.WRAP, true).equals(ToolsPanel.WORD_WRAP_REASON), "wrap says Word already wraps");

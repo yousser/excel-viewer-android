@@ -36,6 +36,8 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.LeadingMarginSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StrikethroughSpan;
+import android.text.style.SubscriptSpan;
+import android.text.style.SuperscriptSpan;
 import android.text.style.StyleSpan;
 import android.text.style.TypefaceSpan;
 import android.text.style.UnderlineSpan;
@@ -1653,6 +1655,9 @@ public class MainActivity extends Activity implements GridView.Listener {
         s.setSpan(new StyleSpan(st), from, to, flags);
         if (WordFormat.flag(f, WordFormat.UNDERLINE)) s.setSpan(new UnderlineSpan(), from, to, flags);
         if (WordFormat.flag(f, WordFormat.STRIKE)) s.setSpan(new StrikethroughSpan(), from, to, flags);
+        String vert = f.get(WordFormat.VERT);
+        if ("superscript".equals(vert)) s.setSpan(new SuperscriptSpan(), from, to, flags);
+        else if ("subscript".equals(vert)) s.setSpan(new SubscriptSpan(), from, to, flags);
         int sz = WordFormat.twips(f, WordFormat.SIZE, 8, 144, 0);
         if (sz > 0 && paraSp > 0) s.setSpan(new RelativeSizeSpan((sz / 2f) / paraSp), from, to, flags);
         String font = f.get(WordFormat.FONT);
@@ -4679,9 +4684,8 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /**
      * The Home tab of a Word file, in the design of the reference: font format, copy format, highlight, paragraphs, direction
-     * and numbering, and nothing from the sheet's Excel-only cards. The Word copy takes bold, italic, underline, the three
-     * alignments and font size up and down; every other control stays in its place, greyed, with the reason shown when
-     * tapped (see ToolsPanel.reasonFor).
+     * and numbering, and nothing from the sheet's Excel-only cards. Every control here works on the selected text, or on the
+     * whole copy after Select all. Only the controls with no Word action are left out of this tab, so none is greyed here.
      */
     private void toolsWordHome(final Dialog sheet, LinearLayout body) {
         final int ink = tone(PANEL_INK);
@@ -4704,7 +4708,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolAdd(r2, toolText(sheet, ToolsPanel.Control.WORD_STYLE_HEADING2, "عنوان 2", null));
         toolAdd(r2, toolText(sheet, ToolsPanel.Control.WORD_STYLE_HEADING1, "عنوان 1", null));
 
-        // The font name: a copy keeps the file's font, so the row stays and is greyed with its reason.
+        // The font name: opens the list of fonts and sets the font on the selected text, or on the whole copy after Select all.
         toolListRowLook(sheet, font, ToolsPanel.Control.FONT_NAME, "خط", null, R.drawable.tb_letter_a, null, KIND_CHEVRON, false, true);
 
         // The font size: the size box has no reading yet for a Word file, so it shows a dash.
@@ -4721,7 +4725,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolAdd(r3, toolLabel("حجم الخط"));
         toolFixed(r3, toolDecor(R.drawable.tb_letter_case_upper, ink, "حجم الخط"), dp(PhoneFit.TOUCH_DP));
 
-        // The colours: blue, green, yellow, red and black; a Word copy has no colour change yet, so they stay greyed.
+        // The colours: blue, green, yellow, red and black, set on the selected text or on the whole copy after Select all.
         LinearLayout r4 = toolRow(font);
         toolAdd(r4, toolIcon(sheet, ToolsPanel.Control.COLOUR_MORE, R.drawable.tb_dots, ink, null, "ألوان أخرى"));
         toolAdd(r4, toolIcon(sheet, ToolsPanel.Control.COLOUR_BLUE, R.drawable.tb_letter_a, ScreenLooks.FONT_COLOURS[3], null, "لون " + ScreenLooks.FONT_NAMES[3]));
@@ -4729,13 +4733,6 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolAdd(r4, toolIcon(sheet, ToolsPanel.Control.COLOUR_YELLOW, R.drawable.tb_letter_a, 0xFFFDD835, null, "لون أصفر"));
         toolAdd(r4, toolIcon(sheet, ToolsPanel.Control.COLOUR_RED, R.drawable.tb_letter_a, ScreenLooks.FONT_COLOURS[1], null, "لون " + ScreenLooks.FONT_NAMES[1]));
         toolAdd(r4, toolIcon(sheet, ToolsPanel.Control.COLOUR_BLACK, R.drawable.tb_letter_a, ScreenLooks.FONT_COLOURS[0], null, "لون " + ScreenLooks.FONT_NAMES[0]));
-
-        // Copy format: paste on the left and copy on the right, as in the reference; paste stays greyed until a format is copied.
-        toolHeading(body, ToolsPanel.SECTIONS[1]);
-        LinearLayout painter = toolCard(body);
-        LinearLayout pr = toolRow(painter);
-        toolAdd(pr, toolText(sheet, ToolsPanel.Control.WORD_PASTE_FORMAT, "لصق التنسيقات", null));
-        toolAdd(pr, toolText(sheet, ToolsPanel.Control.WORD_COPY_FORMAT, "نسخ التنسيقات", null));
 
         // Highlight: left to right the "..." more button, magenta, cyan, green, yellow, then the no-highlight circle, selected.
         toolHeading(body, "تمييز");
@@ -4750,7 +4747,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         noHighlight.setImageDrawable(glyph(R.drawable.tb_circle_off, WORD_BLUE));
         toolAdd(h1, noHighlight);
 
-        // Paragraphs: the direction toggle and five alignments in one row, then line spacing, paragraph layout and format.
+        // Paragraphs: the text direction and the alignments in one row, then line spacing.
         toolHeading(body, "فقرات");
         LinearLayout para = toolCard(body);
         LinearLayout p1 = toolRow(para);
@@ -4762,8 +4759,6 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolAdd(p1, toolIcon(sheet, ToolsPanel.Control.ALIGN_CENTER, R.drawable.tb_align_center, ink, null, "توسيط"));
         toolAdd(p1, toolIcon(sheet, ToolsPanel.Control.ALIGN_LEFT, R.drawable.tb_align_left, ink, null, "محاذاة يسار"));
         toolListRowLook(sheet, para, ToolsPanel.Control.WORD_LINE_SPACING, "تباعد الأسطر", "متعدد (1.0)", R.drawable.tb_line_height, null, KIND_CHEVRON, false, true);
-        toolListRowLook(sheet, para, ToolsPanel.Control.WORD_PARAGRAPH_LAYOUT, "تخطيط الفقرة", null, R.drawable.tb_paragraph_frame, null, KIND_SWITCH, false, true);
-        toolListRowLook(sheet, para, ToolsPanel.Control.WORD_PARAGRAPH_FORMAT, "تنسيق الفقرة", null, R.drawable.tb_text_format, null, KIND_CHEVRON, false, true);
 
         // Reading direction: left to right, then right to left (the one in use is blue in the reference).
         LinearLayout dir = toolCard(body);
@@ -4787,11 +4782,6 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout l2 = toolRow(list);
         toolAdd(l2, toolText(sheet, ToolsPanel.Control.WORD_LIST_DECREASE, "تقليل", null));
         toolAdd(l2, toolText(sheet, ToolsPanel.Control.WORD_LIST_INCREASE, "زيادة", null));
-        LinearLayout l3 = toolRow(list);
-        toolAdd(l3, toolText(sheet, ToolsPanel.Control.WORD_LIST_CONTINUE, "متابعة", null));
-        toolAdd(l3, toolText(sheet, ToolsPanel.Control.WORD_LIST_RESTART, "إعادة الترقيم", null));
-        LinearLayout auto = toolCard(body);
-        toolListRowLook(sheet, auto, ToolsPanel.Control.WORD_AUTO_NUMBER, "الترقيم التلقائي", null, R.drawable.tb_list_numbers, null, KIND_SWITCH, true, true);
     }
 
     /**
@@ -5088,6 +5078,41 @@ public class MainActivity extends Activity implements GridView.Listener {
             case WORD_BG_GREY: return () -> setWordPaper(WordPaper.GREY);
             case WORD_BG_BLACK: return () -> setWordPaper(WordPaper.BLACK);
             case WORD_BG_NONE: return () -> setWordPaper(null);
+            case STRIKE: return () -> wordMark(DocxEdit.Mark.STRIKE, null);
+            case SUPERSCRIPT: return () -> wordMark(DocxEdit.Mark.VERT, "superscript");
+            case SUBSCRIPT: return () -> wordMark(DocxEdit.Mark.VERT, "subscript");
+            case WORD_SCRIPT_MORE: return this::pickWordScript;
+            case FONT_NAME: case WORD_FONT_MORE: return this::pickWordFont;
+            case COLOUR_BLUE: return () -> wordMark(DocxEdit.Mark.COLOUR, fontHex(3));
+            case COLOUR_GREEN: return () -> wordMark(DocxEdit.Mark.COLOUR, fontHex(2));
+            case COLOUR_ORANGE: return () -> wordMark(DocxEdit.Mark.COLOUR, fontHex(4));
+            case COLOUR_YELLOW: return () -> wordMark(DocxEdit.Mark.COLOUR, "FDD835");
+            case COLOUR_RED: return () -> wordMark(DocxEdit.Mark.COLOUR, fontHex(1));
+            case COLOUR_BLACK: return () -> wordMark(DocxEdit.Mark.COLOUR, fontHex(0));
+            case COLOUR_MORE: return this::pickWordColour;
+            case WORD_HIGHLIGHT_YELLOW: return () -> wordMark(DocxEdit.Mark.HIGHLIGHT, "yellow");
+            case WORD_HIGHLIGHT_GREEN: return () -> wordMark(DocxEdit.Mark.HIGHLIGHT, "green");
+            case WORD_HIGHLIGHT_CYAN: return () -> wordMark(DocxEdit.Mark.HIGHLIGHT, "cyan");
+            case WORD_HIGHLIGHT_MAGENTA: return () -> wordMark(DocxEdit.Mark.HIGHLIGHT, "magenta");
+            case WORD_HIGHLIGHT_NONE: return () -> wordMark(DocxEdit.Mark.HIGHLIGHT, "none");
+            case WORD_HIGHLIGHT_MORE: return this::pickWordHighlight;
+            case WORD_STYLE_NORMAL: return () -> wordStyle("Normal");
+            case WORD_STYLE_HEADING1: return () -> wordStyle("Heading1");
+            case WORD_STYLE_HEADING2: return () -> wordStyle("Heading2");
+            case WORD_STYLE_HEADING3: return () -> wordStyle("Heading3");
+            case WORD_STYLE_MORE: return this::pickWordStyle;
+            case WORD_ALIGN_JUSTIFY: return () -> formatWord(DocxEdit.Format.ALIGN_JUSTIFY);
+            case WORD_DIR_LTR: return () -> formatWord(DocxEdit.Format.DIR_LTR);
+            case WORD_DIR_RTL: return () -> formatWord(DocxEdit.Format.DIR_RTL);
+            case WORD_TEXT_DIRECTION: return this::pickWordDirection;
+            case WORD_LINE_SPACING: return this::pickWordSpacing;
+            case WORD_LIST_NONE: return () -> wordList("none");
+            case WORD_LIST_BULLET: return () -> wordList("bullet");
+            case WORD_LIST_HOLLOW: return () -> wordList("hollow");
+            case WORD_LIST_NUMBER: return () -> wordList("decimal");
+            case WORD_LIST_MORE: return this::pickWordList;
+            case WORD_LIST_INCREASE: return () -> wordIndent(true);
+            case WORD_LIST_DECREASE: return () -> wordIndent(false);
             default: return () -> { };
         }
     }
@@ -5211,6 +5236,10 @@ public class MainActivity extends Activity implements GridView.Listener {
      * selected characters only; alignment applies to the paragraph that holds the selection, as Word does.
      */
     private void formatWord(final DocxEdit.Format f) {
+        if (wordAllSelected) {
+            wordDoc(() -> edit.applyFormatAll(f));
+            return;
+        }
         runWordEdit((b, r, c) -> {
             int[] sel = isCharacterFormat(f) ? wordSelectionAt(b, r, c) : null;
             if (sel != null) edit.applyFormatSelection(b, r, c, sel[0], sel[1], f);
@@ -5263,6 +5292,10 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** One step bigger or smaller for the text of the paragraph or cell last taken. */
     private void changeWordSize(final boolean bigger) {
+        if (wordAllSelected) {
+            wordDoc(() -> edit.changeFontSizeAll(bigger, 22));
+            return;
+        }
         runWordEdit((b, r, c) -> {
             int[] sel = wordSelectionAt(b, r, c);
             if (sel != null) edit.changeFontSizeSelection(b, r, c, sel[0], sel[1], bigger, wordBaseHalfPt(b));
@@ -5277,6 +5310,126 @@ public class MainActivity extends Activity implements GridView.Listener {
             return docx.blocks.get(block).sizeHalfPt;
         }
         return 22;
+    }
+
+    /** The six digit hex of one of the sheet's font colours (see ScreenLooks.FONT_COLOURS), as the copy writes it. */
+    private static String fontHex(int i) {
+        return String.format(Locale.ROOT, "%06X", ScreenLooks.FONT_COLOURS[i] & 0xFFFFFF);
+    }
+
+    /** One text mark on the selected characters of the paragraph or cell last taken; on all the text when all is selected. */
+    private void wordMark(final DocxEdit.Mark m, final String value) {
+        if (edit == null) return;
+        if (wordAllSelected) {
+            wordDoc(() -> edit.setMarkAll(m, value));
+            return;
+        }
+        runWordEdit((b, r, c) -> {
+            int[] sel = wordSelectionAt(b, r, c);
+            if (sel != null) edit.setMark(b, r, c, sel[0], sel[1], m, value);
+            else edit.setMark(b, r, c, -1, -1, m, value);
+        });
+    }
+
+    /** A paragraph style for the paragraph or cell last taken, or for every paragraph when all is selected. */
+    private void wordStyle(final String styleId) {
+        if (edit == null) return;
+        if (wordAllSelected) {
+            wordDoc(() -> edit.setStyleAll(styleId));
+            return;
+        }
+        runWordEdit((b, r, c) -> edit.setStyle(b, r, c, styleId));
+    }
+
+    /** A list kind ("bullet", "hollow", "decimal" or "none") for the paragraph or cell last taken, or for all of the copy. */
+    private void wordList(final String kind) {
+        if (edit == null) return;
+        if (wordAllSelected) {
+            wordDoc(() -> edit.setListAll(kind));
+            return;
+        }
+        runWordEdit((b, r, c) -> edit.setList(b, r, c, kind));
+    }
+
+    /** One indent step in or out for the paragraph or cell last taken, or for all of the copy. */
+    private void wordIndent(final boolean in) {
+        if (edit == null) return;
+        if (wordAllSelected) {
+            wordDoc(() -> edit.changeIndentAll(in));
+            return;
+        }
+        runWordEdit((b, r, c) -> edit.changeIndent(b, r, c, in));
+    }
+
+    /** The line spacing (240ths of a line) for the paragraph or cell last taken, or for all of the copy. */
+    private void wordSpacing(final int line) {
+        if (edit == null) return;
+        if (wordAllSelected) {
+            wordDoc(() -> edit.setLineSpacingAll(line));
+            return;
+        }
+        runWordEdit((b, r, c) -> edit.setLineSpacing(b, r, c, line));
+    }
+
+    /** One answer of a choice list in the copy. */
+    private interface WordChoice {
+        void run(int which);
+    }
+
+    /** Shows a list of choices under a title and runs the one picked. */
+    private void pickWordChoice(String title, final String[] names, final WordChoice w) {
+        if (edit == null) return;
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setItems(names, (d, which) -> w.run(which))
+                .show();
+    }
+
+    private static final String[] WORD_FONT_FACES = {"Arial", "Times New Roman", "Courier New", "Calibri", "Georgia", "Tahoma"};
+    private static final String[] WORD_HIGHLIGHT_KEYS = {"blue", "red", "darkBlue", "darkCyan", "darkGreen", "darkMagenta",
+        "darkRed", "darkYellow", "darkGray", "lightGray"};
+    private static final String[] WORD_HIGHLIGHT_NAMES = {"أزرق", "أحمر", "أزرق داكن", "تركوازي داكن", "أخضر داكن",
+        "أرجواني داكن", "أحمر داكن", "أصفر داكن", "رمادي داكن", "رمادي فاتح"};
+
+    private void pickWordScript() {
+        pickWordChoice("الأحرف", new String[] {"أعلى السطر", "أسفل السطر", "بدون أعلى السطر أو أسفله"},
+                which -> wordMark(DocxEdit.Mark.VERT, which == 0 ? "superscript" : which == 1 ? "subscript" : "baseline"));
+    }
+
+    private void pickWordFont() {
+        pickWordChoice("نوع الخط", WORD_FONT_FACES, which -> wordMark(DocxEdit.Mark.FONT, WORD_FONT_FACES[which]));
+    }
+
+    /** The first seven font colours of the sheet, without white, which would not show on the page. */
+    private void pickWordColour() {
+        String[] names = new String[7];
+        for (int i = 0; i < names.length; i++) names[i] = ScreenLooks.FONT_NAMES[i];
+        pickWordChoice("لون الخط", names, which -> wordMark(DocxEdit.Mark.COLOUR, fontHex(which)));
+    }
+
+    private void pickWordHighlight() {
+        pickWordChoice("تمييز النص", WORD_HIGHLIGHT_NAMES,
+                which -> wordMark(DocxEdit.Mark.HIGHLIGHT, WORD_HIGHLIGHT_KEYS[which]));
+    }
+
+    private void pickWordStyle() {
+        pickWordChoice("الأنماط", new String[] {"عادي", "عنوان 1", "عنوان 2", "عنوان 3", "عنوان 4"},
+                which -> wordStyle(which == 0 ? "Normal" : "Heading" + which));
+    }
+
+    private void pickWordDirection() {
+        pickWordChoice("اتجاه النص", new String[] {"اليسار لليمين", "اليمين لليسار"},
+                which -> formatWord(which == 0 ? DocxEdit.Format.DIR_LTR : DocxEdit.Format.DIR_RTL));
+    }
+
+    private void pickWordSpacing() {
+        pickWordChoice("تباعد الأسطر", new String[] {"1.0", "1.15", "1.5", "2.0"},
+                which -> wordSpacing(new int[] {240, 276, 360, 480}[which]));
+    }
+
+    private void pickWordList() {
+        pickWordChoice("القوائم", new String[] {"بدون قائمة", "قائمة نقطية", "قائمة نقاط مفرغة", "قائمة مرقمة"},
+                which -> wordList(new String[] {"none", "bullet", "hollow", "decimal"}[which]));
     }
 
     /** Asks for one of the fill colours from the sheet's list and shades the paragraph or cell last taken. */

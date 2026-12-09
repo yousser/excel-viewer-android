@@ -515,6 +515,9 @@ public final class DocxReader {
         flagInto(m, WordFormat.BOLD, rPr, "b");
         flagInto(m, WordFormat.ITALIC, rPr, "i");
         flagInto(m, WordFormat.STRIKE, rPr, "strike");
+        Element va = firstNamed(rPr, "vertAlign");
+        String vert = va == null ? null : attr(va, "val");
+        if ("superscript".equals(vert) || "subscript".equals(vert)) m.put(WordFormat.VERT, vert);
         Element u = firstNamed(rPr, "u");
         if (u != null) {
             String v = attr(u, "val");

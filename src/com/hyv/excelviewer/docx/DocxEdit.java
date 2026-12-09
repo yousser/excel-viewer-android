@@ -325,7 +325,10 @@ public final class DocxEdit {
     }
 
     /** The formatting the Home tab applies to a paragraph or a cell: bold, italic, underline or one alignment. */
-    public enum Format { BOLD, ITALIC, UNDERLINE, ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT }
+    public enum Format { BOLD, ITALIC, UNDERLINE, ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT, ALIGN_JUSTIFY, DIR_LTR, DIR_RTL }
+
+    /** A run mark a Home-tab pick sets: strike-through (switched on or off), text colour, highlight or font name. */
+    public enum Mark { STRIKE, COLOUR, HIGHLIGHT, FONT, VERT }
 
     public static final int MAX_TABLE_ROWS = 50;
     public static final int MAX_TABLE_COLS = 10;
@@ -962,6 +965,15 @@ public final class DocxEdit {
         } else {
             ps.addAll(childrenNamed(cell(block, row, col), "p"));
         }
+        applyFormatTo(ps, f);
+    }
+
+    /** Applies bold, italic, underline or alignment to every paragraph of the body. One undo step. */
+    public void applyFormatAll(Format f) throws EditException {
+        applyFormatTo(allParagraphs(), f);
+    }
+
+    private void applyFormatTo(List<Element> ps, Format f) throws EditException {
         if (ps.isEmpty()) throw new EditException(MSG_NO_EDIT_HERE);
         // Switch on unless every run already has the mark (an empty paragraph gets it switched on).
         boolean on = true;
@@ -1003,17 +1015,20 @@ public final class DocxEdit {
     }
 
     private void applyTo(Element p, Format f, boolean on) {
-        if (f == Format.ALIGN_LEFT || f == Format.ALIGN_CENTER || f == Format.ALIGN_RIGHT) {
-            String val = f == Format.ALIGN_LEFT ? "left" : f == Format.ALIGN_CENTER ? "center" : "right";
-            Element pPr = childNamedIn(p, "pPr");
-            if (pPr == null) {
-                pPr = element("pPr");
-                p.insertBefore(pPr, p.getFirstChild());
-            }
+        if (f == Format.ALIGN_LEFT || f == Format.ALIGN_CENTER || f == Format.ALIGN_RIGHT || f == Format.ALIGN_JUSTIFY) {
+            String val = f == Format.ALIGN_LEFT ? "left" : f == Format.ALIGN_CENTER ? "center"
+                    : f == Format.ALIGN_JUSTIFY ? "both" : "right";
+            Element pPr = propsOf(p, false);
             removeChildrenNamed(pPr, "jc");
             Element jc = element("jc");
             jc.setAttributeNS(W_NS, prefix + ":val", val);
             insertInOrder(pPr, jc, PPR_ORDER);
+            return;
+        }
+        if (f == Format.DIR_LTR || f == Format.DIR_RTL) {
+            Element pPr = propsOf(p, false);
+            removeChildrenNamed(pPr, "bidi");
+            if (f == Format.DIR_RTL) insertInOrder(pPr, element("bidi"), PPR_ORDER);
             return;
         }
         for (Element r : childrenNamed(p, "r")) applyRunMark(r, f, on);
@@ -1083,7 +1098,15 @@ public final class DocxEdit {
      * view shows. Sizes stay between the smallest and the largest allowed. Undoable; the text is not changed.
      */
     public void changeFontSize(int block, int row, int col, boolean bigger, int baseHalfPt) throws EditException {
-        List<Element> ps = paragraphsOf(block, row, col);
+        changeSizeOf(paragraphsOf(block, row, col), bigger, baseHalfPt);
+    }
+
+    /** Makes the text of every paragraph of the body one step bigger or smaller. One undo step. */
+    public void changeFontSizeAll(boolean bigger, int baseHalfPt) throws EditException {
+        changeSizeOf(allParagraphs(), bigger, baseHalfPt);
+    }
+
+    private void changeSizeOf(List<Element> ps, boolean bigger, int baseHalfPt) {
         int step = bigger ? SIZE_STEP_HALF_PT : -SIZE_STEP_HALF_PT;
         List<List<Node>> before = snapshot(ps);
         for (Element p : ps) {
@@ -1896,6 +1919,369 @@ public final class DocxEdit {
         } catch (javax.xml.transform.TransformerException | RuntimeException e) {
             throw new IOException(DocxReader.MSG_BROKEN, e);
         }
+    }
+
+    // ---- Home-tab marks, styles, lists and indents -------------------------------------------------------
+
+    private static final String NUM_PART = "word/numbering.xml";
+    private static final String STYLES_PART = "word/styles.xml";
+    private static final String NUM_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering";
+    private static final String STYLES_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles";
+    private static final String NUM_CT = "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml";
+    private static final String STYLES_CT = "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml";
+    public static final String MSG_STYLE_HERE = "تعذر تطبيق هذا النمط في هذا الملف.";
+    /** The largest indent a paragraph gets from the indent buttons: five steps of half an inch. */
+    public static final int MAX_INDENT_TWIPS = 3600;
+    /** One indent step, in twips: half an inch. */
+    public static final int INDENT_STEP_TWIPS = 720;
+
+    /** Every paragraph of the body in reading order: the body's own paragraphs and those in tables. */
+    private List<Element> allParagraphs() {
+        List<Element> out = new ArrayList<>();
+        for (Element b : blocks) {
+            if ("p".equals(b.getLocalName())) out.add(b);
+            collectParagraphs(b, out);
+        }
+        return out;
+    }
+
+    private static void collectParagraphs(Element e, List<Element> out) {
+        for (Element c : childElements(e)) {
+            if ("p".equals(c.getLocalName())) out.add(c);
+            collectParagraphs(c, out);
+        }
+    }
+
+    /**
+     * Sets a run mark on the selected characters from `from` to `to` of the paragraph or cell at (block, row, col).
+     * A negative from sets it on the whole paragraphs, marks included. STRIKE switches on for all of the selection, or
+     * off when all of it has it. COLOUR takes six hex digits, HIGHLIGHT a Word highlight name or "none", and FONT a font
+     * name, and VERT "superscript", "subscript" or "baseline". One undo step; the text is not changed.
+     */
+    public void setMark(int block, int row, int col, int from, int to, Mark m, String value) throws EditException {
+        List<Element> ps = paragraphsOf(block, row, col);
+        List<List<Node>> before = snapshot(ps);
+        List<Element> holders;
+        if (from < 0) {
+            holders = new ArrayList<>();
+            for (Element p : ps) {
+                holders.addAll(runsOf(p));
+                holders.add(propsOf(p, false));
+            }
+        } else {
+            checkSelection(ps, from, to);
+            holders = splitSelection(ps, from, to);
+        }
+        if (holders.isEmpty()) {
+            restore(ps, before);
+            throw new EditException(MSG_NO_EDIT_HERE);
+        }
+        markHolders(holders, m, value);
+        push(() -> restore(ps, before));
+        rebuildBlocks();
+    }
+
+    /** Sets a run mark on all the text of the body, as setMark does for whole paragraphs. One undo step. */
+    public void setMarkAll(Mark m, String value) throws EditException {
+        List<Element> ps = allParagraphs();
+        if (ps.isEmpty()) throw new EditException(MSG_NO_EDIT_HERE);
+        List<List<Node>> before = snapshot(ps);
+        List<Element> holders = new ArrayList<>();
+        for (Element p : ps) {
+            holders.addAll(runsOf(p));
+            holders.add(propsOf(p, false));
+        }
+        markHolders(holders, m, value);
+        push(() -> restore(ps, before));
+        rebuildBlocks();
+    }
+
+    /**
+     * Writes one mark into each holder: a run, or a paragraph's properties (its paragraph mark). STRIKE is decided
+     * first: on unless every holder has it already.
+     */
+    private void markHolders(List<Element> holders, Mark m, String value) {
+        boolean on = true;
+        if (m == Mark.STRIKE) {
+            boolean all = true;
+            for (Element h : holders) {
+                Element rPr = childNamedIn(h, "rPr");
+                if (rPr == null || childNamedIn(rPr, "strike") == null) all = false;
+            }
+            on = !all;
+        }
+        for (Element h : holders) {
+            boolean paragraphMark = "pPr".equals(h.getLocalName());
+            Element rPr = childNamedIn(h, "rPr");
+            if (rPr == null) {
+                if ((m == Mark.STRIKE && !on) || (m == Mark.HIGHLIGHT && "none".equals(value))
+                        || (m == Mark.VERT && "baseline".equals(value))) continue;
+                rPr = element("rPr");
+                if (paragraphMark) insertInOrder(h, rPr, PPR_ORDER);
+                else h.insertBefore(rPr, h.getFirstChild());
+            }
+            switch (m) {
+                case STRIKE:
+                    removeChildrenNamed(rPr, "strike");
+                    if (on) insertInOrder(rPr, element("strike"), RPR_ORDER);
+                    break;
+                case COLOUR:
+                    removeChildrenNamed(rPr, "color");
+                    Element color = element("color");
+                    color.setAttributeNS(W_NS, prefix + ":val", value);
+                    insertInOrder(rPr, color, RPR_ORDER);
+                    break;
+                case HIGHLIGHT:
+                    removeChildrenNamed(rPr, "highlight");
+                    if (!"none".equals(value)) {
+                        Element hl = element("highlight");
+                        hl.setAttributeNS(W_NS, prefix + ":val", value);
+                        insertInOrder(rPr, hl, RPR_ORDER);
+                    }
+                    break;
+                case FONT:
+                    removeChildrenNamed(rPr, "rFonts");
+                    Element fonts = element("rFonts");
+                    for (String a : new String[] {"ascii", "hAnsi", "cs", "eastAsia"}) {
+                        fonts.setAttributeNS(W_NS, prefix + ":" + a, value);
+                    }
+                    insertInOrder(rPr, fonts, RPR_ORDER);
+                    break;
+                case VERT:
+                    removeChildrenNamed(rPr, "vertAlign");
+                    if (!"baseline".equals(value)) {
+                        Element va = element("vertAlign");
+                        va.setAttributeNS(W_NS, prefix + ":val", value);
+                        insertInOrder(rPr, va, RPR_ORDER);
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+
+    /**
+     * Sets the line spacing of the paragraph or cell at (block, row, col): line is in 240ths of a line (240 single, 360
+     * one and a half, 480 double). One undo step; the text is not changed.
+     */
+    public void setLineSpacing(int block, int row, int col, int line) throws EditException {
+        spacingOf(paragraphsOf(block, row, col), line);
+    }
+
+    /** Sets the line spacing of every paragraph in the body, as setLineSpacing does for one. One undo step. */
+    public void setLineSpacingAll(int line) throws EditException {
+        spacingOf(allParagraphs(), line);
+    }
+
+    private void spacingOf(List<Element> ps, int line) throws EditException {
+        if (ps.isEmpty()) throw new EditException(MSG_NO_EDIT_HERE);
+        List<List<Node>> before = snapshot(ps);
+        for (Element p : ps) {
+            Element pPr = propsOf(p, false);
+            Element sp = childNamedIn(pPr, "spacing");
+            if (sp == null) {
+                sp = element("spacing");
+                insertInOrder(pPr, sp, PPR_ORDER);
+            }
+            sp.setAttributeNS(W_NS, prefix + ":line", String.valueOf(line));
+            sp.setAttributeNS(W_NS, prefix + ":lineRule", "auto");
+        }
+        push(() -> restore(ps, before));
+        rebuildBlocks();
+    }
+
+    /** Sets the paragraph style of the paragraph or cell at (block, row, col): "Normal" or Heading1 to Heading4. */
+    public void setStyle(int block, int row, int col, String styleId) throws EditException {
+        setStyleOf(paragraphsOf(block, row, col), styleId);
+    }
+
+    /** Sets the paragraph style of every paragraph in the body. One undo step. */
+    public void setStyleAll(String styleId) throws EditException {
+        setStyleOf(allParagraphs(), styleId);
+    }
+
+    private void setStyleOf(List<Element> ps, String styleId) throws EditException {
+        if (ps.isEmpty()) throw new EditException(MSG_NO_EDIT_HERE);
+        boolean normal = "Normal".equals(styleId);
+        if (!normal) ensureHeadingStyle(styleId);
+        List<List<Node>> before = snapshot(ps);
+        for (Element p : ps) {
+            Element pPr = propsOf(p, false);
+            removeChildrenNamed(pPr, "pStyle");
+            if (!normal) {
+                Element s = element("pStyle");
+                s.setAttributeNS(W_NS, prefix + ":val", styleId);
+                insertInOrder(pPr, s, PPR_ORDER);
+            }
+        }
+        push(() -> restore(ps, before));
+        rebuildBlocks();
+    }
+
+    /**
+     * Makes sure the styles part has the heading style: one of the built-in heading styles, with its size and bold.
+     * A file without a styles part gets one, with its relationship and content type. A style that is already there is
+     * left as it is.
+     */
+    private void ensureHeadingStyle(String id) throws EditException {
+        int level;
+        switch (id) {
+            case "Heading1": level = 1; break;
+            case "Heading2": level = 2; break;
+            case "Heading3": level = 3; break;
+            case "Heading4": level = 4; break;
+            default: throw new EditException(MSG_STYLE_HERE);
+        }
+        try {
+            byte[] b = parts.get(STYLES_PART);
+            Document d;
+            if (b == null) {
+                d = DocxReader.parseXml(bytesOf("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                        + "<w:styles xmlns:w=\"" + W_NS + "\"/>"));
+                Document rels = relsDoc();
+                addRelationship(rels, STYLES_REL, "styles.xml");
+                parts.put(REL_PART, serializeXml(rels));
+                addOverride(STYLES_PART, STYLES_CT);
+                names.add(STYLES_PART);
+            } else {
+                d = DocxReader.parseXml(b);
+            }
+            for (Element s : childrenNamed(d.getDocumentElement(), "style")) {
+                if (id.equals(s.getAttributeNS(W_NS, "styleId"))) {
+                    parts.put(STYLES_PART, serializeXml(d));
+                    return;
+                }
+            }
+            int[] halfPt = {0, 32, 28, 24, 22};
+            String xml = "<w:style xmlns:w=\"" + W_NS + "\" w:type=\"paragraph\" w:styleId=\"" + id + "\">"
+                    + "<w:name w:val=\"heading " + level + "\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/>"
+                    + "<w:uiPriority w:val=\"9\"/><w:qFormat/>"
+                    + "<w:pPr><w:keepNext/><w:spacing w:before=\"240\" w:after=\"80\"/><w:outlineLvl w:val=\"" + (level - 1)
+                    + "\"/></w:pPr>"
+                    + "<w:rPr><w:b/><w:sz w:val=\"" + halfPt[level] + "\"/><w:szCs w:val=\"" + halfPt[level] + "\"/></w:rPr>"
+                    + "</w:style>";
+            Element style = DocxReader.parseXml(bytesOf(xml)).getDocumentElement();
+            d.getDocumentElement().appendChild(d.importNode(style, true));
+            parts.put(STYLES_PART, serializeXml(d));
+        } catch (IOException e) {
+            throw new EditException(MSG_STYLE_HERE);
+        }
+    }
+
+    /** Sets the bullet, hollow bullet, numbered or no list of the paragraph or cell at (block, row, col). */
+    public void setList(int block, int row, int col, String kind) throws EditException {
+        setListOf(paragraphsOf(block, row, col), kind);
+    }
+
+    /** Sets the list of every paragraph in the body, as setList does for one paragraph. One undo step. */
+    public void setListAll(String kind) throws EditException {
+        setListOf(allParagraphs(), kind);
+    }
+
+    /** The kind is "bullet", "hollow", "decimal" or "none". A list gets its own numbering, so its numbers start at one. */
+    private void setListOf(List<Element> ps, String kind) throws EditException {
+        if (ps.isEmpty()) throw new EditException(MSG_NO_EDIT_HERE);
+        String numId = null;
+        if (!"none".equals(kind)) {
+            try {
+                numId = newNumbering(kind);
+            } catch (IOException e) {
+                throw new EditException(MSG_NO_EDIT_HERE);
+            }
+        }
+        List<List<Node>> before = snapshot(ps);
+        for (Element p : ps) {
+            Element pPr = propsOf(p, false);
+            removeChildrenNamed(pPr, "numPr");
+            if (numId == null) continue;
+            Element numPr = element("numPr");
+            Element ilvl = element("ilvl");
+            ilvl.setAttributeNS(W_NS, prefix + ":val", "0");
+            numPr.appendChild(ilvl);
+            Element num = element("numId");
+            num.setAttributeNS(W_NS, prefix + ":val", numId);
+            numPr.appendChild(num);
+            insertInOrder(pPr, numPr, PPR_ORDER);
+        }
+        push(() -> restore(ps, before));
+        rebuildBlocks();
+    }
+
+    /** Adds one bullet or numbered definition to the numbering part, made when the file has none, and returns its number id. */
+    private String newNumbering(String kind) throws IOException {
+        byte[] b = parts.get(NUM_PART);
+        Document d;
+        if (b == null) {
+            d = DocxReader.parseXml(bytesOf("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                    + "<w:numbering xmlns:w=\"" + W_NS + "\"/>"));
+            Document rels = relsDoc();
+            addRelationship(rels, NUM_REL, "numbering.xml");
+            parts.put(REL_PART, serializeXml(rels));
+            addOverride(NUM_PART, NUM_CT);
+            names.add(NUM_PART);
+        } else {
+            d = DocxReader.parseXml(b);
+        }
+        Element root = d.getDocumentElement();
+        int absId = 0;
+        int numId = 0;
+        for (Element a : childrenNamed(root, "abstractNum")) absId = Math.max(absId, intAttr(a, "abstractNumId", 0));
+        Element firstNum = null;
+        for (Element n : childrenNamed(root, "num")) {
+            numId = Math.max(numId, intAttr(n, "numId", 0));
+            if (firstNum == null) firstNum = n;
+        }
+        absId++;
+        numId++;
+        boolean decimal = "decimal".equals(kind);
+        String text = decimal ? "%1." : "hollow".equals(kind) ? "o" : "•";
+        String font = "hollow".equals(kind)
+                ? "<w:rPr><w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\" w:cs=\"Courier New\"/></w:rPr>" : "";
+        String abs = "<w:abstractNum xmlns:w=\"" + W_NS + "\" w:abstractNumId=\"" + absId + "\">"
+                + "<w:multiLevelType w:val=\"singleLevel\"/><w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/>"
+                + "<w:numFmt w:val=\"" + (decimal ? "decimal" : "bullet") + "\"/>"
+                + "<w:lvlText w:val=\"" + text + "\"/><w:lvlJc w:val=\"left\"/>"
+                + "<w:pPr><w:ind w:left=\"720\" w:hanging=\"360\"/></w:pPr>" + font + "</w:lvl></w:abstractNum>";
+        String num = "<w:num xmlns:w=\"" + W_NS + "\" w:numId=\"" + numId + "\"><w:abstractNumId w:val=\"" + absId
+                + "\"/></w:num>";
+        Element absEl = DocxReader.parseXml(bytesOf(abs)).getDocumentElement();
+        Element numEl = DocxReader.parseXml(bytesOf(num)).getDocumentElement();
+        root.insertBefore(d.importNode(absEl, true), firstNum);
+        root.appendChild(d.importNode(numEl, true));
+        parts.put(NUM_PART, serializeXml(d));
+        return String.valueOf(numId);
+    }
+
+    /** Moves the paragraph or cell at (block, row, col) one indent step in (positive) or out (negative). One undo step. */
+    public void changeIndent(int block, int row, int col, boolean in) throws EditException {
+        indentOf(paragraphsOf(block, row, col), in);
+    }
+
+    /** Moves every paragraph of the body one indent step, as changeIndent does for one paragraph. */
+    public void changeIndentAll(boolean in) throws EditException {
+        indentOf(allParagraphs(), in);
+    }
+
+    private void indentOf(List<Element> ps, boolean in) throws EditException {
+        if (ps.isEmpty()) throw new EditException(MSG_NO_EDIT_HERE);
+        List<List<Node>> before = snapshot(ps);
+        int step = in ? INDENT_STEP_TWIPS : -INDENT_STEP_TWIPS;
+        for (Element p : ps) {
+            Element pPr = propsOf(p, false);
+            Element ind = childNamedIn(pPr, "ind");
+            int left = ind == null ? 0 : intAttr(ind, "left", 0);
+            int hanging = ind == null ? -1 : intAttr(ind, "hanging", -1);
+            int next = Math.max(0, Math.min(MAX_INDENT_TWIPS, left + step));
+            removeChildrenNamed(pPr, "ind");
+            if (next == 0 && hanging < 0) continue;
+            Element el = element("ind");
+            el.setAttributeNS(W_NS, prefix + ":left", String.valueOf(next));
+            if (hanging >= 0) el.setAttributeNS(W_NS, prefix + ":hanging", String.valueOf(hanging));
+            insertInOrder(pPr, el, PPR_ORDER);
+        }
+        push(() -> restore(ps, before));
+        rebuildBlocks();
     }
 
     // ---- Helpers -----------------------------------------------------------------------------------------

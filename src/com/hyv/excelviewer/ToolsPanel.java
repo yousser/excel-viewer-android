@@ -53,13 +53,12 @@ public final class ToolsPanel {
         WORD_FILL_NONE,
         // Home tab of a Word file, the new sections: each is greyed for now, with its own reason, and enabled one at a time
         WORD_SCRIPT_MORE, WORD_FONT_MORE, WORD_STYLE_MORE, WORD_STYLE_NORMAL, WORD_STYLE_HEADING3, WORD_STYLE_HEADING2, WORD_STYLE_HEADING1,
-        WORD_COPY_FORMAT, WORD_PASTE_FORMAT,
         WORD_HIGHLIGHT_MORE, WORD_HIGHLIGHT_NONE, WORD_HIGHLIGHT_YELLOW, WORD_HIGHLIGHT_GREEN, WORD_HIGHLIGHT_CYAN,
         WORD_HIGHLIGHT_MAGENTA,
-        WORD_TEXT_DIRECTION, WORD_ALIGN_JUSTIFY, WORD_LINE_SPACING, WORD_PARAGRAPH_LAYOUT, WORD_PARAGRAPH_FORMAT,
+        WORD_TEXT_DIRECTION, WORD_ALIGN_JUSTIFY, WORD_LINE_SPACING,
         WORD_DIR_RTL, WORD_DIR_LTR,
         WORD_LIST_NONE, WORD_LIST_BULLET, WORD_LIST_HOLLOW, WORD_LIST_NUMBER, WORD_LIST_MORE, WORD_LIST_DECREASE,
-        WORD_LIST_INCREASE, WORD_LIST_CONTINUE, WORD_LIST_RESTART, WORD_AUTO_NUMBER,
+        WORD_LIST_INCREASE,
         // View tab of a Word file, as in its reference: the eye protection, the reading progress, the page background,
         // the page turn with the volume buttons, and the three document items (bookmarks, outline, thumbnails).
         // Search, night mode, rotation and the no-colour background work; the rest are greyed with their own reasons.
@@ -139,9 +138,9 @@ public final class ToolsPanel {
 
     /**
      * True when the app can do the control for the open file. For a Word file the controls the Word copy can take
-     * work (every Insert item except the scan, bold, italic, underline, alignment, font size, fill, borders, merge,
-     * search, go to a paragraph, full screen, dark mode, rotation, the no-colour page background), plus closing and the Home tab; every other control is
-     * greyed out there, whatever the sheet rules say.
+     * work (every Insert item except the scan, the Home tab's font, colour, highlight, style, paragraph and list items,
+     * fill, borders, merge, search, go to a paragraph, full screen, dark mode, rotation, the page background), plus closing;
+     * every other control is greyed out there, whatever the sheet rules say.
      */
     public static boolean supportedFor(Control c, boolean word) {
         if (!word) return supported(c);
@@ -155,6 +154,16 @@ public final class ToolsPanel {
             case VIEW_FULL_SCREEN:
             case WORD_PAGE_PROGRESS: case WORD_BG_PEACH: case WORD_BG_BLUE: case WORD_BG_GREY: case WORD_BG_BLACK:
             case WORD_BG_NONE:
+            // The Home tab of a Word file: strike-through, super and subscript, font, colours, highlight, styles,
+            // justify, direction, line spacing, and the list kinds and indents, all on the selection or the whole copy
+            case STRIKE: case SUPERSCRIPT: case SUBSCRIPT: case WORD_SCRIPT_MORE: case FONT_NAME: case WORD_FONT_MORE:
+            case COLOUR_MORE: case COLOUR_BLUE: case COLOUR_GREEN: case COLOUR_ORANGE: case COLOUR_YELLOW: case COLOUR_RED:
+            case COLOUR_BLACK: case WORD_HIGHLIGHT_MORE: case WORD_HIGHLIGHT_NONE: case WORD_HIGHLIGHT_YELLOW:
+            case WORD_HIGHLIGHT_GREEN: case WORD_HIGHLIGHT_CYAN: case WORD_HIGHLIGHT_MAGENTA:
+            case WORD_STYLE_MORE: case WORD_STYLE_NORMAL: case WORD_STYLE_HEADING1: case WORD_STYLE_HEADING2: case WORD_STYLE_HEADING3:
+            case WORD_ALIGN_JUSTIFY: case WORD_TEXT_DIRECTION: case WORD_DIR_LTR: case WORD_DIR_RTL: case WORD_LINE_SPACING:
+            case WORD_LIST_NONE: case WORD_LIST_BULLET: case WORD_LIST_HOLLOW: case WORD_LIST_NUMBER: case WORD_LIST_MORE:
+            case WORD_LIST_DECREASE: case WORD_LIST_INCREASE:
                 return true;
             default:
                 return false;
@@ -195,17 +204,15 @@ public final class ToolsPanel {
             case WORD_STYLE_MORE: case WORD_STYLE_NORMAL: case WORD_STYLE_HEADING1: case WORD_STYLE_HEADING2:
             case WORD_STYLE_HEADING3:
                 return WORD_STYLE_REASON;
-            case FORMAT_PAINTER: case WORD_COPY_FORMAT: case WORD_PASTE_FORMAT:
+            case FORMAT_PAINTER:
                 return WORD_PAINTER_REASON;
             case WORD_HIGHLIGHT_MORE: case WORD_HIGHLIGHT_NONE: case WORD_HIGHLIGHT_YELLOW: case WORD_HIGHLIGHT_GREEN:
             case WORD_HIGHLIGHT_CYAN: case WORD_HIGHLIGHT_MAGENTA:
                 return WORD_HIGHLIGHT_REASON;
-            case WORD_TEXT_DIRECTION: case WORD_ALIGN_JUSTIFY: case WORD_LINE_SPACING: case WORD_PARAGRAPH_LAYOUT:
-            case WORD_PARAGRAPH_FORMAT: case WORD_DIR_RTL: case WORD_DIR_LTR:
+            case WORD_TEXT_DIRECTION: case WORD_ALIGN_JUSTIFY: case WORD_LINE_SPACING: case WORD_DIR_RTL: case WORD_DIR_LTR:
                 return WORD_PARAGRAPH_REASON;
             case WORD_LIST_NONE: case WORD_LIST_BULLET: case WORD_LIST_HOLLOW: case WORD_LIST_NUMBER: case WORD_LIST_MORE:
-            case WORD_LIST_DECREASE: case WORD_LIST_INCREASE: case WORD_LIST_CONTINUE: case WORD_LIST_RESTART:
-            case WORD_AUTO_NUMBER:
+            case WORD_LIST_DECREASE: case WORD_LIST_INCREASE:
                 return WORD_LIST_REASON;
             case WORD_VIEW_EYE: return WORD_EYE_REASON;
             case WORD_BG_MORE:
