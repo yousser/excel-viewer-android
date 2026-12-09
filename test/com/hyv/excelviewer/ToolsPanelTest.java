@@ -154,11 +154,15 @@ public final class ToolsPanelTest {
                     || c == Control.FONT_SIZE_UP || c == Control.FONT_SIZE_DOWN || c == Control.FILL_COLOUR
                     || c == Control.BORDER_ALL || c == Control.MERGE || c == Control.VIEW_SEARCH || c == Control.VIEW_GO_TO
                     || c == Control.VIEW_DARK_MODE || c == Control.VIEW_ROTATE || c == Control.VIEW_FULL_SCREEN
-                    || c == Control.WORD_BG_NONE;
+                    || c == Control.WORD_BG_NONE || c == Control.WORD_PAGE_PROGRESS
+                    || c == Control.WORD_BG_PEACH || c == Control.WORD_BG_BLUE || c == Control.WORD_BG_GREY
+                    || c == Control.WORD_BG_BLACK;
             check(ToolsPanel.supportedFor(c, true) == ok, c + " for a Word file: " + (ok ? "works" : "greyed"));
             check(ToolsPanel.reasonFor(c, true).isEmpty() == ok, c + " for a Word file: reason only when greyed");
-            check(ToolsPanel.closesOnPickFor(c, true) == (c == Control.VIEW_ROTATE),
-                    c + " closes the panel for a Word file only when it is rotation");
+            boolean closes = c == Control.VIEW_ROTATE || c == Control.WORD_BG_PEACH || c == Control.WORD_BG_BLUE
+                    || c == Control.WORD_BG_GREY || c == Control.WORD_BG_BLACK || c == Control.WORD_BG_NONE;
+            check(ToolsPanel.closesOnPickFor(c, true) == closes,
+                    c + " closes the panel for a Word file only when it is rotation or a page colour");
         }
         check(ToolsPanel.reasonFor(Control.STRIKE, true).equals(ToolsPanel.WORD_SCRIPT_REASON), "strike says why it is greyed for Word");
         check(ToolsPanel.reasonFor(Control.COLOUR_YELLOW, true).equals(ToolsPanel.WORD_COLOUR_REASON), "yellow colour greyed for Word");
@@ -173,8 +177,7 @@ public final class ToolsPanelTest {
         }
         check(ToolsPanel.closesOnPickFor(Control.VIEW_ROTATE, true), "rotation for Word closes the panel before the turn");
         // The View tab of a Word file: the greyed items say why, with no internal word.
-        Control[] wordViewGreyed = {Control.WORD_VIEW_EYE, Control.WORD_PAGE_PROGRESS, Control.WORD_BG_MORE, Control.WORD_BG_PEACH,
-                Control.WORD_BG_BLUE, Control.WORD_BG_GREY, Control.WORD_BG_BLACK, Control.WORD_PAGE_TURN, Control.WORD_BOOKMARK,
+        Control[] wordViewGreyed = {Control.WORD_VIEW_EYE, Control.WORD_BG_MORE, Control.WORD_PAGE_TURN, Control.WORD_BOOKMARK,
                 Control.WORD_OUTLINE, Control.WORD_THUMBNAILS};
         java.util.Set<String> wordViewReasons = new java.util.HashSet<>();
         for (Control c : wordViewGreyed) {
@@ -184,7 +187,11 @@ public final class ToolsPanelTest {
             check(!r.matches(".*(parser|workflow|model|overlay|ToolsPanel|test|Toolspanel).*"), c + " reason has no internal word");
             wordViewReasons.add(r);
         }
-        check(wordViewReasons.size() == 7, "greyed View items of a Word file give seven distinct reasons (the five page colours share one)");
+        check(wordViewReasons.size() == 6, "greyed View items of a Word file give six distinct reasons");
+        for (Control c : new Control[]{Control.WORD_PAGE_PROGRESS, Control.WORD_BG_PEACH, Control.WORD_BG_BLUE,
+                Control.WORD_BG_GREY, Control.WORD_BG_BLACK}) {
+            check(ToolsPanel.supportedFor(c, true) && ToolsPanel.reasonFor(c, true).isEmpty(), c + " works for a Word file");
+        }
         check(ToolsPanel.supportedFor(Control.WORD_BG_NONE, true) && ToolsPanel.reasonFor(Control.WORD_BG_NONE, true).isEmpty(),
                 "no-colour page background works for Word");
         check(ToolsPanel.reasonFor(Control.WORD_VIEW_EYE, true).equals(ToolsPanel.WORD_EYE_REASON), "eye protection says why it is greyed");

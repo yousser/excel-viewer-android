@@ -74,6 +74,30 @@ public final class WordLayoutTest {
         c.keepWithin(4);
         check(c.block() == -1 && !c.hasSelection(), "a cursor past the end of the file is dropped");
 
+        // Page count: the blocks flow on pages of the text height; a page break starts a new page when the page has content.
+        check(WordLayout.pageCount(new double[0], null, 100) == 1, "no blocks, one page");
+        check(WordLayout.pageCount(new double[] {30, 30, 30}, null, 100) == 1, "three short blocks fit one page");
+        check(WordLayout.pageCount(new double[] {60, 60}, null, 100) == 2, "a block that does not fit moves on, and the next runs on");
+        check(WordLayout.pageCount(new double[] {100, 100, 100}, null, 100) == 3, "blocks filling pages exactly give one page each");
+        check(WordLayout.pageCount(new double[] {250}, null, 100) == 3, "a tall block runs over pages");
+        check(WordLayout.pageCount(new double[] {10, 10, 10}, new boolean[] {false, true, false}, 100) == 2,
+                "a break starts a new page");
+        check(WordLayout.pageCount(new double[] {10, 10}, new boolean[] {true, false}, 100) == 1,
+                "a break before the first block does not add a page");
+        check(WordLayout.pageCount(new double[] {10, 10}, new boolean[] {false, true}, 100) == 2,
+                "a break right after a page is started makes a new page");
+        check(WordLayout.pageCount(new double[] {0, 0, 0}, new boolean[] {false, true, true}, 100) == 1,
+                "empty blocks with breaks and no content keep one page");
+        check(WordLayout.pageCount(new double[] {50, 50}, null, 0) == 1, "no page height gives one page");
+        check(WordLayout.pageCount(new double[] {Double.NaN, 40}, null, 100) == 1, "a broken height counts as nothing");
+        int[] starts = WordLayout.blockPages(new double[] {60, 60, 10}, null, 100);
+        check(starts.length == 4 && starts[0] == 1 && starts[1] == 1 && starts[2] == 2 && starts[3] == 2,
+                "block pages: the second block starts on page 1 and runs on, the third starts on page 2");
+        check(WordLayout.pageCount(new double[] {1, 1}, null, 0.5) == 4, "tiny pages: each block spans two of them");
+        double[] huge = new double[3000];
+        java.util.Arrays.fill(huge, 100);
+        check(WordLayout.pageCount(huge, null, 100) == WordLayout.MAX_PAGES, "page count is capped");
+
         if (failed > 0) {
             System.out.println("WordLayoutTest failed " + failed);
             System.exit(1);

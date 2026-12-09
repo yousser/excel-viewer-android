@@ -102,8 +102,6 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     private static final String XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private static final String DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-    /** The one line in the tools panel of a Word file, on the Home and View tabs. */
-    private static final String WORD_PANEL_LABEL = "هذا ملف وورد، والتعديل يتم في النسخة فقط";
     /** The blue of the Word copy: the line under its open tab, and its blue icons. */
     private static final int WORD_BLUE = 0xFF185ABD;
     /** The light grey of the chevrons in the Word cards. */
@@ -116,6 +114,8 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** The file picked again for a recent entry that could not be opened. */
     private static final int REQ_RELINK = 5;
     private static final String RECENT_PREFS = "recent", RECENT_KEY = "list";
+    /** The page colour picked for the Word view, kept between files. */
+    private static final String WORD_PREFS = "word", WORD_PAPER_KEY = "paper";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Workbook wb;
@@ -177,6 +177,17 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** The blocks of the editable Word view in order (null for a block not shown), so the view can scroll to one. */
     private List<View> wordViews;
     private LinearLayout wordText, wordRow;
+    /** The page colour the member picked for the Word view, or null for the file's own colour. */
+    private Integer wordPaper;
+    /** Where each block of the Word view sits from the last layout: tops and bottoms in px, and its page; the last page entry is the count. */
+    private int[] wordTops, wordBottoms, wordPages;
+    /** The page breaks of the open Word file, one per block. */
+    private boolean[] wordBreaks;
+    private int wordPageTotal = 1;
+    /** The page box and the slider of the View tab, while that tab is open; the position is kept up to date. */
+    private TextView wordPageBox;
+    private android.widget.SeekBar wordPageSlider;
+    private boolean wordPageSliding;
     /** The editable copy of the open Word file; null when the file is shown read only. */
     private DocxEdit edit;
     /** The paragraph or cell the cursor is in last, where the Word bar's edit buttons and a picked picture go. Never changes the file by itself. */
@@ -199,6 +210,8 @@ public class MainActivity extends Activity implements GridView.Listener {
         setTheme(dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(state);
         recent = RecentList.fromStored(getSharedPreferences(RECENT_PREFS, MODE_PRIVATE).getString(RECENT_KEY, null));
+        android.content.SharedPreferences wordPrefs = getSharedPreferences(WORD_PREFS, MODE_PRIVATE);
+        wordPaper = wordPrefs.contains(WORD_PAPER_KEY) ? Integer.valueOf(wordPrefs.getInt(WORD_PAPER_KEY, WordPaper.PEACH)) : null;
         sweepCopies();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -343,6 +356,8 @@ public class MainActivity extends Activity implements GridView.Listener {
         wordText.setOrientation(LinearLayout.VERTICAL);
         wordText.setPadding(dp(12), dp(8), dp(12), dp(16));
         wordScroll.addView(wordText);
+        wordText.getViewTreeObserver().addOnGlobalLayoutListener(this::measureWordPages);
+        wordScroll.getViewTreeObserver().addOnScrollChangedListener(this::updateWordProgress);
         root.addView(wordScroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // Floating bar at the bottom. Edit mode: keyboard, merge (off), fill colour, font colour, bold, done.
@@ -1095,6 +1110,7 @@ public class MainActivity extends Activity implements GridView.Listener {
      */
     private void addWordPages(List<View> blocks, boolean[] breaks, DocxReader.Page page) {
         wordViews = blocks;
+        wordBreaks = breaks;
         int[] pad = wordPad(page);
         for (int[] range : WordLayout.pageRanges(breaks)) {
             LinearLayout sheet = new LinearLayout(this);
@@ -1102,7 +1118,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             sheet.setPaddingRelative(dp(pad[0]), dp(pad[1]), dp(pad[2]), dp(pad[3]));
             GradientDrawable paper = new GradientDrawable();
             // The sheet is white unless the file gives its own page colour; the file's page border is drawn as its edge.
-            Integer pageColour = wordColour(page == null ? null : page.background);
+            Integer pageColour = wordPaper != null ? wordPaper : wordColour(page == null ? null : page.background);
             paper.setColor(pageColour != null ? pageColour : tone(Color.WHITE));
             Integer edge = wordColour(page == null ? null : page.borderColour);
             int edgeDp = page == null || page.borderEighthPt <= 0 ? 1
@@ -1334,7 +1350,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         int heading = b == null ? 0 : b.heading;
         float sp = b != null && b.sizeHalfPt > 0 ? b.sizeHalfPt / 2f : heading == 1 ? 24 : heading == 2 ? 20 : heading == 3 ? 18 : 16;
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        t.setTextColor(tone(INK_TEXT));
+        t.setTextColor(wordInk());
         boolean bold = (b != null && b.bold) || heading > 0;
         boolean italic = b != null && b.italic;
         int style = bold && italic ? Typeface.BOLD_ITALIC : bold ? Typeface.BOLD : italic ? Typeface.ITALIC : Typeface.NORMAL;
@@ -1459,7 +1475,7 @@ public class MainActivity extends Activity implements GridView.Listener {
                 cell.setText(i < r.size() ? r.get(i) : "");
                 if (tbl >= 0) cell.setOnTake(() -> pickBlock(tbl, row, col));
                 cell.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-                cell.setTextColor(tone(INK_TEXT));
+                cell.setTextColor(wordInk());
                 cell.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
                 cell.setPadding(dp(6), dp(4), dp(6), dp(4));
                 GradientDrawable border = new GradientDrawable();
@@ -4393,7 +4409,6 @@ public class MainActivity extends Activity implements GridView.Listener {
      * tapped (see ToolsPanel.reasonFor).
      */
     private void toolsWordHome(final Dialog sheet, LinearLayout body) {
-        body.addView(toolLabel(WORD_PANEL_LABEL));
         final int ink = tone(PANEL_INK);
 
         // Font format: the icons, the styles, the font, the size and the colours, as in the reference. Items go left to right.
@@ -4509,7 +4524,6 @@ public class MainActivity extends Activity implements GridView.Listener {
      * of seven rows. Every item works except the scan, which stays greyed with its reason.
      */
     private void toolsWordInsert(final Dialog sheet, LinearLayout body) {
-        body.addView(toolLabel(WORD_PANEL_LABEL));
         // The row runs left to right, so the first tile of the reference (picture) is added last, at the right end.
         toolTiles(body,
                 toolTile(sheet, ToolsPanel.Control.WORD_NOTE, R.drawable.tb_note_plus, "ملاحظة", null, true),
@@ -4547,46 +4561,65 @@ public class MainActivity extends Activity implements GridView.Listener {
                 toolTile(sheet, ToolsPanel.Control.VIEW_DARK_MODE, R.drawable.tb_moon, "وضع الليل", null, true),
                 toolTile(sheet, ToolsPanel.Control.VIEW_SEARCH, R.drawable.tb_search, "بحث واستبدال", null, true));
 
-        // Reading progress: the label, the page number in its box, then the slider. Greyed: a tap says why.
+        // Reading progress: the label, the page in its box (the page now shown of all the pages), then the slider. A drag
+        // turns the pages to the page under the thumb.
         toolHeading(body, "تقدم القراءة");
         LinearLayout progress = toolCard(body);
         LinearLayout pr = toolRow(progress);
         pr.addView(toolLabel("الصفحات"), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
-        TextView page = new TextView(this);
-        page.setText("1");
-        page.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        final TextView page = new TextView(this);
+        page.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         page.setTextColor(tone(PANEL_INK));
         page.setGravity(Gravity.CENTER);
         page.setBackgroundColor(tone(0xFFE6E6E6));
         pr.addView(page, new LinearLayout.LayoutParams(dp(52), dp(34)));
         final android.widget.SeekBar slider = new android.widget.SeekBar(this);
-        slider.setMax(100);
-        slider.setProgress(100);
-        slider.setProgressTintList(android.content.res.ColorStateList.valueOf(tone(PANEL_GREYED)));
+        slider.setProgressTintList(android.content.res.ColorStateList.valueOf(WORD_BLUE));
         slider.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(tone(0xFFE6E6E6)));
-        slider.setThumbTintList(android.content.res.ColorStateList.valueOf(tone(Color.WHITE)));
-        slider.setOnTouchListener((v, e) -> {
-            if (e.getAction() == android.view.MotionEvent.ACTION_UP) {
-                Toast.makeText(this, ToolsPanel.reasonFor(ToolsPanel.Control.WORD_PAGE_PROGRESS, true), Toast.LENGTH_SHORT).show();
+        slider.setThumbTintList(android.content.res.ColorStateList.valueOf(WORD_BLUE));
+        slider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(android.widget.SeekBar s, int value, boolean fromUser) {
+                if (!fromUser) return;
+                int p = value + 1;
+                page.setText(p + "/" + wordPageTotal);
+                wordScrollToPage(p);
             }
-            return true;
-        });
-        toolAdd(pr, slider);
 
-        // Page background: the "..." more button, then peach, light blue, grey, black, and no colour (in use, ringed in blue).
+            @Override
+            public void onStartTrackingTouch(android.widget.SeekBar s) {
+                wordPageSliding = true;
+            }
+
+            @Override
+            public void onStopTrackingTouch(android.widget.SeekBar s) {
+                wordPageSliding = false;
+            }
+        });
+        wordPageBox = page;
+        wordPageSlider = slider;
+        toolAdd(pr, slider);
+        updateWordProgress();
+
+        // Page background: the "..." more button, then peach, light blue, grey, black, and no colour. The colour in use is ringed.
         toolHeading(body, "خلفية الصفحة");
         LinearLayout bg = toolCard(body);
         LinearLayout br = toolRow(bg);
         toolAdd(br, toolIcon(sheet, ToolsPanel.Control.WORD_BG_MORE, R.drawable.tb_dots, ink, null, "ألوان خلفية أخرى"));
-        toolAdd(br, toolDot(sheet, ToolsPanel.Control.WORD_BG_PEACH, 0xFFFFCC99, "خلفية برتقالية فاتحة"));
-        toolAdd(br, toolDot(sheet, ToolsPanel.Control.WORD_BG_BLUE, 0xFF99CCFF, "خلفية زرقاء فاتحة"));
-        toolAdd(br, toolDot(sheet, ToolsPanel.Control.WORD_BG_GREY, 0xFF808080, "خلفية رمادية"));
-        toolAdd(br, toolDot(sheet, ToolsPanel.Control.WORD_BG_BLACK, 0xFF000000, "خلفية سوداء"));
+        ImageView peach = toolDot(sheet, ToolsPanel.Control.WORD_BG_PEACH, WordPaper.PEACH, "خلفية برتقالية فاتحة");
+        ringWordPick(peach, paperIs(WordPaper.PEACH));
+        toolAdd(br, peach);
+        ImageView blue = toolDot(sheet, ToolsPanel.Control.WORD_BG_BLUE, WordPaper.BLUE, "خلفية زرقاء فاتحة");
+        ringWordPick(blue, paperIs(WordPaper.BLUE));
+        toolAdd(br, blue);
+        ImageView grey = toolDot(sheet, ToolsPanel.Control.WORD_BG_GREY, WordPaper.GREY, "خلفية رمادية");
+        ringWordPick(grey, paperIs(WordPaper.GREY));
+        toolAdd(br, grey);
+        ImageView black = toolDot(sheet, ToolsPanel.Control.WORD_BG_BLACK, WordPaper.BLACK, "خلفية سوداء");
+        ringWordPick(black, paperIs(WordPaper.BLACK));
+        toolAdd(br, black);
         ImageView noColour = toolIcon(sheet, ToolsPanel.Control.WORD_BG_NONE, R.drawable.tb_circle_off, WORD_BLUE, null, "بدون لون");
-        GradientDrawable ring = new GradientDrawable();
-        ring.setShape(GradientDrawable.OVAL);
-        ring.setStroke(dp(2), WORD_BLUE);
-        noColour.setBackground(ring);
+        ringWordPick(noColour, wordPaper == null);
         toolAdd(br, noColour);
 
         // Reading settings: the page turn with the volume buttons, a switch that is greyed for now.
@@ -4609,7 +4642,6 @@ public class MainActivity extends Activity implements GridView.Listener {
      * Close and the tabs work (see ToolsPanel.supportedFor).
      */
     private void toolsWord(final Dialog sheet, LinearLayout body) {
-        body.addView(toolLabel(WORD_PANEL_LABEL));
         ToolsPanel.Control[] ctl = new ToolsPanel.Control[]{ToolsPanel.Control.SORT_ASC, ToolsPanel.Control.SORT_DESC,
                 ToolsPanel.Control.TABLE_FILTER, ToolsPanel.Control.DUPLICATES, ToolsPanel.Control.AUTO_SUM,
                 ToolsPanel.Control.EXPORT_PDF};
@@ -4619,6 +4651,130 @@ public class MainActivity extends Activity implements GridView.Listener {
             LinearLayout row = toolRow(card);
             for (int j = i; j < Math.min(i + 3, ctl.length); j++) {
                 toolAdd(row, toolText(sheet, ctl[j], labels[j], wordAct(ctl[j])));
+            }
+        }
+    }
+
+    /** Rings a dot or icon in the Word blue: the page colour in use. Nothing when it is not in use. */
+    private void ringWordPick(View v, boolean on) {
+        if (!on) {
+            v.setBackground(null);
+            return;
+        }
+        GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.OVAL);
+        ring.setStroke(dp(2), WORD_BLUE);
+        v.setBackground(ring);
+    }
+
+    /** True when the picked page colour is this one. */
+    private boolean paperIs(int colour) {
+        return wordPaper != null && wordPaper == colour;
+    }
+
+    /**
+     * Picks the page colour of the Word view, or null for the file's own colour. The pick is kept for the next file, and
+     * the file is drawn again at the same place.
+     */
+    private void setWordPaper(Integer colour) {
+        wordPaper = colour;
+        android.content.SharedPreferences.Editor e = getSharedPreferences(WORD_PREFS, MODE_PRIVATE).edit();
+        if (colour == null) e.remove(WORD_PAPER_KEY);
+        else e.putInt(WORD_PAPER_KEY, colour);
+        e.apply();
+        if (!wordNow()) return;
+        final int y = wordScroll.getScrollY();
+        String name = displayName(openedUri);
+        if (edit != null) renderWordEdit(name);
+        else buildWordText(docx, name);
+        wordScroll.post(() -> wordScroll.scrollTo(0, y));
+    }
+
+    /** The text colour of the Word view: the usual ink, or light or dark text on a picked page colour. */
+    private int wordInk() {
+        return wordPaper == null ? tone(INK_TEXT) : WordPaper.textOn(wordPaper);
+    }
+
+    /** The height of a page's text area in dp: the page less its top and bottom margins, as the file gives them. */
+    private double wordPageHeightDp() {
+        DocxReader.Page p = docx == null || docx.page == null ? DocxReader.Page.standard() : docx.page;
+        return Math.max(1, p.heightTw - p.topTw - p.bottomTw) / 20.0;
+    }
+
+    /** The y position of a view inside the Word view, in px. */
+    private int wordTopOf(View v) {
+        int y = 0;
+        View cur = v;
+        while (cur != null && cur != wordText) {
+            y += cur.getTop();
+            cur = cur.getParent() instanceof View ? (View) cur.getParent() : null;
+        }
+        return y;
+    }
+
+    /**
+     * Measures the Word view after each layout: where every block sits and the page it falls on. The page count follows
+     * the content, the font size and the page size, and no layout changes here.
+     */
+    private void measureWordPages() {
+        if (!wordNow() || wordViews == null) return;
+        int n = wordViews.size();
+        double density = getResources().getDisplayMetrics().density;
+        double[] heights = new double[n];
+        int[] tops = new int[n];
+        int[] bottoms = new int[n];
+        for (int i = 0; i < n; i++) {
+            View v = wordViews.get(i);
+            if (v == null || v.getHeight() <= 0) {
+                tops[i] = -1;
+                bottoms[i] = -1;
+                continue;
+            }
+            int top = wordTopOf(v);
+            tops[i] = top;
+            bottoms[i] = top + v.getHeight();
+            heights[i] = v.getHeight() / density;
+        }
+        boolean[] breaks = wordBreaks != null && wordBreaks.length == n ? wordBreaks : new boolean[n];
+        int[] pages = WordLayout.blockPages(heights, breaks, wordPageHeightDp());
+        wordTops = tops;
+        wordBottoms = bottoms;
+        wordPages = pages;
+        wordPageTotal = pages[n];
+        updateWordProgress();
+    }
+
+    /** Shows the page now at the top of the screen, of all the pages, in the page box and on the slider. */
+    private void updateWordProgress() {
+        if (!wordNow() || wordTops == null || wordBottoms == null || wordPages == null) return;
+        int y = wordScroll.getScrollY();
+        int page = wordPageTotal;
+        for (int i = 0; i < wordTops.length; i++) {
+            if (wordTops[i] < 0) continue;
+            if (wordBottoms[i] > y) {
+                page = wordPages[i];
+                break;
+            }
+        }
+        int total = Math.max(1, wordPageTotal);
+        if (wordPageBox != null) wordPageBox.setText(page + "/" + total);
+        if (wordPageSlider != null) {
+            if (wordPageSlider.getMax() != total - 1) wordPageSlider.setMax(total - 1);
+            if (!wordPageSliding) wordPageSlider.setProgress(page - 1);
+        }
+    }
+
+    /** Turns the Word view to the first block of a page. */
+    private void wordScrollToPage(int page) {
+        if (wordTops == null || wordPages == null) return;
+        if (page <= 1) {
+            wordScroll.scrollTo(0, 0);
+            return;
+        }
+        for (int i = 0; i < wordTops.length; i++) {
+            if (wordTops[i] >= 0 && wordPages[i] >= page) {
+                wordScroll.scrollTo(0, wordTops[i]);
+                return;
             }
         }
     }
@@ -4655,7 +4811,11 @@ public class MainActivity extends Activity implements GridView.Listener {
             case VIEW_DARK_MODE: return this::toggleDark;
             case VIEW_ROTATE: return this::toggleRotate;
             case VIEW_FULL_SCREEN: return this::toggleFullScreen;
-            case WORD_BG_NONE: return () -> { };
+            case WORD_BG_PEACH: return () -> setWordPaper(WordPaper.PEACH);
+            case WORD_BG_BLUE: return () -> setWordPaper(WordPaper.BLUE);
+            case WORD_BG_GREY: return () -> setWordPaper(WordPaper.GREY);
+            case WORD_BG_BLACK: return () -> setWordPaper(WordPaper.BLACK);
+            case WORD_BG_NONE: return () -> setWordPaper(null);
             default: return () -> { };
         }
     }

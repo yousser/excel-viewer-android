@@ -44,6 +44,45 @@ public final class WordLayout {
     }
 
     /**
+     * Where each block lands when the blocks flow on pages of pageHeightDp: a page break before a block starts a new page
+     * (when the page has anything on it), and a block that does not fit on the rest of the page runs on to the next one.
+     * Returns the page (from 1) of each block's top, and the page count last: the array is one longer than the blocks.
+     * Always at least one page, never more than MAX_PAGES.
+     */
+    public static int[] blockPages(double[] heightsDp, boolean[] breakBefore, double pageHeightDp) {
+        int n = heightsDp == null ? 0 : heightsDp.length;
+        int[] out = new int[n + 1];
+        if (!(pageHeightDp > 0)) {
+            java.util.Arrays.fill(out, 1);
+            return out;
+        }
+        int pages = 1;
+        double used = 0;
+        for (int i = 0; i < n; i++) {
+            if (breakBefore != null && i < breakBefore.length && breakBefore[i] && used > 0 && pages < MAX_PAGES) {
+                pages++;
+                used = 0;
+            }
+            out[i] = pages;
+            double rest = heightsDp[i] > 0 ? heightsDp[i] : 0;
+            while (rest > pageHeightDp - used && pages < MAX_PAGES) {
+                rest -= pageHeightDp - used;
+                pages++;
+                used = 0;
+            }
+            used = Math.min(pageHeightDp, used + rest);
+        }
+        out[n] = Math.min(pages, MAX_PAGES);
+        return out;
+    }
+
+    /** The page count of the blocks, as blockPages gives it. */
+    public static int pageCount(double[] heightsDp, boolean[] breakBefore, double pageHeightDp) {
+        int[] pages = blockPages(heightsDp, breakBefore, pageHeightDp);
+        return pages[pages.length - 1];
+    }
+
+    /**
      * The width of each table column in dp, scaled so the table fills the width of the page when it can. A column never
      * gets less than minDp. Empty widths give equal columns. The sum can be more than the width when the minimum
      * columns do not fit: then the table scrolls sideways.

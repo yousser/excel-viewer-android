@@ -153,6 +153,7 @@ public final class ToolsPanel {
             case FONT_SIZE_UP: case FONT_SIZE_DOWN: case FILL_COLOUR: case BORDER_ALL: case MERGE:
             case VIEW_SEARCH: case VIEW_GO_TO: case VIEW_DARK_MODE: case VIEW_ROTATE:
             case VIEW_FULL_SCREEN:
+            case WORD_PAGE_PROGRESS: case WORD_BG_PEACH: case WORD_BG_BLUE: case WORD_BG_GREY: case WORD_BG_BLACK:
             case WORD_BG_NONE:
                 return true;
             default:
@@ -162,7 +163,6 @@ public final class ToolsPanel {
 
     /** The reasons for the greyed items of the View tab of a Word file, one line each. */
     public static final String WORD_EYE_REASON = "حماية العين في ملف وورد غير متاحة بعد";
-    public static final String WORD_PROGRESS_REASON = "تقدم القراءة بالصفحات في ملف وورد غير متاح بعد";
     public static final String WORD_BG_REASON = "لون خلفية الصفحة في ملف وورد غير متاح بعد";
     public static final String WORD_PAGE_TURN_REASON = "تقليب الصفحات بأزرار مستوى الصوت غير متاح بعد";
     public static final String WORD_BOOKMARK_REASON = "الإشارات المرجعية في ملف وورد غير متاحة بعد";
@@ -208,8 +208,7 @@ public final class ToolsPanel {
             case WORD_AUTO_NUMBER:
                 return WORD_LIST_REASON;
             case WORD_VIEW_EYE: return WORD_EYE_REASON;
-            case WORD_PAGE_PROGRESS: return WORD_PROGRESS_REASON;
-            case WORD_BG_MORE: case WORD_BG_PEACH: case WORD_BG_BLUE: case WORD_BG_GREY: case WORD_BG_BLACK:
+            case WORD_BG_MORE:
                 return WORD_BG_REASON;
             case WORD_PAGE_TURN: return WORD_PAGE_TURN_REASON;
             case WORD_BOOKMARK: return WORD_BOOKMARK_REASON;
@@ -235,6 +234,11 @@ public final class ToolsPanel {
 
     /** True when a tap closes the panel for the open file: only a supported keyboard or rotation pick does. */
     public static boolean closesOnPickFor(Control c, boolean word) {
+        if (word) {
+            return supportedFor(c, word) && (c == Control.VIEW_ROTATE || c == Control.WORD_BG_PEACH
+                    || c == Control.WORD_BG_BLUE || c == Control.WORD_BG_GREY || c == Control.WORD_BG_BLACK
+                    || c == Control.WORD_BG_NONE);
+        }
         return supportedFor(c, word) && (c == Control.KEYBOARD || c == Control.VIEW_ROTATE);
     }
 
