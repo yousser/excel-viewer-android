@@ -36,6 +36,8 @@ public final class ToolsPanel {
         CELL_FORMAT_MORE, WRAP, MERGE,
         DELETE_CELL, CELL_STYLE, CELL_CLEAR, CELL_PROTECT, COPY_CELL, PASTE_CELL,
         ROW_ADD, ROW_DELETE, COLUMN_ADD, COLUMN_DELETE,
+        // On the screen only: a column wider or narrower, a row taller or shorter, by a fixed step.
+        COLUMN_WIDER, COLUMN_NARROWER, ROW_TALLER, ROW_SHORTER,
         TABLE_FILTER,
         KEYBOARD, CLOSE, TAB_HOME, RANGE_MARK, RANGE_CLEAR,
         // View tab
@@ -91,6 +93,7 @@ public final class ToolsPanel {
             case TEXT_TO_COLUMNS: case VALIDATION: case CELL_PROTECT:
             case INSERT_PIVOT: case EXPORT_PDF:
             case COPY_CELL: case PASTE_CELL:
+            case COLUMN_WIDER: case COLUMN_NARROWER: case ROW_TALLER: case ROW_SHORTER:
                 return true;
             default:
                 return false;

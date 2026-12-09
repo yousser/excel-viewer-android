@@ -71,6 +71,8 @@ public final class ToolsPanelTest {
                 Control.CONDITIONAL_FORMAT,
                 // Built with the copy-only moves: rows, columns and cells are inserted and deleted in the working copy.
                 Control.ROW_ADD, Control.ROW_DELETE, Control.COLUMN_ADD, Control.COLUMN_DELETE,
+                // Built on the screen only: a column or row sized by a fixed step from the menu, never written to the file.
+                Control.COLUMN_WIDER, Control.COLUMN_NARROWER, Control.ROW_TALLER, Control.ROW_SHORTER,
                 Control.INSERT_CELL, Control.DELETE_CELL,
                 // Built on the copy: text to columns, data rules and sheet protection.
                 Control.TEXT_TO_COLUMNS, Control.VALIDATION, Control.CELL_PROTECT,

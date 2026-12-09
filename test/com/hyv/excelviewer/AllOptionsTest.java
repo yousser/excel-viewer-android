@@ -51,7 +51,8 @@ public final class AllOptionsTest {
             "ALIGN_TOP", "ALIGN_MIDDLE", "ALIGN_BOTTOM", "INDENT_LESS", "INDENT_MORE", "BORDER_MORE", "BORDER_NONE",
             "BORDER_OUTER", "BORDER_ALL", "DECIMAL_MORE", "DECIMAL_LESS", "NUMBER_COMMA", "NUMBER_PERCENT",
             "NUMBER_CURRENCY", "NUMBER_MORE", "MERGE", "WRAP", "INSERT_CELL", "DELETE_CELL", "CELL_STYLE", "CELL_CLEAR",
-            "CELL_PROTECT", "COPY_CELL", "PASTE_CELL", "ROW_ADD", "ROW_DELETE", "COLUMN_ADD", "COLUMN_DELETE", "RANGE_MARK", "RANGE_CLEAR"};
+            "CELL_PROTECT", "COPY_CELL", "PASTE_CELL", "ROW_ADD", "ROW_DELETE", "COLUMN_ADD", "COLUMN_DELETE",
+            "COLUMN_WIDER", "COLUMN_NARROWER", "ROW_TALLER", "ROW_SHORTER", "RANGE_MARK", "RANGE_CLEAR"};
     static final String[] INSERT = {"COLUMN_ADD", "ROW_ADD", "INSERT_CELL", "INSERT_PICTURE_CELL",
             "INSERT_PICTURE_OVER", "INSERT_SHAPE", "INSERT_TEXTBOX", "INSERT_CHART", "INSERT_NOTE", "INSERT_FUNCTION",
             "INSERT_PIVOT", "INSERT_HYPERLINK"};
@@ -87,7 +88,9 @@ public final class AllOptionsTest {
             {"INSERT_NOTE", "NotesLinksTest"}, {"INSERT_HYPERLINK", "NotesLinksTest"},
             {"INSERT_PICTURE_CELL", "SheetPicturesTest"}, {"INSERT_PICTURE_OVER", "SheetPicturesTest"},
             {"INSERT_SHAPE", "SheetTextTest"}, {"INSERT_TEXTBOX", "SheetTextTest"},
-            {"VIEW_SHOW_SHEET", "SheetSwitchTest"}};
+            {"VIEW_SHOW_SHEET", "SheetSwitchTest"},
+            {"COLUMN_WIDER", "ResizeTest"}, {"COLUMN_NARROWER", "ResizeTest"}, {"ROW_TALLER", "ResizeTest"},
+            {"ROW_SHORTER", "ResizeTest"}};
 
     static void check(String what, String error) {
         if (error == null) passes++;
