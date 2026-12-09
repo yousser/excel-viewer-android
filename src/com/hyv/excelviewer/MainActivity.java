@@ -71,7 +71,6 @@ import com.hyv.excelviewer.xlsx.Workbook;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -399,7 +398,35 @@ public class MainActivity extends Activity implements GridView.Listener {
         Uri uri = null;
         if (Intent.ACTION_VIEW.equals(action)) uri = intent.getData();
         else if (Intent.ACTION_SEND.equals(action)) uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-        if (uri != null) load(uri);
+        if (uri == null) return;
+        // A file opened from another app is kept in the recent list too, so it needs the same lasting read access.
+        keepAccess(uri);
+        load(uri);
+    }
+
+    /**
+     * Asks the system to keep read access to a provider file, so its row in the recent list still opens after the
+     * app restarts. Read only; nothing is written. Returns false when the system does not allow it; the file still opens now.
+     */
+    private boolean keepAccess(Uri uri) {
+        if (!RecentAccess.canKeep(uri.toString())) return false;
+        try {
+            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            return true;
+        } catch (RuntimeException e) {
+            // Not every provider or sender allows it.
+            return false;
+        }
+    }
+
+    /** Gives back the lasting read access of a file that left the recent list. Nothing is written to the file. */
+    private void releaseAccess(String uriText) {
+        if (!RecentAccess.canKeep(uriText)) return;
+        try {
+            getContentResolver().releasePersistableUriPermission(Uri.parse(uriText), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (RuntimeException ignored) {
+            // The provider never granted it, or it is already gone.
+        }
     }
 
     private Button button(String text) {
@@ -673,11 +700,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         if (req == REQ_OPEN) {
             Uri picked = data.getData();
             // Keep the read permission so the file can be opened from the recent list later.
-            try {
-                getContentResolver().takePersistableUriPermission(picked, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (RuntimeException e) {
-                // Not every provider allows it; the file still opens now.
-            }
+            keepAccess(picked);
             load(picked);
         }
         else if (req == REQ_PICTURE) {
@@ -731,18 +754,9 @@ public class MainActivity extends Activity implements GridView.Listener {
                     if (e instanceof Workbook.LockedFileException) {
                         Toast.makeText(this, Workbook.LOCKED_MESSAGE, Toast.LENGTH_LONG).show();
                         status.setText("تعذر فتح الملف");
-                    } else if (e instanceof FileNotFoundException || e instanceof SecurityException) {
-                        // The file is gone or no longer allowed: take it off the recent list.
-                        recent.remove(uri.toString());
-                        saveRecent();
-                        // The read permission kept for this file is not needed any more.
-                        try {
-                            getContentResolver().releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        } catch (RuntimeException ignored) {
-                            // The provider never granted it, or it is already gone.
-                        }
-                        refreshStart();
-                        Toast.makeText(this, "لم يعد هذا الملف يُفتح، فأزلناه من الملفات الأخيرة", Toast.LENGTH_LONG).show();
+                    } else if (RecentAccess.isGone(e)) {
+                        // The file is gone or no longer allowed. The entry stays, so the member can remove it from the list.
+                        Toast.makeText(this, RecentAccess.GONE_MESSAGE, Toast.LENGTH_LONG).show();
                     } else {
                         Toast.makeText(this, "تعذّر فتح هذا الملف، تأكد أنه ملف إكسل بصيغة xlsx", Toast.LENGTH_LONG).show();
                     }
@@ -1676,7 +1690,10 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** Puts the opened file at the top of the recent list and saves the list. */
     private void recordRecent(Uri uri, String name) {
+        List<RecentList.Entry> before = recent.all();
         recent.opened(uri.toString(), name, RecentList.folderOf(uri.getLastPathSegment()));
+        // A file pushed off the full list no longer needs its lasting read access.
+        for (String gone : RecentAccess.dropped(before, recent.all())) releaseAccess(gone);
         saveRecent();
     }
 
@@ -1947,6 +1964,7 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** Takes one file off the recent list only. The file itself is not touched. */
     private void removeRecent(RecentList.Entry e) {
         recent.remove(e.uri);
+        releaseAccess(e.uri);
         saveRecent();
         refreshStart();
         Toast.makeText(this, "أزلناه من الملفات الأخيرة، والملف نفسه لم يتغير", Toast.LENGTH_SHORT).show();
