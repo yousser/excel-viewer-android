@@ -46,9 +46,9 @@ public final class ToolsPanel {
         // Insert tab
         INSERT_CELL, INSERT_PICTURE_CELL, INSERT_PICTURE_OVER, INSERT_SHAPE, INSERT_TEXTBOX, INSERT_CHART,
         INSERT_NOTE, INSERT_FUNCTION, INSERT_PIVOT, INSERT_HYPERLINK,
-        // Insert tab of a Word file: the picture works, the rest comes later
-        WORD_PICTURE, WORD_TABLE, WORD_BLANK_PAGE, WORD_PAGE_BREAK, WORD_TEXTBOX, WORD_PAGE_NUMBER,
-        WORD_HEADER_FOOTER, WORD_FOOTNOTE, WORD_ENDNOTE, WORD_SHAPE, WORD_NOTES,
+        // Insert tab of a Word file: every item works except the scan, which needs the camera
+        WORD_PICTURE, WORD_TABLE, WORD_BLANK_PAGE, WORD_BLANK_PORTRAIT, WORD_BLANK_LANDSCAPE, WORD_NOTE, WORD_TEXTBOX,
+        WORD_SHAPE, WORD_SCAN, WORD_BREAKS, WORD_PAGE_NUMBER, WORD_HEADER_FOOTER, WORD_FOOTNOTE, WORD_ENDNOTE,
         // Data tab
         SORT_ASC, SORT_DESC, DUPLICATES, CONDITIONAL_FORMAT, TEXT_TO_COLUMNS, VALIDATION, AUTO_SUM, DATA_RECALC, DATA_NAME, EXPORT_PDF
     }
@@ -68,10 +68,7 @@ public final class ToolsPanel {
         switch (c) {
             case CELL_FORMAT_MORE: return "خيارات تنسيق الخلية الكاملة غير متاحة هنا بعد";
             case DATA_RECALC: return "إعادة الحساب تحتاج محرك حساب، وهي غير مدعومة الآن";
-            case WORD_PICTURE: return "الصورة تُضاف إلى ملفات وورد فقط";
-            case WORD_TABLE: case WORD_BLANK_PAGE: case WORD_PAGE_BREAK: case WORD_TEXTBOX: case WORD_PAGE_NUMBER:
-            case WORD_HEADER_FOOTER: case WORD_FOOTNOTE: case WORD_ENDNOTE: case WORD_SHAPE: case WORD_NOTES:
-                return "هذا العنصر يخص ملفات وورد، وهو ستأتي لاحقا";
+            case WORD_SCAN: return WORD_SCAN_REASON;
             default: return NOT_YET;
         }
     }
@@ -120,16 +117,21 @@ public final class ToolsPanel {
     /** The line shown when a control is greyed because the open file is a Word file, read only. */
     public static final String WORD_REASON = "هذا الأمر لا يعمل مع ملف وورد، والتعديل يقتصر على النص والجداول";
 
+    /** The line shown for the scan item of a Word file, which needs the camera the app does not use yet. */
+    public static final String WORD_SCAN_REASON = "مسح النص يحتاج الكاميرا، وهذه الميزة غير متاحة في التطبيق بعد";
+
     /**
-     * True when the app can do the control for the open file. For a Word file only the controls the Word copy can take
-     * work (picture, table, blank page, page break, bold, italic, underline, alignment, font size, fill, borders, merge,
+     * True when the app can do the control for the open file. For a Word file the controls the Word copy can take
+     * work (every Insert item except the scan, bold, italic, underline, alignment, font size, fill, borders, merge,
      * search, go to a paragraph, full screen, dark mode, rotation), plus closing and the Home tab; every other control is
      * greyed out there, whatever the sheet rules say.
      */
     public static boolean supportedFor(Control c, boolean word) {
         if (!word) return supported(c);
         switch (c) {
-            case CLOSE: case TAB_HOME: case WORD_PICTURE: case WORD_TABLE: case WORD_BLANK_PAGE: case WORD_PAGE_BREAK:
+            case CLOSE: case TAB_HOME: case WORD_PICTURE: case WORD_TABLE: case WORD_BLANK_PAGE:
+            case WORD_BLANK_PORTRAIT: case WORD_BLANK_LANDSCAPE: case WORD_NOTE: case WORD_TEXTBOX: case WORD_SHAPE:
+            case WORD_BREAKS: case WORD_PAGE_NUMBER: case WORD_HEADER_FOOTER: case WORD_FOOTNOTE: case WORD_ENDNOTE:
             case BOLD: case ITALIC: case UNDERLINE: case ALIGN_LEFT: case ALIGN_CENTER: case ALIGN_RIGHT:
             case FONT_SIZE_UP: case FONT_SIZE_DOWN: case FILL_COLOUR: case BORDER_ALL: case MERGE:
             case VIEW_SEARCH: case VIEW_GO_TO: case VIEW_DARK_MODE: case VIEW_ROTATE:
@@ -144,25 +146,11 @@ public final class ToolsPanel {
     public static final String WORD_WRAP_REASON = "ملفات وورد تلتف فيها الكلمات والأسطر تلقائيا، فلا حاجة لهذا الأمر";
     public static final String WORD_SHEET_REASON = "هذا الأمر خاص بجداول البيانات، ولا يعمل في ملفات وورد";
 
-    /** The line shown for an Insert item of a Word file that is not built yet. */
-    public static final String WORD_LATER = "ستأتي لاحقا";
-
-    /** True for an Insert item of a Word file that the app does not do yet (the picture, table and page items work). */
-    public static boolean isWordLater(Control c) {
-        switch (c) {
-            case WORD_TEXTBOX: case WORD_PAGE_NUMBER:
-            case WORD_HEADER_FOOTER: case WORD_FOOTNOTE: case WORD_ENDNOTE: case WORD_SHAPE: case WORD_NOTES:
-                return true;
-            default:
-                return false;
-        }
-    }
-
     /** The line shown when a greyed control is tapped, for the open file: the Word reason for a Word file. */
     public static String reasonFor(Control c, boolean word) {
         if (supportedFor(c, word)) return "";
         if (word) {
-            if (isWordLater(c)) return WORD_LATER;
+            if (c == Control.WORD_SCAN) return WORD_SCAN_REASON;
             if (c == Control.WRAP) return WORD_WRAP_REASON;
             if (c == Control.VIEW_FREEZE || c == Control.VIEW_HIDE_GRID || c == Control.VIEW_HIDE_HEADINGS) return WORD_SHEET_REASON;
             return WORD_REASON;

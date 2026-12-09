@@ -4335,11 +4335,13 @@ public class MainActivity extends Activity implements GridView.Listener {
                 break;
             case ToolsPanel.INSERT_TAB:
                 ctl = new ToolsPanel.Control[]{ToolsPanel.Control.WORD_PICTURE, ToolsPanel.Control.WORD_TABLE,
-                        ToolsPanel.Control.WORD_BLANK_PAGE, ToolsPanel.Control.WORD_PAGE_BREAK, ToolsPanel.Control.WORD_TEXTBOX,
-                        ToolsPanel.Control.WORD_PAGE_NUMBER, ToolsPanel.Control.WORD_HEADER_FOOTER, ToolsPanel.Control.WORD_FOOTNOTE,
-                        ToolsPanel.Control.WORD_ENDNOTE, ToolsPanel.Control.WORD_SHAPE, ToolsPanel.Control.WORD_NOTES};
-                labels = new String[]{"صورة", "جدول", "صفحة فارغة", "فاصل صفحات", "مربع نص", "رقم الصفحة",
-                        "الرأس والتذييل", "حاشية سفلية", "حاشية ختامية", "شكل", "ملاحظات"};
+                        ToolsPanel.Control.WORD_BLANK_PAGE, ToolsPanel.Control.WORD_NOTE, ToolsPanel.Control.WORD_SHAPE,
+                        ToolsPanel.Control.WORD_TEXTBOX, ToolsPanel.Control.WORD_SCAN, ToolsPanel.Control.WORD_BLANK_PORTRAIT,
+                        ToolsPanel.Control.WORD_BLANK_LANDSCAPE, ToolsPanel.Control.WORD_BREAKS, ToolsPanel.Control.WORD_PAGE_NUMBER,
+                        ToolsPanel.Control.WORD_HEADER_FOOTER, ToolsPanel.Control.WORD_FOOTNOTE, ToolsPanel.Control.WORD_ENDNOTE};
+                labels = new String[]{"صورة", "الجدول", "صفحة فارغة", "ملاحظة", "شكل", "مربع نص", "مسح النص وإدراجه",
+                        "صفحة فارغة عمودية", "صفحة فارغة تخطيط أفقي", "فواصل", "رقم الصفحة", "رأس وتذييل الصفحة",
+                        "الحاشية السفلية", "التعليق الختامي"};
                 break;
             default:
                 ctl = new ToolsPanel.Control[]{ToolsPanel.Control.SORT_ASC, ToolsPanel.Control.SORT_DESC,
@@ -4361,9 +4363,18 @@ public class MainActivity extends Activity implements GridView.Listener {
     private Runnable wordAct(ToolsPanel.Control c) {
         switch (c) {
             case WORD_PICTURE: return this::pickWordPicture;
-            case WORD_TABLE: return () -> insertWord(0);
-            case WORD_BLANK_PAGE: return () -> insertWord(1);
-            case WORD_PAGE_BREAK: return () -> insertWord(2);
+            case WORD_TABLE: return () -> wordAtBlock(b -> edit.addTableAfter(b, 3, 3));
+            case WORD_BLANK_PAGE: return () -> wordAtBlock(b -> edit.addBlankPageAfter(b));
+            case WORD_BLANK_PORTRAIT: return () -> wordAtBlock(b -> edit.addBlankPageSectionAfter(b, false));
+            case WORD_BLANK_LANDSCAPE: return () -> wordAtBlock(b -> edit.addBlankPageSectionAfter(b, true));
+            case WORD_NOTE: return () -> wordTextAtBlock("نص الملاحظة", (b, t) -> edit.addNoteAfter(b, t));
+            case WORD_TEXTBOX: return () -> wordTextAtBlock("نص مربع النص", (b, t) -> edit.addTextBoxAfter(b, t));
+            case WORD_SHAPE: return this::pickWordShape;
+            case WORD_BREAKS: return this::pickWordBreak;
+            case WORD_PAGE_NUMBER: return () -> wordDoc(() -> edit.addPageNumber());
+            case WORD_HEADER_FOOTER: return this::pickWordHeaderFooter;
+            case WORD_FOOTNOTE: return () -> wordTextAtBlock("نص الحاشية السفلية", (b, t) -> edit.addNoteReference(b, false, t));
+            case WORD_ENDNOTE: return () -> wordTextAtBlock("نص التعليق الختامي", (b, t) -> edit.addNoteReference(b, true, t));
             case BOLD: return () -> formatWord(DocxEdit.Format.BOLD);
             case ITALIC: return () -> formatWord(DocxEdit.Format.ITALIC);
             case UNDERLINE: return () -> formatWord(DocxEdit.Format.UNDERLINE);
@@ -4384,27 +4395,118 @@ public class MainActivity extends Activity implements GridView.Listener {
         }
     }
 
+    /** One insert in the copy after a block (a paragraph or a table) of the copy. */
+    private interface WordBlockEdit {
+        void run(int block) throws DocxEdit.EditException;
+    }
+
+    /** One insert in the copy after a block, with the text the member typed. */
+    private interface WordTextEdit {
+        void run(int block, String text) throws DocxEdit.EditException;
+    }
+
+    /** One change to the copy as a whole, with no block (page numbers, headers and footers). */
+    private interface WordDocEdit {
+        void run() throws DocxEdit.EditException;
+    }
+
     /**
-     * Adds to the copy after the paragraph or table last taken: kind 0 a table of three by three, 1 a blank page, 2 a page break.
-     * The new block goes after the target, so the target stays where it was.
+     * Runs an insert after the block last taken, in the copy, and redraws the view. The new block goes after the target,
+     * so the target stays where it was. Asks for a pick first when there is none.
      */
-    private void insertWord(int kind) {
+    private void wordAtBlock(WordBlockEdit w) {
         if (edit == null) return;
         if (!WordBar.hasTarget(wordTarget)) {
             Toast.makeText(this, WordBar.PICK_FIRST, Toast.LENGTH_LONG).show();
             return;
         }
-        final int block = wordTarget.block();
         try {
-            if (kind == 0) edit.addTableAfter(block, 3, 3);
-            else if (kind == 1) edit.addBlankPageAfter(block);
-            else edit.addPageBreakAfter(block);
+            w.run(wordTarget.block());
             wordChanged();
         } catch (DocxEdit.EditException e) {
             showWordError(e.getMessage());
         } catch (IndexOutOfBoundsException e) {
             showWordError("لا يمكن الإضافة هنا.");
         }
+    }
+
+    /** Asks for the text first, then runs the insert after the block last taken. An empty text is not added. */
+    private void wordTextAtBlock(final String title, final WordTextEdit w) {
+        if (edit == null) return;
+        if (!WordBar.hasTarget(wordTarget)) {
+            Toast.makeText(this, WordBar.PICK_FIRST, Toast.LENGTH_LONG).show();
+            return;
+        }
+        final int block = wordTarget.block();
+        wordTextDialog(title, "", text -> {
+            if (text.trim().isEmpty()) {
+                showWordError("اكتب النص أولا.");
+                return;
+            }
+            try {
+                w.run(block, text);
+            } catch (IndexOutOfBoundsException e) {
+                showWordError("لا يمكن الإضافة هنا.");
+            }
+        });
+    }
+
+    /** Runs a change to the whole copy (no block needed) and redraws the view. */
+    private void wordDoc(WordDocEdit w) {
+        if (edit == null) return;
+        try {
+            w.run();
+            wordChanged();
+        } catch (DocxEdit.EditException e) {
+            showWordError(e.getMessage());
+        }
+    }
+
+    /** Asks for the text of a header or footer, then puts it on every page of the copy. */
+    private void wordTextDoc(final String title, final boolean footer) {
+        if (edit == null) return;
+        wordTextDialog(title, "", text -> {
+            if (text.trim().isEmpty()) {
+                showWordError("اكتب النص أولا.");
+                return;
+            }
+            if (footer) edit.setFooterText(text);
+            else edit.setHeaderText(text);
+        });
+    }
+
+    /** Rectangle or ellipse, after the block last taken. */
+    private void pickWordShape() {
+        if (edit == null) return;
+        new AlertDialog.Builder(this)
+                .setTitle("شكل")
+                .setItems(new String[]{"مستطيل", "بيضاوية"}, (d, which) -> {
+                    final boolean ellipse = which == 1;
+                    wordAtBlock(b -> edit.addShapeAfter(b, ellipse));
+                })
+                .show();
+    }
+
+    /** A page break or a section break (the next text starts on a new page), after the block last taken. */
+    private void pickWordBreak() {
+        if (edit == null) return;
+        new AlertDialog.Builder(this)
+                .setTitle("فواصل")
+                .setItems(new String[]{"فاصل صفحات", "فاصل قسم (يبدأ في صفحة جديدة)"}, (d, which) -> {
+                    if (which == 0) wordAtBlock(b -> edit.addPageBreakAfter(b));
+                    else wordAtBlock(b -> edit.addSectionBreakAfter(b));
+                })
+                .show();
+    }
+
+    /** Header or footer text, for every page of the copy. */
+    private void pickWordHeaderFooter() {
+        if (edit == null) return;
+        new AlertDialog.Builder(this)
+                .setTitle("رأس وتذييل الصفحة")
+                .setItems(new String[]{"نص الرأس", "نص التذييل"}, (d, which) -> wordTextDoc(
+                        which == 0 ? "نص الرأس" : "نص التذييل", which == 1))
+                .show();
     }
 
     /** Bold, italic, underline or alignment on the paragraph or cell last taken, in the copy. */

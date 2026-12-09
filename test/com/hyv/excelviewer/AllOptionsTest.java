@@ -69,8 +69,9 @@ public final class AllOptionsTest {
 
     /** Insert items that exist only on the Insert tab of a Word file: not sheet options, so not in the sheet greyed set. */
     static final Set<Control> WORD_ONLY = EnumSet.of(Control.WORD_PICTURE, Control.WORD_TABLE, Control.WORD_BLANK_PAGE,
-            Control.WORD_PAGE_BREAK, Control.WORD_TEXTBOX, Control.WORD_PAGE_NUMBER, Control.WORD_HEADER_FOOTER,
-            Control.WORD_FOOTNOTE, Control.WORD_ENDNOTE, Control.WORD_SHAPE, Control.WORD_NOTES);
+            Control.WORD_NOTE, Control.WORD_SHAPE, Control.WORD_TEXTBOX, Control.WORD_SCAN, Control.WORD_BLANK_PORTRAIT,
+            Control.WORD_BLANK_LANDSCAPE, Control.WORD_BREAKS, Control.WORD_PAGE_NUMBER, Control.WORD_HEADER_FOOTER,
+            Control.WORD_FOOTNOTE, Control.WORD_ENDNOTE);
 
     /** Working options the host runs against the engine or the screen look. Each one has a case in engine(). */
     static final Set<Control> ENGINE = EnumSet.of(
@@ -634,9 +635,9 @@ public final class AllOptionsTest {
         for (Control c : WORD_ONLY) {
             check("Word Insert item " + c + " is not a sheet option",
                     !ToolsPanel.supported(c) && !ToolsPanel.closesOnPick(c) ? null : "is a sheet option");
+            // Every Word Insert item works except the scan, which is greyed with its own reason.
             check("Word Insert item " + c + " has the right Word-file reason",
-                    ToolsPanel.reasonFor(c, true).isEmpty() == (c == Control.WORD_PICTURE || c == Control.WORD_TABLE
-                            || c == Control.WORD_BLANK_PAGE || c == Control.WORD_PAGE_BREAK) ? null : "wrong reason");
+                    ToolsPanel.reasonFor(c, true).isEmpty() == (c != Control.WORD_SCAN) ? null : "wrong reason");
         }
         for (Control c : Control.values()) {
             if (WORD_ONLY.contains(c)) continue;

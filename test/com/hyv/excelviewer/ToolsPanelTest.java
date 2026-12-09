@@ -87,7 +87,8 @@ public final class ToolsPanelTest {
         for (Control c : Control.values()) {
             if (ToolsPanel.supported(c)) {
                 check(ToolsPanel.reason(c).isEmpty(), c + " works, so no reason");
-            } else {
+            } else if (!c.name().startsWith("WORD_")) {
+                // The Word Insert items are sheet-greyed only; their reasons are checked for a Word file below.
                 String r = ToolsPanel.reason(c);
                 check(r != null && !r.trim().isEmpty(), c + " greyed has a reason");
                 check(!ToolsPanel.NOT_YET.equals(r), c + " greyed has its own reason, not the generic one");
@@ -133,11 +134,15 @@ public final class ToolsPanelTest {
         }
 
         // A Word file: Close, the Home tab and the controls the Word copy takes work; everything else is greyed.
-        // The picture, table, blank page and page break on the Insert tab work; the other Word Insert items say they come later.
+        // Every Insert item of the Word file works except the scan, which stays greyed with its own reason (camera).
         // Wrap and the sheet-only View items (freeze, grid, headings) stay greyed with their own reasons.
         for (Control c : Control.values()) {
             boolean ok = c == Control.CLOSE || c == Control.TAB_HOME || c == Control.WORD_PICTURE || c == Control.WORD_TABLE
-                    || c == Control.WORD_BLANK_PAGE || c == Control.WORD_PAGE_BREAK || c == Control.BOLD || c == Control.ITALIC
+                    || c == Control.WORD_BLANK_PAGE || c == Control.WORD_NOTE || c == Control.WORD_SHAPE
+                    || c == Control.WORD_TEXTBOX || c == Control.WORD_BLANK_PORTRAIT || c == Control.WORD_BLANK_LANDSCAPE
+                    || c == Control.WORD_BREAKS || c == Control.WORD_PAGE_NUMBER || c == Control.WORD_HEADER_FOOTER
+                    || c == Control.WORD_FOOTNOTE || c == Control.WORD_ENDNOTE
+                    || c == Control.BOLD || c == Control.ITALIC
                     || c == Control.UNDERLINE || c == Control.ALIGN_LEFT || c == Control.ALIGN_CENTER || c == Control.ALIGN_RIGHT
                     || c == Control.FONT_SIZE_UP || c == Control.FONT_SIZE_DOWN || c == Control.FILL_COLOUR
                     || c == Control.BORDER_ALL || c == Control.MERGE || c == Control.VIEW_SEARCH || c == Control.VIEW_GO_TO
@@ -153,17 +158,17 @@ public final class ToolsPanelTest {
             check(ToolsPanel.reasonFor(c, true).equals(ToolsPanel.WORD_SHEET_REASON), c + " says it is for sheets");
         }
         check(ToolsPanel.closesOnPickFor(Control.VIEW_ROTATE, true), "rotation for Word closes the panel before the turn");
-        for (Control c : new Control[]{Control.WORD_TEXTBOX,
-                Control.WORD_PAGE_NUMBER, Control.WORD_HEADER_FOOTER, Control.WORD_FOOTNOTE, Control.WORD_ENDNOTE,
-                Control.WORD_SHAPE, Control.WORD_NOTES}) {
-            check(ToolsPanel.isWordLater(c) && ToolsPanel.reasonFor(c, true).equals(ToolsPanel.WORD_LATER), c + " says it comes later");
-            check(!ToolsPanel.supportedFor(c, true) && !ToolsPanel.closesOnPickFor(c, true), c + " greyed and keeps the panel open");
-        }
-        check(!ToolsPanel.isWordLater(Control.WORD_PICTURE) && ToolsPanel.supportedFor(Control.WORD_PICTURE, true),
-                "picture is built for a Word file");
-        for (Control c : new Control[]{Control.WORD_TABLE, Control.WORD_BLANK_PAGE, Control.WORD_PAGE_BREAK}) {
-            check(!ToolsPanel.isWordLater(c) && ToolsPanel.supportedFor(c, true) && ToolsPanel.reasonFor(c, true).isEmpty(),
-                    c + " is built for a Word file");
+        // The scan is the only Insert item greyed for a Word file, with its own plain reason.
+        check(!ToolsPanel.supportedFor(Control.WORD_SCAN, true) && !ToolsPanel.closesOnPickFor(Control.WORD_SCAN, true),
+                "scan is greyed for a Word file and keeps the panel open");
+        check(ToolsPanel.reasonFor(Control.WORD_SCAN, true).equals(ToolsPanel.WORD_SCAN_REASON), "scan says why it is greyed");
+        check(!ToolsPanel.WORD_SCAN_REASON.isEmpty() && ToolsPanel.reason(Control.WORD_SCAN).equals(ToolsPanel.WORD_SCAN_REASON),
+                "scan reason shown on the sheet too");
+        for (Control c : new Control[]{Control.WORD_PICTURE, Control.WORD_TABLE, Control.WORD_BLANK_PAGE, Control.WORD_NOTE,
+                Control.WORD_SHAPE, Control.WORD_TEXTBOX, Control.WORD_BLANK_PORTRAIT, Control.WORD_BLANK_LANDSCAPE,
+                Control.WORD_BREAKS, Control.WORD_PAGE_NUMBER, Control.WORD_HEADER_FOOTER, Control.WORD_FOOTNOTE,
+                Control.WORD_ENDNOTE}) {
+            check(ToolsPanel.supportedFor(c, true) && ToolsPanel.reasonFor(c, true).isEmpty(), c + " works for a Word file");
         }
         check(ToolsPanel.supportedFor(Control.BOLD, false) == ToolsPanel.supported(Control.BOLD), "sheet rules unchanged");
         check(ToolsPanel.reasonFor(Control.DATA_RECALC, false).equals(ToolsPanel.reason(Control.DATA_RECALC)), "sheet reasons unchanged");

@@ -51,7 +51,8 @@ public final class DocxEdit {
 
     /** Elements that a plain text edit would lose: a paragraph or cell that holds one of these is not edited. */
     private static final Set<String> SPECIAL = new HashSet<>(java.util.Arrays.asList(
-            "ins", "del", "moveFrom", "moveTo", "fldChar", "fldSimple", "hyperlink", "sdt", "tbl"));
+            "ins", "del", "moveFrom", "moveTo", "fldChar", "fldSimple", "hyperlink", "sdt", "tbl",
+            "footnoteReference", "endnoteReference"));
 
     /** A refused change, with a plain Arabic reason that can be shown as it is. */
     public static final class EditException extends IOException {
@@ -430,6 +431,520 @@ public final class DocxEdit {
         run.appendChild(br);
         p.appendChild(run);
         return p;
+    }
+
+    // ---- Notes, boxes, shapes, sections and page parts ----------------------------------------------------
+
+    private static final String HEADER_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header";
+    private static final String FOOTER_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer";
+    private static final String FOOTNOTES_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes";
+    private static final String ENDNOTES_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes";
+    private static final String HEADER_CT = "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml";
+    private static final String FOOTER_CT = "application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml";
+    private static final String FOOTNOTES_CT = "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml";
+    private static final String ENDNOTES_CT = "application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml";
+    private static final String VML_NS = "urn:schemas-microsoft-com:vml";
+    private static final String MSG_PAGE_PART = "تعذر تغيير الرأس أو التذييل في هذا الملف.";
+    private static final String MSG_NOTE = "تعذر إضافة الحاشية في هذا الموضع.";
+    private static final String MSG_SECTION_HERE = "تعذر إضافة فاصل القسم في هذا الموضع.";
+
+    /** The order of the children of a section's properties; a child is put in front of the first one that comes after it. */
+    private static final List<String> SECT_ORDER = java.util.Arrays.asList("headerReference", "footerReference",
+            "footnotePr", "endnotePr", "type", "pgSz", "pgMar", "paperSrc", "pgBorders", "lnNumType", "pgNumType", "cols",
+            "formProt", "vAlign", "noEndnote", "titlePg", "textDirection", "bidi", "rtlGutter", "docGrid", "printerSettings",
+            "sectPrChange");
+
+    private static int sectRank(String local) {
+        if ("footerReference".equals(local)) return 0;
+        int r = SECT_ORDER.indexOf(local);
+        return r < 0 ? SECT_ORDER.size() : r;
+    }
+
+    private static void insertSectChild(Element sect, Element child) {
+        int rank = sectRank(child.getLocalName());
+        for (Element c : childElements(sect)) {
+            if (sectRank(c.getLocalName()) > rank) {
+                sect.insertBefore(child, c);
+                return;
+            }
+        }
+        sect.appendChild(child);
+    }
+
+    /** An element in the Word namespace, with the given prefix, in the given document. */
+    private static Element el(Document d, String pfx, String local) {
+        return d.createElementNS(W_NS, pfx + ":" + local);
+    }
+
+    /** Text as runs in paragraph p; a line break in the text becomes a line break in the paragraph. */
+    private static void appendTextRuns(Document d, String pfx, Element p, String text) {
+        if (text == null || text.isEmpty()) return;
+        String[] lines = sanitize(text).split("\n", -1);
+        for (int k = 0; k < lines.length; k++) {
+            if (k > 0) {
+                Element br = el(d, pfx, "r");
+                br.appendChild(el(d, pfx, "br"));
+                p.appendChild(br);
+            }
+            if (lines[k].isEmpty()) continue;
+            Element r = el(d, pfx, "r");
+            Element t = el(d, pfx, "t");
+            t.setAttributeNS(XML_NS, "xml:space", "preserve");
+            t.setTextContent(lines[k]);
+            r.appendChild(t);
+            p.appendChild(r);
+        }
+    }
+
+    /** A run property that makes the run a small raised mark, as a note reference is. */
+    private static Element superscriptRPr(Document d, String pfx) {
+        Element rPr = el(d, pfx, "rPr");
+        Element va = el(d, pfx, "vertAlign");
+        va.setAttributeNS(W_NS, pfx + ":val", "superscript");
+        rPr.appendChild(va);
+        return rPr;
+    }
+
+    /** Every section properties element in the document: the one of the body and one in each paragraph that ends a section. */
+    private List<Element> sectionElements() {
+        List<Element> out = new ArrayList<>();
+        org.w3c.dom.NodeList list = body.getElementsByTagNameNS(W_NS, "sectPr");
+        for (int k = 0; k < list.getLength(); k++) out.add((Element) list.item(k));
+        return out;
+    }
+
+    /**
+     * Everything a page-level change can touch: the names, the parts, and the children of every section's properties.
+     * The returned step puts them all back. Section elements keep their place, so older steps still find them.
+     */
+    private Runnable snapshot() {
+        List<String> oldNames = new ArrayList<>(names);
+        Map<String, byte[]> oldParts = new LinkedHashMap<>(parts);
+        List<Element> sections = sectionElements();
+        List<List<Node>> saved = new ArrayList<>();
+        for (Element s : sections) {
+            List<Node> kids = new ArrayList<>();
+            for (Node c = s.getFirstChild(); c != null; c = c.getNextSibling()) kids.add(c.cloneNode(true));
+            saved.add(kids);
+        }
+        return () -> {
+            names.clear();
+            names.addAll(oldNames);
+            parts.clear();
+            parts.putAll(oldParts);
+            for (int k = 0; k < sections.size(); k++) {
+                Element s = sections.get(k);
+                while (s.getFirstChild() != null) s.removeChild(s.getFirstChild());
+                for (Node c : saved.get(k)) s.appendChild(c);
+            }
+        };
+    }
+
+    /** The relationships part, or a new empty one when the document has none. */
+    private Document relsDoc() throws IOException {
+        byte[] b = parts.get(REL_PART);
+        if (b != null) return DocxReader.parseXml(b);
+        return DocxReader.parseXml(bytesOf(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"" + REL_NS + "\"/>"));
+    }
+
+    private static String addRelationship(Document rels, String type, String target) {
+        String id = freeRelId(rels.getDocumentElement());
+        Element rel = rels.createElementNS(REL_NS, "Relationship");
+        rel.setAttribute("Id", id);
+        rel.setAttribute("Type", type);
+        rel.setAttribute("Target", target);
+        rels.getDocumentElement().appendChild(rel);
+        return id;
+    }
+
+    /** Adds the content type of a new part, so Word knows what kind of part it is. */
+    private void addOverride(String partName, String ctype) throws IOException {
+        byte[] b = parts.get(TYPES_PART);
+        if (b == null) throw new IOException("no content types");
+        Document types = DocxReader.parseXml(b);
+        Element o = types.createElementNS(TYPES_NS, "Override");
+        o.setAttribute("PartName", "/" + partName);
+        o.setAttribute("ContentType", ctype);
+        types.getDocumentElement().appendChild(o);
+        parts.put(TYPES_PART, serializeXml(types));
+    }
+
+    /** The part a relationship points to, by its id, or by its type when id is null; null when there is none. */
+    private String relatedPart(String id, String type) throws IOException {
+        byte[] b = parts.get(REL_PART);
+        if (b == null) return null;
+        for (Element r : childrenNamed(DocxReader.parseXml(b).getDocumentElement(), "Relationship")) {
+            boolean hit = id != null ? id.equals(r.getAttribute("Id")) : type.equals(r.getAttribute("Type"));
+            if (hit) {
+                String t = r.getAttribute("Target");
+                return t.startsWith("/") ? t.substring(1) : "word/" + t;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Changes the default header or footer of every section. A section that has none gets its own part first, with its
+     * relationship and content type. The edit receives the part's document; a part left without a paragraph gets an empty one.
+     * Undoable as one step.
+     */
+    private void editPageParts(boolean footer, java.util.function.Consumer<Document> edit) throws EditException {
+        String refName = footer ? "footerReference" : "headerReference";
+        String rootName = footer ? "ftr" : "hdr";
+        String stem = footer ? "footer" : "header";
+        String relType = footer ? FOOTER_REL : HEADER_REL;
+        String ctype = footer ? FOOTER_CT : HEADER_CT;
+        Runnable undo = snapshot();
+        try {
+            Set<String> done = new HashSet<>();
+            for (Element s : sectionElements()) {
+                Element ref = null;
+                for (Element c : childElements(s)) {
+                    if (refName.equals(c.getLocalName()) && "default".equals(c.getAttributeNS(W_NS, "type"))) {
+                        ref = c;
+                        break;
+                    }
+                }
+                String partName;
+                if (ref == null) {
+                    int k = 1;
+                    while (names.contains("word/" + stem + k + ".xml")) k++;
+                    partName = "word/" + stem + k + ".xml";
+                    Document rels = relsDoc();
+                    String rid = addRelationship(rels, relType, stem + k + ".xml");
+                    parts.put(REL_PART, serializeXml(rels));
+                    if (!names.contains(REL_PART)) names.add(REL_PART);
+                    addOverride(partName, ctype);
+                    names.add(partName);
+                    parts.put(partName, bytesOf("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:" + rootName
+                            + " xmlns:w=\"" + W_NS + "\" xmlns:r=\"" + R_NS + "\"/>"));
+                    Document frag = DocxReader.parseXml(bytesOf("<w:" + refName + " xmlns:w=\"" + W_NS + "\" xmlns:r=\"" + R_NS
+                            + "\" w:type=\"default\" r:id=\"" + rid + "\"/>"));
+                    s.insertBefore(doc.importNode(frag.getDocumentElement(), true), s.getFirstChild());
+                } else {
+                    partName = relatedPart(ref.getAttributeNS(R_NS, "id"), null);
+                    if (partName == null) throw new EditException(MSG_PAGE_PART);
+                }
+                if (!done.add(partName)) continue;
+                byte[] old = parts.get(partName);
+                if (old == null) throw new EditException(MSG_PAGE_PART);
+                Document pd = DocxReader.parseXml(old);
+                edit.accept(pd);
+                if (childrenNamed(pd.getDocumentElement(), "p").isEmpty()) {
+                    pd.getDocumentElement().appendChild(el(pd, "w", "p"));
+                }
+                parts.put(partName, serializeXml(pd));
+            }
+            push(undo);
+        } catch (EditException e) {
+            undo.run();
+            throw e;
+        } catch (IOException e) {
+            undo.run();
+            throw new EditException(MSG_PAGE_PART);
+        }
+        rebuildBlocks();
+    }
+
+    /** Replaces the header text of every section with the given text (lines are kept). Undoable. */
+    public void setHeaderText(String text) throws EditException {
+        editPageParts(false, d -> replaceWithText(d, text));
+    }
+
+    /** Replaces the footer text of every section with the given text (lines are kept). Undoable. */
+    public void setFooterText(String text) throws EditException {
+        editPageParts(true, d -> replaceWithText(d, text));
+    }
+
+    /** Adds a centred page number (a PAGE field) to the footer of every section. Undoable. */
+    public void addPageNumber() throws EditException {
+        editPageParts(true, d -> {
+            d.getDocumentElement().appendChild(pageNumberParagraph(d, "w"));
+        });
+    }
+
+    private static void replaceWithText(Document d, String text) {
+        Element root = d.getDocumentElement();
+        while (root.getFirstChild() != null) root.removeChild(root.getFirstChild());
+        Element p = el(d, "w", "p");
+        appendTextRuns(d, "w", p, text);
+        root.appendChild(p);
+    }
+
+    private static Element pageNumberParagraph(Document d, String pfx) {
+        Element p = el(d, pfx, "p");
+        Element pPr = el(d, pfx, "pPr");
+        Element jc = el(d, pfx, "jc");
+        jc.setAttributeNS(W_NS, pfx + ":val", "center");
+        pPr.appendChild(jc);
+        p.appendChild(pPr);
+        p.appendChild(fieldChar(d, pfx, "begin"));
+        Element instr = el(d, pfx, "instrText");
+        instr.setAttributeNS(XML_NS, "xml:space", "preserve");
+        instr.setTextContent(" PAGE ");
+        Element ir = el(d, pfx, "r");
+        ir.appendChild(instr);
+        p.appendChild(ir);
+        p.appendChild(fieldChar(d, pfx, "separate"));
+        Element shown = el(d, pfx, "r");
+        Element t = el(d, pfx, "t");
+        t.setTextContent("1");
+        shown.appendChild(t);
+        p.appendChild(shown);
+        p.appendChild(fieldChar(d, pfx, "end"));
+        return p;
+    }
+
+    private static Element fieldChar(Document d, String pfx, String type) {
+        Element r = el(d, pfx, "r");
+        Element f = el(d, pfx, "fldChar");
+        f.setAttributeNS(W_NS, pfx + ":fldCharType", type);
+        r.appendChild(f);
+        return r;
+    }
+
+    /**
+     * Adds a footnote (or an endnote when endnote is true) at the end of paragraph i: a raised reference mark in the
+     * paragraph, and the note text in the notes part, which Word numbers. Undo removes both.
+     */
+    public void addNoteReference(int i, boolean endnote, String text) throws EditException {
+        Element p = paragraph(i);
+        String kind = endnote ? "endnote" : "footnote";
+        String relType = endnote ? ENDNOTES_REL : FOOTNOTES_REL;
+        String ctype = endnote ? ENDNOTES_CT : FOOTNOTES_CT;
+        String refName = endnote ? "endnoteReference" : "footnoteReference";
+        Runnable undo = snapshot();
+        int id = 0;
+        try {
+            String name = relatedPart(null, relType);
+            if (name == null) {
+                int k = 1;
+                while (names.contains("word/" + kind + "s" + k + ".xml")) k++;
+                name = "word/" + kind + "s" + k + ".xml";
+                Document rels = relsDoc();
+                addRelationship(rels, relType, kind + "s" + k + ".xml");
+                parts.put(REL_PART, serializeXml(rels));
+                if (!names.contains(REL_PART)) names.add(REL_PART);
+                addOverride(name, ctype);
+                names.add(name);
+                parts.put(name, bytesOf(notesSkeleton(endnote)));
+            }
+            byte[] old = parts.get(name);
+            if (old == null) throw new EditException(MSG_NOTE);
+            Document nd = DocxReader.parseXml(old);
+            Element root = nd.getDocumentElement();
+            int max = 0;
+            for (Element n : childrenNamed(root, kind)) {
+                try {
+                    max = Math.max(max, Integer.parseInt(n.getAttributeNS(W_NS, "id")));
+                } catch (NumberFormatException ignored) {
+                    // A note without a number does not count.
+                }
+            }
+            id = max + 1;
+            Element note = el(nd, "w", kind);
+            note.setAttributeNS(W_NS, "w:id", String.valueOf(id));
+            Element np = el(nd, "w", "p");
+            Element mark = el(nd, "w", "r");
+            mark.appendChild(superscriptRPr(nd, "w"));
+            mark.appendChild(el(nd, "w", endnote ? "endnoteRef" : "footnoteRef"));
+            np.appendChild(mark);
+            appendTextRuns(nd, "w", np, " " + text);
+            note.appendChild(np);
+            root.appendChild(note);
+            parts.put(name, serializeXml(nd));
+        } catch (EditException e) {
+            undo.run();
+            throw e;
+        } catch (IOException e) {
+            undo.run();
+            throw new EditException(MSG_NOTE);
+        }
+        Element refRun = element("r");
+        refRun.appendChild(superscriptRPr(doc, prefix));
+        Element ref = element(refName);
+        ref.setAttributeNS(W_NS, prefix + ":id", String.valueOf(id));
+        refRun.appendChild(ref);
+        p.appendChild(refRun);
+        push(() -> {
+            p.removeChild(refRun);
+            undo.run();
+        });
+        rebuildBlocks();
+    }
+
+    /** The notes part before any note: the two separators Word expects, with ids -1 and 0. */
+    private static String notesSkeleton(boolean endnote) {
+        String root = endnote ? "endnotes" : "footnotes";
+        String note = endnote ? "endnote" : "footnote";
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:" + root + " xmlns:w=\"" + W_NS
+                + "\" xmlns:r=\"" + R_NS + "\">"
+                + "<w:" + note + " w:type=\"separator\" w:id=\"-1\"><w:p><w:r><w:separator/></w:r></w:p></w:" + note + ">"
+                + "<w:" + note + " w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:"
+                + note + ">"
+                + "</w:" + root + ">";
+    }
+
+    /** A bordered paragraph (shaded when shaded is true) right after block i. Returns the block number of the new paragraph. */
+    private int addBoxAfter(int i, String text, boolean shaded) throws EditException {
+        Element anchor = block(i);
+        Element p = element("p");
+        Element pPr = element("pPr");
+        Element bdr = element("pBdr");
+        for (String side : new String[]{"top", "left", "bottom", "right"}) {
+            Element b = element(side);
+            b.setAttributeNS(W_NS, prefix + ":val", "single");
+            b.setAttributeNS(W_NS, prefix + ":sz", "8");
+            b.setAttributeNS(W_NS, prefix + ":space", "4");
+            b.setAttributeNS(W_NS, prefix + ":color", shaded ? "BF9000" : "404040");
+            bdr.appendChild(b);
+        }
+        pPr.appendChild(bdr);
+        if (shaded) {
+            Element shd = element("shd");
+            shd.setAttributeNS(W_NS, prefix + ":val", "clear");
+            shd.setAttributeNS(W_NS, prefix + ":color", "auto");
+            shd.setAttributeNS(W_NS, prefix + ":fill", "FFF2CC");
+            pPr.appendChild(shd);
+        }
+        p.appendChild(pPr);
+        appendTextRuns(doc, prefix, p, text);
+        Node parent = anchor.getParentNode();
+        parent.insertBefore(p, anchor.getNextSibling());
+        push(() -> parent.removeChild(p));
+        rebuildBlocks();
+        return i + 1;
+    }
+
+    /** A shaded note box with a border, right after block i. Returns the block number of the new paragraph. */
+    public int addNoteAfter(int i, String text) throws EditException {
+        return addBoxAfter(i, text, true);
+    }
+
+    /** A plain bordered text box (a bordered paragraph), right after block i. Returns the block number of the new paragraph. */
+    public int addTextBoxAfter(int i, String text) throws EditException {
+        return addBoxAfter(i, text, false);
+    }
+
+    /** A rectangle or an ellipse (a VML shape) in a new paragraph right after block i. Returns the block number of that paragraph. */
+    public int addShapeAfter(int i, boolean ellipse) throws EditException {
+        Element anchor = block(i);
+        String shape = ellipse ? "oval" : "rect";
+        String markup = "<w:r xmlns:w=\"" + W_NS + "\" xmlns:v=\"" + VML_NS + "\"><w:pict><v:" + shape
+                + " style=\"position:relative;width:150pt;height:90pt\" fillcolor=\"#DEEAF6\" strokecolor=\"#2F5496\""
+                + " strokeweight=\"1.5pt\"/></w:pict></w:r>";
+        Element run;
+        try {
+            Document frag = DocxReader.parseXml(bytesOf(markup));
+            run = (Element) doc.importNode(frag.getDocumentElement(), true);
+        } catch (IOException e) {
+            throw new EditException(MSG_NO_EDIT_HERE);
+        }
+        Element p = element("p");
+        p.appendChild(run);
+        Node parent = anchor.getParentNode();
+        parent.insertBefore(p, anchor.getNextSibling());
+        push(() -> parent.removeChild(p));
+        rebuildBlocks();
+        return i + 1;
+    }
+
+    /** Sets a section to start on a new page (its w:type is nextPage). */
+    private static void setNextPage(Element sect) {
+        removeChildrenNamed(sect, "type");
+        Element t = el(sect.getOwnerDocument(), "w", "type");
+        t.setAttributeNS(W_NS, "w:val", "nextPage");
+        insertSectChild(sect, t);
+    }
+
+    private static int intAttr(Element e, String local, int dflt) {
+        try {
+            return Integer.parseInt(e.getAttributeNS(W_NS, local));
+        } catch (NumberFormatException ex) {
+            return dflt;
+        }
+    }
+
+    /** Sets the page to portrait or landscape: the width and height are swapped as needed, and the orientation is written. */
+    private static void setOrientation(Element sect, boolean landscape) {
+        int w = 11906;
+        int h = 16838;
+        Element pgSz = childNamedIn(sect, "pgSz");
+        if (pgSz != null) {
+            w = intAttr(pgSz, "w", w);
+            h = intAttr(pgSz, "h", h);
+        } else {
+            pgSz = el(sect.getOwnerDocument(), "w", "pgSz");
+            insertSectChild(sect, pgSz);
+        }
+        int longSide = Math.max(w, h);
+        int shortSide = Math.min(w, h);
+        pgSz.setAttributeNS(W_NS, "w:w", String.valueOf(landscape ? longSide : shortSide));
+        pgSz.setAttributeNS(W_NS, "w:h", String.valueOf(landscape ? shortSide : longSide));
+        if (landscape) {
+            pgSz.setAttributeNS(W_NS, "w:orient", "landscape");
+        } else {
+            pgSz.removeAttributeNS(W_NS, "orient");
+        }
+    }
+
+    /**
+     * A section break right after block i: an empty paragraph ends the section above it with the current page settings,
+     * and the text after it starts on a new page. Returns the block number of the empty paragraph. Undoable.
+     */
+    public int addSectionBreakAfter(int i) throws EditException {
+        Element anchor = block(i);
+        Element bodySect = childNamedIn(body, "sectPr");
+        if (bodySect == null) throw new EditException(MSG_SECTION_HERE);
+        Runnable undo = snapshot();
+        Node parent = anchor.getParentNode();
+        Element p = element("p");
+        Element pPr = element("pPr");
+        pPr.appendChild(bodySect.cloneNode(true));
+        p.appendChild(pPr);
+        setNextPage(bodySect);
+        parent.insertBefore(p, anchor.getNextSibling());
+        push(() -> {
+            parent.removeChild(p);
+            undo.run();
+        });
+        rebuildBlocks();
+        return i + 1;
+    }
+
+    /**
+     * A blank page in its own section, portrait or landscape, right after block i. The text before it keeps its page
+     * settings and the text after it starts on a new page with its own. Returns the block number of the blank paragraph.
+     * Undoable.
+     */
+    public int addBlankPageSectionAfter(int i, boolean landscape) throws EditException {
+        Element anchor = block(i);
+        Element bodySect = childNamedIn(body, "sectPr");
+        if (bodySect == null) throw new EditException(MSG_SECTION_HERE);
+        Runnable undo = snapshot();
+        Node parent = anchor.getParentNode();
+        Element ending = element("p");
+        Element endingPPr = element("pPr");
+        endingPPr.appendChild(bodySect.cloneNode(true));
+        ending.appendChild(endingPPr);
+        Element blank = element("p");
+        Element blankPPr = element("pPr");
+        Element blankSect = (Element) bodySect.cloneNode(true);
+        setOrientation(blankSect, landscape);
+        setNextPage(blankSect);
+        blankPPr.appendChild(blankSect);
+        blank.appendChild(blankPPr);
+        setNextPage(bodySect);
+        parent.insertBefore(ending, anchor.getNextSibling());
+        parent.insertBefore(blank, ending.getNextSibling());
+        push(() -> {
+            parent.removeChild(blank);
+            parent.removeChild(ending);
+            undo.run();
+        });
+        rebuildBlocks();
+        return i + 2;
     }
 
     /**
