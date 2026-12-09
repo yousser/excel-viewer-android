@@ -1,6 +1,6 @@
 package com.hyv.excelviewer;
 
-/** Host checks for the Word bar: the labels of the edit buttons, the target rules and the faded look without a target. */
+/** Host checks for the Word bar: the labels of its buttons, the target rules and the faded look without a target. */
 public final class WordBarTest {
     private static int failed = 0;
 
@@ -12,13 +12,11 @@ public final class WordBarTest {
     }
 
     public static void main(String[] args) {
-        // Labels: a paragraph and a table cell each get their own words for adding and deleting.
+        // Labels: the edit button, and the two buttons that took the place of the paragraph add and delete buttons.
         check("تعديل".equals(WordBar.label(WordBar.Action.EDIT, false)), "edit label for a paragraph");
         check("تعديل".equals(WordBar.label(WordBar.Action.EDIT, true)), "edit label for a cell");
-        check("فقرة بعد".equals(WordBar.label(WordBar.Action.ADD_AFTER, false)), "add label for a paragraph");
-        check("صف بعد".equals(WordBar.label(WordBar.Action.ADD_AFTER, true)), "add label for a cell");
-        check("حذف الفقرة".equals(WordBar.label(WordBar.Action.DELETE, false)), "delete label for a paragraph");
-        check("حذف الصف".equals(WordBar.label(WordBar.Action.DELETE, true)), "delete label for a cell");
+        check("ملائمة".equals(WordBar.FIT_LABEL), "fit label");
+        check("بحث واستبدال".equals(WordBar.SEARCH_LABEL), "find and replace label");
         for (WordBar.Action a : WordBar.Action.values()) {
             check(!WordBar.label(a, false).isEmpty() && !WordBar.label(a, true).isEmpty(), "every button has a label " + a);
         }

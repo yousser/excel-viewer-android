@@ -12,6 +12,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
@@ -68,6 +70,7 @@ public final class DocxEdit {
     private final String prefix;
     private final List<Element> blocks = new ArrayList<>();
     private final Deque<Runnable> undoSteps = new ArrayDeque<>();
+    private long pushes;
 
     private DocxEdit(List<String> names, Map<String, byte[]> parts, Document doc, Element body) {
         this.names = names;
@@ -1291,6 +1294,143 @@ public final class DocxEdit {
         rebuildBlocks();
     }
 
+    // ---- Find and replace --------------------------------------------------------------------------------
+
+    /** The places changed by a replace all, and the places left as they are because the editor refuses them. */
+    public static final class Replaced {
+        public final int changed;
+        public final int skipped;
+
+        Replaced(int changed, int skipped) {
+            this.changed = changed;
+            this.skipped = skipped;
+        }
+    }
+
+    /** Plain text, ignoring case. Null for an empty search. */
+    private static Pattern searchPattern(String find) {
+        if (find == null || find.isEmpty()) return null;
+        return Pattern.compile(Pattern.quote(find), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    }
+
+    /** How many times the text occurs in the paragraphs and table cells of the copy. */
+    public int countText(String find) throws EditException {
+        Pattern p = searchPattern(find);
+        if (p == null) return 0;
+        int total = 0;
+        for (int i = 0; i < blocks.size(); i++) {
+            if (!isTable(i)) {
+                total += countIn(p, paragraphText(i));
+            } else {
+                for (List<String> row : tableRows(i)) {
+                    for (String cell : row) total += countIn(p, cell);
+                }
+            }
+        }
+        return total;
+    }
+
+    private static int countIn(Pattern p, String text) {
+        Matcher m = p.matcher(text);
+        int n = 0;
+        while (m.find()) n++;
+        return n;
+    }
+
+    /**
+     * The first place that holds the text, from block start on and then wrapping to the top. A place is a paragraph
+     * (row and col are -1) or a table cell. Places the editor refuses are passed over. Null when there is none.
+     */
+    public int[] findText(int start, String find) throws EditException {
+        Pattern p = searchPattern(find);
+        int n = blocks.size();
+        if (p == null || n == 0) return null;
+        int from = start < 0 ? 0 : start % n;
+        for (int k = 0; k < n; k++) {
+            int i = (from + k) % n;
+            if (!isTable(i)) {
+                if (blockedIn(paragraph(i)) == null && p.matcher(paragraphText(i)).find()) return new int[] {i, -1, -1};
+                continue;
+            }
+            List<List<String>> rows = tableRows(i);
+            for (int r = 0; r < rows.size(); r++) {
+                List<String> cells = rows.get(r);
+                for (int c = 0; c < cells.size(); c++) {
+                    if (p.matcher(cells.get(c)).find() && blockedIn(cell(i, r, c)) == null) return new int[] {i, r, c};
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Replaces the first occurrence of find in the place at (from findText). Returns false when the place has no
+     * match left. The place must be one the editor accepts; findText only gives such places.
+     */
+    public boolean replaceFirstAt(int[] at, String find, String with) throws EditException {
+        Pattern p = searchPattern(find);
+        if (p == null || at == null) return false;
+        String text = at[1] < 0 ? paragraphText(at[0]) : tableRows(at[0]).get(at[1]).get(at[2]);
+        Matcher m = p.matcher(text);
+        if (!m.find()) return false;
+        String next = text.substring(0, m.start()) + with + text.substring(m.end());
+        if (at[1] < 0) setParagraphText(at[0], next); else setCellText(at[0], at[1], at[2], next);
+        return true;
+    }
+
+    /**
+     * Replaces every occurrence of find in the paragraphs and table cells of the copy. Places the editor refuses
+     * (pictures, fields, links, tracked changes) are left as they are and counted as skipped. The whole replace is
+     * one undo step.
+     */
+    public Replaced replaceAllText(String find, String with) throws EditException {
+        Pattern p = searchPattern(find);
+        if (p == null) return new Replaced(0, 0);
+        long before = pushes;
+        int changed = 0;
+        int skipped = 0;
+        for (int i = 0; i < blocks.size(); i++) {
+            if (!isTable(i)) {
+                String text = paragraphText(i);
+                if (!p.matcher(text).find()) continue;
+                try {
+                    setParagraphText(i, p.matcher(text).replaceAll(Matcher.quoteReplacement(with)));
+                    changed++;
+                } catch (EditException e) {
+                    skipped++;
+                }
+                continue;
+            }
+            List<List<String>> rows = tableRows(i);
+            for (int r = 0; r < rows.size(); r++) {
+                List<String> cells = rows.get(r);
+                for (int c = 0; c < cells.size(); c++) {
+                    String text = cells.get(c);
+                    if (!p.matcher(text).find()) continue;
+                    try {
+                        setCellText(i, r, c, p.matcher(text).replaceAll(Matcher.quoteReplacement(with)));
+                        changed++;
+                    } catch (EditException e) {
+                        skipped++;
+                    }
+                }
+            }
+        }
+        joinUndoSteps(pushes - before);
+        return new Replaced(changed, skipped);
+    }
+
+    /** Joins the newest made undo steps into one, so one undo takes back a whole replace. */
+    private void joinUndoSteps(long made) {
+        int count = (int) Math.min(made, undoSteps.size());
+        if (count <= 1) return;
+        List<Runnable> steps = new ArrayList<>();
+        for (int k = 0; k < count; k++) steps.add(undoSteps.pollLast());
+        undoSteps.addLast(() -> {
+            for (Runnable s : steps) s.run();
+        });
+    }
+
     // ---- Pictures ----------------------------------------------------------------------------------------
 
     public static final long MAX_PICTURE_BYTES = 10L * 1024 * 1024;
@@ -1648,6 +1788,7 @@ public final class DocxEdit {
 
     private void push(Runnable undo) {
         undoSteps.addLast(undo);
+        pushes++;
         while (undoSteps.size() > UNDO_LIMIT) undoSteps.pollFirst();
     }
 

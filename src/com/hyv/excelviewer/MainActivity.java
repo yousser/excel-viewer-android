@@ -199,6 +199,10 @@ public class MainActivity extends Activity implements GridView.Listener {
     private final WordCursor wordTarget = new WordCursor();
     /** The three edit buttons of the Word bar, in WordBar.Action order. */
     private final TextView[] wordEditBtns = new TextView[WordBar.Action.values().length];
+    /** The fit and the find and replace buttons of the Word bar; the search one shows for the editable copy only. */
+    private TextView wordFitBtn, wordSearchBtn;
+    /** Fit to width for the Word view: the page sides shrink so the text fills the phone's width. */
+    private boolean wordFit;
     /** The text of the Word view that holds the caret or selection now; the others drop theirs. Never changes the file. */
     private ReadText readActive;
     /** The view of each block of the read-only Word view, by block index; null for a block cut from the view. */
@@ -403,12 +407,16 @@ public class MainActivity extends Activity implements GridView.Listener {
         wordRow.setGravity(Gravity.CENTER_VERTICAL);
         wordRow.setVisibility(View.GONE);
         addShare(wordRow, barItem("حفظ نسخة", iconFor(MenuRows.Action.EXPORT_COPY), tone(INK_TEXT), v -> exportFile()));
-        // Editable copy only: edit, add after or delete the chosen paragraph or cell. Faded until the cursor is in one.
+        // Editable copy only: edit the chosen paragraph or cell. Faded until the cursor is in one.
         for (WordBar.Action a : WordBar.Action.values()) {
             TextView b = barItem(WordBar.label(a, false), wordBarIcon(a), tone(INK_TEXT), v -> wordAction(a));
             wordEditBtns[a.ordinal()] = b;
             addShare(wordRow, b);
         }
+        wordFitBtn = barItem(WordBar.FIT_LABEL, R.drawable.tb_arrow_autofit_width, tone(INK_TEXT), v -> toggleWordFit());
+        addShare(wordRow, wordFitBtn);
+        wordSearchBtn = barItem(WordBar.SEARCH_LABEL, R.drawable.tb_search, tone(INK_TEXT), v -> toggleSearch());
+        addShare(wordRow, wordSearchBtn);
         addShare(wordRow, viewItem(BarButtons.Item.TOOLS));
         items.addView(wordRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
@@ -1205,8 +1213,19 @@ public class MainActivity extends Activity implements GridView.Listener {
     private int[] wordPad(DocxReader.Page page) {
         DocxReader.Page p = page == null ? DocxReader.Page.standard() : page;
         return new int[] {
-                WordLayout.twipsToDp(p.leftTw, 8, 48), WordLayout.twipsToDp(p.topTw, 0, 5000),
-                WordLayout.twipsToDp(p.rightTw, 8, 48), WordLayout.twipsToDp(p.bottomTw, 0, 5000)};
+                WordFit.sideDp(WordLayout.twipsToDp(p.leftTw, 8, 48), wordFit), WordLayout.twipsToDp(p.topTw, 0, 5000),
+                WordFit.sideDp(WordLayout.twipsToDp(p.rightTw, 8, 48), wordFit), WordLayout.twipsToDp(p.bottomTw, 0, 5000)};
+    }
+
+    /** Fit to width in the Word view: the page sides shrink so the text fills the phone's width. The file is not changed. */
+    private void toggleWordFit() {
+        wordFit = !wordFit;
+        wordFitBtn.setBackgroundColor(wordFit ? tone(SHADE_GREY) : Color.TRANSPARENT);
+        if (!wordNow()) return;
+        final int y = wordScroll.getScrollY();
+        String name = displayName(openedUri);
+        if (edit != null) renderWordEdit(name); else buildWordText(docx, name);
+        wordScroll.post(() -> wordScroll.scrollTo(0, y));
     }
 
     /** Width in dp for the text on a page: the phone's width less the Word view's margin and the page's own margins. */
@@ -1330,14 +1349,14 @@ public class MainActivity extends Activity implements GridView.Listener {
             b.setAlpha(WordBar.alpha(has));
             b.setVisibility(edit == null ? View.GONE : View.VISIBLE);
         }
+        if (wordSearchBtn != null) wordSearchBtn.setVisibility(edit == null ? View.GONE : View.VISIBLE);
     }
 
     /** The icon of an edit button. The same icon serves a paragraph and a table cell. */
     private int wordBarIcon(WordBar.Action a) {
         switch (a) {
-            case EDIT: return R.drawable.tb_pencil;
-            case ADD_AFTER: return R.drawable.tb_square_plus;
-            default: return R.drawable.tb_row_remove;
+            case EDIT:
+            default: return R.drawable.tb_pencil;
         }
     }
 
@@ -1361,15 +1380,6 @@ public class MainActivity extends Activity implements GridView.Listener {
                     } else {
                         wordTextDialog("تعديل الفقرة", edit.paragraphText(block), text -> edit.setParagraphText(block, text));
                     }
-                    break;
-                case ADD_AFTER:
-                    if (cell) edit.addRowAfter(block, row); else edit.addParagraphAfter(block);
-                    wordChanged();
-                    break;
-                case DELETE:
-                    if (cell) edit.deleteRow(block, row); else edit.deleteParagraph(block);
-                    wordTarget.tap(-1, -1, -1);
-                    wordChanged();
                     break;
                 default:
                     break;
@@ -1608,7 +1618,7 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** The replace row shows only in edit mode, and only while the search row is open. */
     private void updateReplaceRow() {
-        boolean show = edit == null && mode.isEditing() && searchRow.getVisibility() == View.VISIBLE;
+        boolean show = searchRow.getVisibility() == View.VISIBLE && (edit != null || mode.isEditing());
         replaceRow.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
@@ -1769,6 +1779,10 @@ public class MainActivity extends Activity implements GridView.Listener {
      * the next match after the replaced cell. Works in edit mode only, through the same undo history.
      */
     private void replaceOne() {
+        if (edit != null) {
+            replaceOneInWord();
+            return;
+        }
         if (wb == null || !mode.isEditing()) return;
         String q = searchBox.getText().toString();
         if (q.trim().isEmpty()) {
@@ -1805,6 +1819,10 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** Replace all: every matching cell of this sheet, as one undo step. Works in edit mode only. */
     private void replaceAll() {
+        if (edit != null) {
+            replaceAllInWord();
+            return;
+        }
         if (wb == null || !mode.isEditing()) return;
         String q = searchBox.getText().toString();
         if (q.trim().isEmpty()) {
@@ -1832,6 +1850,62 @@ public class MainActivity extends Activity implements GridView.Listener {
         if (res.skippedFormulas > 0) done += "، ولم تُستبدل الخانات التي فيها معادلات";
         status.setText(done);
         updateHistoryButtons();
+    }
+
+    /**
+     * Replace one in the Word copy: the paragraph or cell last taken when it holds the text, else the next one that does.
+     * The selection then moves on to the next place with the text. One undo step.
+     */
+    private void replaceOneInWord() {
+        String q = searchBox.getText().toString().trim();
+        if (q.isEmpty()) {
+            status.setText("اكتب ما تبحث عنه");
+            return;
+        }
+        try {
+            int from = wordTarget.block() < 0 ? 0 : wordTarget.block();
+            int[] at = edit.findText(from, q);
+            if (at == null) {
+                status.setText("لم أجد هذا النص في الملف");
+                return;
+            }
+            if (!edit.replaceFirstAt(at, q, replaceBox.getText().toString())) {
+                status.setText("لم يُغيَّر شيء في هذا الموضع");
+                return;
+            }
+            wordChanged();
+            int[] nxt = edit.findText(at[0] + 1, q);
+            if (nxt == null) nxt = at;
+            pickBlock(nxt[0], nxt[1], nxt[2]);
+            scrollWordTo(nxt[0]);
+            status.setText("بدلت نص واحد في الفقرة " + (at[0] + 1));
+        } catch (DocxEdit.EditException e) {
+            showWordError(e.getMessage());
+        }
+    }
+
+    /** Replace all in the Word copy: every paragraph and cell with the text, as one undo step. */
+    private void replaceAllInWord() {
+        String q = searchBox.getText().toString().trim();
+        if (q.isEmpty()) {
+            status.setText("اكتب ما تبحث عنه");
+            return;
+        }
+        try {
+            DocxEdit.Replaced r = edit.replaceAllText(q, replaceBox.getText().toString());
+            if (r.changed == 0) {
+                status.setText(r.skipped > 0
+                        ? "لم تُستبدل أي فقرة، لأن النص في أماكن غير مدعومة في هذه النسخة"
+                        : "لم أجد ما يُستبدل في الملف");
+                return;
+            }
+            wordChanged();
+            String done = "بدلت النص في " + r.changed + " فقرة أو خلية";
+            if (r.skipped > 0) done += "، ولم تُستبدل " + r.skipped + " لأنها غير مدعومة في هذه النسخة";
+            status.setText(done);
+        } catch (DocxEdit.EditException e) {
+            showWordError(e.getMessage());
+        }
     }
 
     /** Fit to screen: the columns on screen are scaled so the sheet fills the width. The file is not changed. */
@@ -5133,39 +5207,31 @@ public class MainActivity extends Activity implements GridView.Listener {
             status.setText("اكتب ما تبحث عنه");
             return;
         }
-        String needle = q.toLowerCase(Locale.ROOT);
-        int n = edit.blockCount();
-        if (n == 0) {
-            status.setText("لم أجد هذا النص في الملف");
-            return;
-        }
-        int from = wordTarget.block() < 0 ? (forward ? -1 : n) : wordTarget.block();
-        for (int k = 1; k <= n; k++) {
-            int step = forward ? k : -k;
-            int i = (((from + step) % n) + n) % n;
-            if (wordBlockHas(i, needle)) {
-                pickBlock(i, -1, -1);
-                scrollWordTo(i);
-                status.setText("وجدت النص في الفقرة " + (i + 1));
-                return;
-            }
-        }
-        status.setText("لم أجد هذا النص في الملف");
-    }
-
-    /** True when a paragraph, or a cell of a table, of the copy holds the text (already in lower case). */
-    private boolean wordBlockHas(int i, String needle) {
         try {
-            if (!edit.isTable(i)) return edit.paragraphText(i).toLowerCase(Locale.ROOT).contains(needle);
-            for (List<String> row : edit.tableRows(i)) {
-                for (String cell : row) {
-                    if (cell.toLowerCase(Locale.ROOT).contains(needle)) return true;
+            int n = edit.blockCount();
+            int cur = wordTarget.block();
+            int[] hit = null;
+            if (n > 0 && forward) {
+                hit = edit.findText(cur < 0 ? 0 : cur + 1, q);
+            } else if (n > 0) {
+                int from = cur < 0 ? n : cur;
+                for (int k = 1; k <= n && hit == null; k++) {
+                    int i = ((from - k) % n + n) % n;
+                    int[] h = edit.findText(i, q);
+                    if (h != null && h[0] == i) hit = h;
                 }
             }
+            if (hit == null) {
+                status.setText("لم أجد هذا النص في الملف");
+                return;
+            }
+            int total = edit.countText(q);
+            pickBlock(hit[0], hit[1], hit[2]);
+            scrollWordTo(hit[0]);
+            status.setText("وجدت النص في الفقرة " + (hit[0] + 1) + "، ويرد " + total + " مرة في الملف");
         } catch (DocxEdit.EditException e) {
-            return false;
+            status.setText("تعذر البحث في هذا الملف");
         }
-        return false;
     }
 
     /** A label of a row, on the right of its row, not a control. */
