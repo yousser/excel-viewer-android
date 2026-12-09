@@ -28,6 +28,7 @@ sh "$HERE/gen-limits.sh" "$HERE" "$OUT/gen"
     "$HERE/src/com/hyv/excelviewer/ViewInfo.java" \
     "$HERE/src/com/hyv/excelviewer/ToolsPanel.java" \
     "$OUT/gen/com/hyv/excelviewer/FileLimits.java" \
+    "$HERE/src/com/hyv/excelviewer/SafeWrite.java" \
     "$HERE/test/com/hyv/excelviewer/MenuTest.java" \
     "$HERE/test/com/hyv/excelviewer/RecentListTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/XlsxTest.java" \
@@ -63,7 +64,10 @@ sh "$HERE/gen-limits.sh" "$HERE" "$OUT/gen"
     "$HERE/test/com/hyv/excelviewer/xlsx/StyleEditTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/FontEditTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/SortTest.java" \
-    "$HERE/test/com/hyv/excelviewer/xlsx/HardeningTest.java"
+    "$HERE/test/com/hyv/excelviewer/xlsx/HardeningTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/BadCellTest.java" \
+    "$HERE/test/com/hyv/excelviewer/xlsx/NanFormatTest.java" \
+    "$HERE/test/com/hyv/excelviewer/SafeWriteTest.java"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.XlsxTest \
     "$HERE/test-data/sample.xlsx" "$OUT/roundtrip.xlsx"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.OpenChoiceTest
@@ -101,3 +105,6 @@ sh "$HERE/gen-limits.sh" "$HERE" "$OUT/gen"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.FontEditTest "$HERE/test-data/sample.xlsx"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.SortTest "$HERE/test-data/sample.xlsx"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.HardeningTest "$HERE/test-data/sample.xlsx"
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.SafeWriteTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.BadCellTest "$HERE/test-data/sample.xlsx"
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.NanFormatTest
