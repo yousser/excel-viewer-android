@@ -184,6 +184,11 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** The page breaks of the open Word file, one per block. */
     private boolean[] wordBreaks;
     private int wordPageTotal = 1;
+    /** The page size and margins of the open Word file, the height of its text area in dp, and its page sheets. */
+    private DocxReader.Page wordSheetPage;
+    private double wordTextDp = 1;
+    private List<int[]> wordRanges = new ArrayList<>();
+    private final List<LinearLayout> wordSheets = new ArrayList<>();
     /** The page box and the slider of the View tab, while that tab is open; the position is kept up to date. */
     private TextView wordPageBox;
     private android.widget.SeekBar wordPageSlider;
@@ -960,8 +965,11 @@ public class MainActivity extends Activity implements GridView.Listener {
             }
             LinearLayout box = wordBox();
             if (!b.isTable()) {
-                box.addView(wordParagraph(b.text, b));
-                addWordPictures(box, b.pictures, contentDp);
+                // A picture-only paragraph has no text line above the picture; its picture sits where the paragraph sits.
+                boolean bare = (b.text == null || b.text.isEmpty()) && (b.listMarker == null || b.listMarker.isEmpty())
+                        && b.pictures != null && !b.pictures.isEmpty();
+                if (!bare) box.addView(wordParagraph(b.text, b));
+                addWordPictures(box, b.pictures, contentDp, b.align);
                 readBlocks.add(box);
                 continue;
             }
@@ -989,7 +997,7 @@ public class MainActivity extends Activity implements GridView.Listener {
      * Adds the pictures of a paragraph under its text, in order. A picture that cannot be shown gets its plain note
      * instead. Decoding stops once the view's pixel budget is spent, so many large pictures cannot exhaust memory.
      */
-    private void addWordPictures(LinearLayout box, List<DocxImages.Picture> pics, int contentDp) {
+    private void addWordPictures(LinearLayout box, List<DocxImages.Picture> pics, int contentDp, int align) {
         for (DocxImages.Picture p : pics) {
             Bitmap bm = null;
             String note = p.note();
@@ -1018,14 +1026,18 @@ public class MainActivity extends Activity implements GridView.Listener {
                 image.setImageBitmap(bm);
                 image.setPadding(0, dp(6), 0, dp(6));
                 // The size the file gives, scaled down to the page width; without a size the picture keeps its own.
+                // The picture sits on the side its paragraph is aligned to.
                 int[] size = WordLayout.pictureDp(p.cx, p.cy, contentDp, WORD_PICTURE_MAX_DP);
+                LinearLayout.LayoutParams ilp;
                 if (size != null) {
-                    box.addView(image, new LinearLayout.LayoutParams(dp(size[0]), dp(size[1]) + dp(12)));
+                    ilp = new LinearLayout.LayoutParams(dp(size[0]), dp(size[1]) + dp(12));
                 } else {
                     image.setAdjustViewBounds(true);
-                    box.addView(image, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT));
+                    ilp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
                 }
+                ilp.gravity = wordPictureGravity(align);
+                box.addView(image, ilp);
             } else if (note != null) {
                 TextView t = new TextView(this);
                 t.setText(note);
@@ -1035,6 +1047,14 @@ public class MainActivity extends Activity implements GridView.Listener {
                 box.addView(t);
             }
         }
+    }
+
+    /** Where a picture sits across its paragraph's line: the side the paragraph is aligned to, the start side otherwise. */
+    private int wordPictureGravity(int align) {
+        if (align == WordFormat.CENTER) return Gravity.CENTER_HORIZONTAL;
+        if (align == WordFormat.RIGHT) return Gravity.RIGHT;
+        if (align == WordFormat.LEFT) return Gravity.LEFT;
+        return Gravity.START;
     }
 
     /** The file name at the top of the Word view. */
@@ -1081,7 +1101,7 @@ public class MainActivity extends Activity implements GridView.Listener {
                 ReadText pv = wordParagraph(text, f);
                 pv.setOnTake(() -> pickBlock(block, -1, -1));
                 box.addView(pv);
-                if (f != null) addWordPictures(box, f.pictures, contentDp);
+                if (f != null) addWordPictures(box, f.pictures, contentDp, f.align);
             } else {
                 try {
                     List<List<String>> rows = edit.tableRows(i);
@@ -1105,43 +1125,88 @@ public class MainActivity extends Activity implements GridView.Listener {
     }
 
     /**
-     * Puts the blocks on pages: each page is a white sheet with the file's margins, and a page break in the file starts
-     * a new sheet. Null blocks are left out.
+     * Puts the blocks on pages: each page is a white sheet the height of the file's own page, with its margins, and a
+     * page break in the file starts a new sheet. Until the view is measured the sheets follow the page breaks; the
+     * measuring then splits them by the content. Null blocks are left out.
      */
     private void addWordPages(List<View> blocks, boolean[] breaks, DocxReader.Page page) {
         wordViews = blocks;
         wordBreaks = breaks;
-        int[] pad = wordPad(page);
-        for (int[] range : WordLayout.pageRanges(breaks)) {
-            LinearLayout sheet = new LinearLayout(this);
-            sheet.setOrientation(LinearLayout.VERTICAL);
-            sheet.setPaddingRelative(dp(pad[0]), dp(pad[1]), dp(pad[2]), dp(pad[3]));
-            GradientDrawable paper = new GradientDrawable();
-            // The sheet is white unless the file gives its own page colour; the file's page border is drawn as its edge.
-            Integer pageColour = wordPaper != null ? wordPaper : wordColour(page == null ? null : page.background);
-            paper.setColor(pageColour != null ? pageColour : tone(Color.WHITE));
-            Integer edge = wordColour(page == null ? null : page.borderColour);
-            int edgeDp = page == null || page.borderEighthPt <= 0 ? 1
-                    : Math.max(1, Math.min(4, Math.round(page.borderEighthPt / 8f)));
-            paper.setStroke(dp(edge != null ? edgeDp : 1), edge != null ? edge : tone(RULE_GREY));
-            sheet.setBackground(paper);
-            for (int i = range[0]; i < range[1] && i < blocks.size(); i++) {
-                View v = blocks.get(i);
+        wordSheetPage = page == null ? DocxReader.Page.standard() : page;
+        wordTextDp = WordLayout.textHeightDp(wordSheetPage.heightTw, wordSheetPage.topTw, wordSheetPage.bottomTw);
+        wordSheets.clear();
+        wordRanges = WordLayout.pageRanges(breaks);
+        buildWordSheets(-1);
+    }
+
+    /** Adds one sheet per range of blocks, at index at in the Word view (at -1 adds them at the end). */
+    private void buildWordSheets(int at) {
+        int index = at;
+        for (int[] range : wordRanges) {
+            LinearLayout sheet = wordSheet(wordSheetPage);
+            for (int i = range[0]; i < range[1] && i < wordViews.size(); i++) {
+                View v = wordViews.get(i);
                 if (v != null) sheet.addView(v);
             }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.bottomMargin = dp(12);
-            wordText.addView(sheet, lp);
+            wordText.addView(sheet, index < 0 ? -1 : index++, lp);
+            wordSheets.add(sheet);
         }
     }
 
-    /** The page's margins in dp, as left, top, right and bottom. Kept within what a phone can show. */
+    /**
+     * One empty page sheet: white, or the page colour the member or the file picks, with the file's margins. Its height
+     * is the file's page height, so a page shows at its real length; the content only makes it taller when a block is
+     * taller than a whole page.
+     */
+    private LinearLayout wordSheet(DocxReader.Page page) {
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        int[] pad = wordPad(page);
+        sheet.setPaddingRelative(dp(pad[0]), dp(pad[1]), dp(pad[2]), dp(pad[3]));
+        sheet.setMinimumHeight(Math.round(page.heightTw * getResources().getDisplayMetrics().density / 20f));
+        GradientDrawable paper = new GradientDrawable();
+        // The sheet is white unless the file gives its own page colour; the file's page border is drawn as its edge.
+        Integer pageColour = wordPaper != null ? wordPaper : wordColour(page.background);
+        paper.setColor(pageColour != null ? pageColour : tone(Color.WHITE));
+        Integer edge = wordColour(page.borderColour);
+        int edgeDp = page.borderEighthPt <= 0 ? 1 : Math.max(1, Math.min(4, Math.round(page.borderEighthPt / 8f)));
+        paper.setStroke(dp(edge != null ? edgeDp : 1), edge != null ? edge : tone(RULE_GREY));
+        sheet.setBackground(paper);
+        return sheet;
+    }
+
+    /**
+     * Re-splits the sheets when the measured blocks fall on other pages than the sheets show. The views move to the new
+     * sheets in the same place in the Word view.
+     */
+    private void regroupWordSheets(List<int[]> ranges) {
+        int at = wordSheets.isEmpty() ? -1 : wordText.indexOfChild(wordSheets.get(0));
+        for (LinearLayout s : wordSheets) {
+            s.removeAllViews();
+            wordText.removeView(s);
+        }
+        wordSheets.clear();
+        wordRanges = ranges;
+        buildWordSheets(at);
+    }
+
+    private static boolean sameRanges(List<int[]> a, List<int[]> b) {
+        if (a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            if (a.get(i)[0] != b.get(i)[0] || a.get(i)[1] != b.get(i)[1]) return false;
+        }
+        return true;
+    }
+
+    /** The page's margins in dp, as left, top, right and bottom. The sides are kept within what a phone can show; the top and bottom are the file's own. */
     private int[] wordPad(DocxReader.Page page) {
         DocxReader.Page p = page == null ? DocxReader.Page.standard() : page;
         return new int[] {
-                WordLayout.twipsToDp(p.leftTw, 8, 48), WordLayout.twipsToDp(p.topTw, 8, 48),
-                WordLayout.twipsToDp(p.rightTw, 8, 48), WordLayout.twipsToDp(p.bottomTw, 8, 48)};
+                WordLayout.twipsToDp(p.leftTw, 8, 48), WordLayout.twipsToDp(p.topTw, 0, 5000),
+                WordLayout.twipsToDp(p.rightTw, 8, 48), WordLayout.twipsToDp(p.bottomTw, 0, 5000)};
     }
 
     /** Width in dp for the text on a page: the phone's width less the Word view's margin and the page's own margins. */
@@ -1617,6 +1682,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         docx = null;
         edit = null;
         wordText.removeAllViews();
+        wordSheets.clear();
         openedUri = null;
         copyName = null;
         lastCopy = null;
@@ -4695,12 +4761,6 @@ public class MainActivity extends Activity implements GridView.Listener {
         return wordPaper == null ? tone(INK_TEXT) : WordPaper.textOn(wordPaper);
     }
 
-    /** The height of a page's text area in dp: the page less its top and bottom margins, as the file gives them. */
-    private double wordPageHeightDp() {
-        DocxReader.Page p = docx == null || docx.page == null ? DocxReader.Page.standard() : docx.page;
-        return Math.max(1, p.heightTw - p.topTw - p.bottomTw) / 20.0;
-    }
-
     /** The y position of a view inside the Word view, in px. */
     private int wordTopOf(View v) {
         int y = 0;
@@ -4736,7 +4796,10 @@ public class MainActivity extends Activity implements GridView.Listener {
             heights[i] = v.getHeight() / density;
         }
         boolean[] breaks = wordBreaks != null && wordBreaks.length == n ? wordBreaks : new boolean[n];
-        int[] pages = WordLayout.blockPages(heights, breaks, wordPageHeightDp());
+        int[] pages = WordLayout.blockPages(heights, breaks, wordTextDp);
+        // The sheets follow the measured blocks: a page holds the blocks that fit its height.
+        List<int[]> ranges = WordLayout.pageRangesOf(pages);
+        if (!sameRanges(ranges, wordRanges)) regroupWordSheets(ranges);
         wordTops = tops;
         wordBottoms = bottoms;
         wordPages = pages;

@@ -44,10 +44,19 @@ public final class WordLayout {
     }
 
     /**
-     * Where each block lands when the blocks flow on pages of pageHeightDp: a page break before a block starts a new page
-     * (when the page has anything on it), and a block that does not fit on the rest of the page runs on to the next one.
-     * Returns the page (from 1) of each block's top, and the page count last: the array is one longer than the blocks.
-     * Always at least one page, never more than MAX_PAGES.
+     * The height of a page's text area in dp: the page height less its top and bottom margins, both in twips. Never
+     * below 1, so a broken size cannot stop the layout.
+     */
+    public static double textHeightDp(int heightTw, int topTw, int bottomTw) {
+        return Math.max(1, heightTw - topTw - bottomTw) / 20.0;
+    }
+
+    /**
+     * Where each block lands when the blocks flow on pages of pageHeightDp. A block that does not fit on the rest of the
+     * page starts the next one, so a page holds whole blocks up to its height; a block taller than a page runs on over
+     * the pages it needs. A page break before a block starts a new page (when the page has anything on it). Returns the
+     * page (from 1) of each block's top, and the page count last: the array is one longer than the blocks. Always at
+     * least one page, never more than MAX_PAGES.
      */
     public static int[] blockPages(double[] heightsDp, boolean[] breakBefore, double pageHeightDp) {
         int n = heightsDp == null ? 0 : heightsDp.length;
@@ -59,12 +68,18 @@ public final class WordLayout {
         int pages = 1;
         double used = 0;
         for (int i = 0; i < n; i++) {
+            double h = heightsDp[i] > 0 ? heightsDp[i] : 0;
             if (breakBefore != null && i < breakBefore.length && breakBefore[i] && used > 0 && pages < MAX_PAGES) {
                 pages++;
                 used = 0;
             }
+            if (used > 0 && used + h > pageHeightDp && pages < MAX_PAGES) {
+                pages++;
+                used = 0;
+            }
             out[i] = pages;
-            double rest = heightsDp[i] > 0 ? heightsDp[i] : 0;
+            // A block taller than the rest of its page runs on to the next one, as far as it goes.
+            double rest = h;
             while (rest > pageHeightDp - used && pages < MAX_PAGES) {
                 rest -= pageHeightDp - used;
                 pages++;
@@ -73,6 +88,24 @@ public final class WordLayout {
             used = Math.min(pageHeightDp, used + rest);
         }
         out[n] = Math.min(pages, MAX_PAGES);
+        return out;
+    }
+
+    /**
+     * The blocks of each page as [start, end) ranges, from the page of each block that blockPages gives. A page with no
+     * block top on it gives no range.
+     */
+    public static List<int[]> pageRangesOf(int[] pages) {
+        List<int[]> out = new ArrayList<>();
+        int n = pages == null ? 0 : pages.length - 1;
+        if (n <= 0) return out;
+        int start = 0;
+        for (int i = 1; i <= n; i++) {
+            if (i == n || pages[i] != pages[start]) {
+                out.add(new int[] {start, i});
+                start = i;
+            }
+        }
         return out;
     }
 
