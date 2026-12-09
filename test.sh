@@ -29,6 +29,7 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/src/com/hyv/excelviewer/PhoneFit.java" \
     "$HERE/src/com/hyv/excelviewer/FileKind.java" \
     "$HERE/src/com/hyv/excelviewer/Resize.java" \
+    "$HERE/src/com/hyv/excelviewer/docx/DocxImages.java" \
     "$HERE/src/com/hyv/excelviewer/docx/DocxReader.java" \
     "$HERE/src/com/hyv/excelviewer/docx/DocxEdit.java" \
     "$HERE/test/com/hyv/excelviewer/MenuTest.java" \
@@ -100,6 +101,7 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/test/com/hyv/excelviewer/docx/DocxReaderTest.java" \
     "$HERE/test/com/hyv/excelviewer/docx/DocxEditTest.java" \
     "$HERE/test/com/hyv/excelviewer/docx/DocxPictureTest.java" \
+    "$HERE/test/com/hyv/excelviewer/docx/DocxImageReadTest.java" \
     "$HERE/test/com/hyv/excelviewer/OfficeFormatsTest.java"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.XlsxTest \
     "$HERE/test-data/sample.xlsx" "$OUT/roundtrip.xlsx"
@@ -171,4 +173,5 @@ trap 'rm -rf "$OUT"' EXIT
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.docx.DocxReaderTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.docx.DocxEditTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.docx.DocxPictureTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.docx.DocxImageReadTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.OfficeFormatsTest "$HERE"

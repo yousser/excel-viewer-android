@@ -8,8 +8,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
@@ -22,8 +24,9 @@ import org.w3c.dom.Node;
 
 /**
  * Reads the text of a Word file (docx) for a read-only view: paragraphs with their heading level and bold or italic
- * flags, and tables as rows of cell texts. Only the main text part is read. Headers, footers, comments, pictures and
- * drawings are left out, and tracked deletions are dropped while insertions are shown as ordinary text.
+ * flags, and tables as rows of cell texts. Only the main text part is read. Pictures in top-level paragraphs are read
+ * with their paragraph, within a media budget; pictures inside tables, headers, footers and comments are left out.
+ * Tracked deletions are dropped while insertions are shown as ordinary text.
  *
  * The file is never changed. It is read with the same safety rules as the spreadsheet reader: a DTD is refused in
  * UTF-8 and both UTF-16 byte orders, parts and total size are capped, and the parser does not expand entities.
@@ -73,21 +76,31 @@ public final class DocxReader {
         public final boolean italic;
         /** The table rows, each a list of cell texts. Null for a paragraph. */
         public final List<List<String>> rows;
+        /** The pictures in this paragraph, in order. Empty for a table and for a paragraph without pictures. */
+        public final List<DocxImages.Picture> pictures;
 
-        private Block(String text, int heading, boolean bold, boolean italic, List<List<String>> rows) {
+        private Block(String text, int heading, boolean bold, boolean italic, List<List<String>> rows,
+                List<DocxImages.Picture> pictures) {
             this.text = text;
             this.heading = heading;
             this.bold = bold;
             this.italic = italic;
             this.rows = rows;
+            this.pictures = pictures;
         }
 
         static Block paragraph(String text, int heading, boolean bold, boolean italic) {
-            return new Block(text, heading, bold, italic, null);
+            return paragraph(text, heading, bold, italic, Collections.<DocxImages.Picture>emptyList());
+        }
+
+        static Block paragraph(String text, int heading, boolean bold, boolean italic,
+                List<DocxImages.Picture> pictures) {
+            return new Block(text, heading, bold, italic, null, Collections.unmodifiableList(pictures));
         }
 
         static Block table(List<List<String>> rows) {
-            return new Block(null, 0, false, false, Collections.unmodifiableList(rows));
+            return new Block(null, 0, false, false, Collections.unmodifiableList(rows),
+                    Collections.<DocxImages.Picture>emptyList());
         }
 
         public boolean isTable() {
@@ -132,7 +145,10 @@ public final class DocxReader {
         if (data == null || data.length < 4) throw new IOException(MSG_NOT_WORD);
         if (isOle(data)) throw new IOException(MSG_LOCKED);
         Map<String, byte[]> parts = new HashMap<>();
+        Map<String, byte[]> media = new HashMap<>();
+        Set<String> skipped = new HashSet<>();
         long total = 0;
+        long mediaBytes = 0;
         int count = 0;
         try (ZipInputStream zin = new ZipInputStream(new ByteArrayInputStream(data))) {
             ZipEntry e;
@@ -150,8 +166,16 @@ public final class DocxReader {
                 }
                 total += bo.size();
                 String name = e.getName();
-                if (DOCUMENT_PART.equals(name) || STYLES_PART.equals(name)) {
+                if (DOCUMENT_PART.equals(name) || STYLES_PART.equals(name) || DocxImages.REL_PART.equals(name)) {
                     parts.put(name, bo.toByteArray());
+                } else if (name.startsWith(DocxImages.MEDIA_PREFIX)) {
+                    // Media is kept in zip order until the budget is spent; the rest only lets their pictures say so.
+                    if (DocxImages.keepsMedia(mediaBytes, bo.size())) {
+                        media.put(name, bo.toByteArray());
+                        mediaBytes += bo.size();
+                    } else {
+                        skipped.add(name);
+                    }
                 }
             }
         } catch (ZipException | EOFException ex) {
@@ -162,6 +186,14 @@ public final class DocxReader {
         byte[] doc = parts.get(DOCUMENT_PART);
         if (doc == null) throw new IOException(MSG_UNSUPPORTED);
         Map<String, Integer> levels = styleLevels(parts.get(STYLES_PART));
+        Map<String, String> rels;
+        try {
+            rels = DocxImages.relations(parts.get(DocxImages.REL_PART));
+        } catch (IOException ex) {
+            // A risky relationship part refuses the file; a damaged one only loses its pictures.
+            if (MSG_UNSAFE.equals(ex.getMessage())) throw ex;
+            rels = new HashMap<>();
+        }
         Element body;
         try {
             Document xml = parseXml(doc);
@@ -170,7 +202,7 @@ public final class DocxReader {
             throw new IOException(MSG_BROKEN, ex);
         }
         if (body == null) throw new IOException(MSG_BROKEN);
-        Walker w = new Walker(levels);
+        Walker w = new Walker(levels, rels, media, skipped);
         try {
             w.body(body);
         } catch (RuntimeException ex) {
@@ -293,14 +325,22 @@ public final class DocxReader {
 
     private static final class Walker {
         private final Map<String, Integer> levels;
+        private final Map<String, String> rels;
+        private final Map<String, byte[]> media;
+        private final Set<String> skipped;
+        private final int[] shown = {0};
         final List<Block> blocks = new ArrayList<>();
         private long textBytes = 0;
         private int paragraphs = 0;
         boolean truncated = false;
         private boolean stop = false;
 
-        Walker(Map<String, Integer> levels) {
+        Walker(Map<String, Integer> levels, Map<String, String> rels, Map<String, byte[]> media,
+                Set<String> skipped) {
             this.levels = levels;
+            this.rels = rels;
+            this.media = media;
+            this.skipped = skipped;
         }
 
         void body(Element container) {
@@ -327,7 +367,18 @@ public final class DocxReader {
             Acc acc = new Acc();
             collect(p, acc);
             String text = take(acc.text.toString());
-            blocks.add(Block.paragraph(text, headingOf(p), acc.bold(), acc.italic()));
+            blocks.add(Block.paragraph(text, headingOf(p), acc.bold(), acc.italic(), pictures(p)));
+        }
+
+        /** The pictures of a paragraph in order, each resolved to its media part or to a plain note. */
+        private List<DocxImages.Picture> pictures(Element p) {
+            List<DocxImages.Ref> refs = DocxImages.refs(p);
+            if (refs.isEmpty()) return Collections.emptyList();
+            List<DocxImages.Picture> out = new ArrayList<>();
+            for (DocxImages.Ref r : refs) {
+                out.add(DocxImages.resolve(r, rels, media, skipped, shown));
+            }
+            return out;
         }
 
         private void table(Element tbl) {

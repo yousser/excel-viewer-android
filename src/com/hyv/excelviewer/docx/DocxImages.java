@@ -1,0 +1,233 @@
+package com.hyv.excelviewer.docx;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NamedNodeMap;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+
+/**
+ * The pictures of a Word file: which drawings sit in which paragraph (inline and anchored), which media part each one
+ * uses through the relationship file, and what the view shows for it. Floating position is not reproduced; an anchored
+ * picture is shown in document order at its paragraph. Pure logic, so the host tests check it without Android. The
+ * decoding is done by the screen, with the same capped decoder the spreadsheet pictures use.
+ */
+public final class DocxImages {
+    private DocxImages() {
+    }
+
+    /** The most pictures shown for one document. Later references show a short note instead. */
+    public static final int MAX_SHOWN = 200;
+
+    /** The most media bytes kept from one document. Media past this budget is not kept; its pictures say too big. */
+    public static final long MAX_MEDIA_BYTES = 50L * 1024 * 1024;
+
+    /** A picture larger than this is not shown. Same limit as the spreadsheet pictures. */
+    public static final long MAX_SHOW_BYTES = 8L * 1024 * 1024;
+
+    /** The zip folder of the media parts. */
+    public static final String MEDIA_PREFIX = "word/media/";
+
+    /** The relationship part of the main text. */
+    public static final String REL_PART = "word/_rels/document.xml.rels";
+
+    /** The plain placeholder for a picture that is missing, has an unknown type, or cannot be decoded. */
+    public static final String MSG_MISSING = "تعذّر قراءة هذه الصورة.";
+    public static final String MSG_TOO_BIG = "الصورة كبيرة جدا، لا تظهر هنا.";
+    public static final String MSG_OVER_LIMIT = "لا تظهر هذه الصورة، لأن الملف فيه أكثر من مئتي صورة.";
+
+    private static final String REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships";
+
+    /** What the view does with one picture reference. */
+    public enum Status { SHOW, MISSING, UNKNOWN_TYPE, TOO_BIG, OVER_LIMIT }
+
+    /** A picture reference in document order: its relationship id, and whether it is anchored (floating). */
+    public static final class Ref {
+        public final String rId;
+        public final boolean anchored;
+
+        Ref(String rId, boolean anchored) {
+            this.rId = rId;
+            this.anchored = anchored;
+        }
+    }
+
+    /** One picture as the view gets it. The bytes are shared with the file contents and never written back. */
+    public static final class Picture {
+        public final Status status;
+        /** The media part inside the file, for example word/media/image1.png. Null when there is none. */
+        public final String part;
+        /** "png", "jpeg", "gif" or "bmp" when shown, otherwise null. */
+        public final String kind;
+        /** The image bytes when shown, otherwise null. */
+        public final byte[] bytes;
+        public final boolean anchored;
+
+        Picture(Status status, String part, String kind, byte[] bytes, boolean anchored) {
+            this.status = status;
+            this.part = part;
+            this.kind = kind;
+            this.bytes = bytes;
+            this.anchored = anchored;
+        }
+
+        /** The plain note to show in place of the picture, or null when it is shown. */
+        public String note() {
+            return noteFor(status);
+        }
+    }
+
+    /** The note for a picture that is not shown, or null for a shown one. Only the placeholder is decided here. */
+    public static String noteFor(Status status) {
+        switch (status) {
+            case MISSING:
+            case UNKNOWN_TYPE:
+                return MSG_MISSING;
+            case TOO_BIG:
+                return MSG_TOO_BIG;
+            case OVER_LIMIT:
+                return MSG_OVER_LIMIT;
+            default:
+                return null;
+        }
+    }
+
+    /**
+     * True when a media part of this size may still be kept. The budget counts the media parts in zip order, so the
+     * reader and the edit model keep the same parts.
+     */
+    public static boolean keepsMedia(long keptSoFar, long size) {
+        return size >= 0 && keptSoFar + size <= MAX_MEDIA_BYTES;
+    }
+
+    /** The picture type from the bytes: png, jpeg, gif or bmp. Null for any other type, including a truncated file. */
+    public static String kindOf(byte[] b) {
+        if (b == null || b.length < 4) return null;
+        if ((b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return "png";
+        if ((b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) return "jpeg";
+        if (b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8') return "gif";
+        if (b[0] == 'B' && b[1] == 'M' && b.length >= 26) return "bmp";
+        return null;
+    }
+
+    /**
+     * The relationship targets of the main text, by id, each resolved to a zip part name. An external target maps to
+     * the empty string, so it is never read. Throws the same refusal as the reader for a DTD.
+     */
+    public static Map<String, String> relations(byte[] rels) throws IOException {
+        Map<String, String> out = new HashMap<>();
+        if (rels == null) return out;
+        Document doc = DocxReader.parseXml(rels);
+        NodeList list = doc.getElementsByTagNameNS(REL_NS, "Relationship");
+        if (list.getLength() == 0) list = doc.getElementsByTagNameNS("*", "Relationship");
+        for (int i = 0; i < list.getLength(); i++) {
+            Element r = (Element) list.item(i);
+            String id = r.getAttribute("Id");
+            if (id == null || id.isEmpty()) continue;
+            boolean external = "External".equalsIgnoreCase(r.getAttribute("TargetMode"));
+            out.put(id, external ? "" : resolveTarget(r.getAttribute("Target")));
+        }
+        return out;
+    }
+
+    /**
+     * A relationship target resolved against the word folder: "media/a.png" becomes "word/media/a.png", a target that
+     * starts with a slash is taken from the package root, and "..", "." and empty parts are folded. Empty when the
+     * target leaves the package or is missing.
+     */
+    static String resolveTarget(String target) {
+        if (target == null) return "";
+        String t = target.trim().replace('\\', '/');
+        if (t.isEmpty()) return "";
+        String full = t.startsWith("/") ? t.substring(1) : "word/" + t;
+        List<String> out = new ArrayList<>();
+        for (String seg : full.split("/")) {
+            if (seg.isEmpty() || seg.equals(".")) continue;
+            if (seg.equals("..")) {
+                if (out.isEmpty()) return "";
+                out.remove(out.size() - 1);
+                continue;
+            }
+            out.add(seg);
+        }
+        return String.join("/", out);
+    }
+
+    /** The picture references under an element (a paragraph or a table), in document order. */
+    public static List<Ref> refs(Element e) {
+        List<Ref> out = new ArrayList<>();
+        collect(e, out, 0);
+        return out;
+    }
+
+    private static void collect(Element e, List<Ref> out, int depth) {
+        if (depth > 64) return;
+        for (Element c : childElements(e)) {
+            if ("drawing".equals(c.getLocalName())) {
+                drawing(c, out);
+            } else {
+                collect(c, out, depth + 1);
+            }
+        }
+    }
+
+    /** The blips of an inline or anchored drawing, each with its embed id. Other drawings give nothing. */
+    private static void drawing(Element d, List<Ref> out) {
+        for (Element c : childElements(d)) {
+            String n = c.getLocalName();
+            if (!"inline".equals(n) && !"anchor".equals(n)) continue;
+            boolean anchored = "anchor".equals(n);
+            NodeList blips = c.getElementsByTagNameNS("*", "blip");
+            for (int i = 0; i < blips.getLength(); i++) {
+                String id = attrLocal((Element) blips.item(i), "embed");
+                if (id != null && !id.isEmpty()) out.add(new Ref(id, anchored));
+            }
+        }
+    }
+
+    /**
+     * Resolves one reference. Every reference counts toward the limit of shown pictures, in document order. A part
+     * that was skipped for the media budget is too big; a part that is absent or external is missing.
+     */
+    public static Picture resolve(Ref r, Map<String, String> rels, Map<String, byte[]> media, Set<String> skipped,
+            int[] shown) {
+        if (shown[0] >= MAX_SHOWN) return new Picture(Status.OVER_LIMIT, null, null, null, r.anchored);
+        shown[0]++;
+        String part = rels.get(r.rId);
+        if (part == null || part.isEmpty()) return new Picture(Status.MISSING, null, null, null, r.anchored);
+        byte[] bytes = media.get(part);
+        if (bytes == null) {
+            Status s = skipped.contains(part) ? Status.TOO_BIG : Status.MISSING;
+            return new Picture(s, part, null, null, r.anchored);
+        }
+        String kind = kindOf(bytes);
+        if (kind == null) return new Picture(Status.UNKNOWN_TYPE, part, null, null, r.anchored);
+        if (bytes.length > MAX_SHOW_BYTES) return new Picture(Status.TOO_BIG, part, null, null, r.anchored);
+        return new Picture(Status.SHOW, part, kind, bytes, r.anchored);
+    }
+
+    private static String attrLocal(Element e, String localName) {
+        NamedNodeMap map = e.getAttributes();
+        for (int i = 0; i < map.getLength(); i++) {
+            Node a = map.item(i);
+            String n = a.getLocalName() != null ? a.getLocalName() : a.getNodeName();
+            if (n.equals(localName)) return a.getNodeValue();
+        }
+        return null;
+    }
+
+    private static List<Element> childElements(Element e) {
+        List<Element> out = new ArrayList<>();
+        for (Node c = e.getFirstChild(); c != null; c = c.getNextSibling()) {
+            if (c instanceof Element) out.add((Element) c);
+        }
+        return out;
+    }
+
+}
