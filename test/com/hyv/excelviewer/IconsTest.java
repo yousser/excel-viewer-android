@@ -47,7 +47,8 @@ public final class IconsTest {
         }
         check("code uses icons", used.size() >= 15, "only " + used.size() + " icon names found in code");
         for (String name : used) {
-            check("drawable for " + name, new File(drawables, name + ".xml").isFile(), "missing res/drawable/" + name + ".xml");
+            check("drawable for " + name, new File(drawables, name + ".xml").isFile() || hasPicture(root, name),
+                    "missing res/drawable/" + name + ".xml or a drawable-*/" + name + ".png");
         }
 
         // Every tb_ drawable is a Tabler outline: viewport 24, stroke 2 with round caps and joins, no fill.
@@ -85,6 +86,16 @@ public final class IconsTest {
 
         System.out.println("icons passed " + passes + ", failed " + failures);
         if (failures > 0) System.exit(1);
+    }
+
+    // A picture icon (PNG) is kept in one of the density folders, such as res/drawable-xhdpi/name.png.
+    static boolean hasPicture(File root, String name) {
+        File[] dirs = new File(root, "res").listFiles();
+        if (dirs == null) return false;
+        for (File d : dirs) {
+            if (d.getName().startsWith("drawable-") && new File(d, name + ".png").isFile()) return true;
+        }
+        return false;
     }
 
     static Element parse(File f) throws Exception {
