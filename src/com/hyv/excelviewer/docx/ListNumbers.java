@@ -1,5 +1,6 @@
 package com.hyv.excelviewer.docx;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -21,10 +22,25 @@ public final class ListNumbers {
         public final String format;
         /** The marker text with %1 to %9 for the counters of the levels, or null when the file gives none. */
         public final String text;
+        /** The paragraph formatting the level sets, such as its indents, under the keys of WordFormat. Never null. */
+        private final Map<String, String> para;
 
         public Level(String format, String text) {
+            this(format, text, null);
+        }
+
+        /** A level with the paragraph formatting the numbering part gives it. Null means it sets none. */
+        public Level(String format, String text, Map<String, String> para) {
             this.format = format == null ? "decimal" : format;
             this.text = text;
+            this.para = para == null
+                    ? Collections.<String, String>emptyMap()
+                    : Collections.unmodifiableMap(new HashMap<>(para));
+        }
+
+        /** The paragraph formatting of the level, such as its indents. Empty when the level sets none. */
+        public Map<String, String> paragraph() {
+            return para;
         }
     }
 
@@ -34,6 +50,14 @@ public final class ListNumbers {
     /** The definitions by number id. A list whose id has no definition is shown with bullets. */
     public ListNumbers(Map<String, Level[]> defs) {
         this.defs = defs;
+    }
+
+    /** The paragraph formatting of a list level, such as its indents. Empty when the list or the level sets none. */
+    public Map<String, String> paragraph(String numId, int level) {
+        Level[] d = defs == null || numId == null ? null : defs.get(numId);
+        int lv = Math.max(0, Math.min(LEVELS - 1, level));
+        Level l = d == null || lv >= d.length ? null : d[lv];
+        return l == null ? Collections.<String, String>emptyMap() : l.paragraph();
     }
 
     /** Counts one more item of the list at this level and returns its marker. */

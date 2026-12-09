@@ -57,6 +57,8 @@ public final class DocxReader {
     private static final String STYLES_PART = "word/styles.xml";
     private static final String WORKBOOK_PART = "xl/workbook.xml";
     private static final String NUMBERING_PART = "word/numbering.xml";
+    /** The indent keys a list level can set. A paragraph's own indents win over them. */
+    private static final String[] LIST_INDENTS = {WordFormat.IND_LEFT, WordFormat.IND_RIGHT, WordFormat.IND_FIRST};
 
     /** Plain messages for the member. They are read out loud, so they stay in Arabic. */
     public static final String MSG_UNSUPPORTED = "هذه الصيغة غير مدعومة، جرّب ملف docx.";
@@ -374,7 +376,7 @@ public final class DocxReader {
                 Element fmt = firstNamed(lvl, "numFmt");
                 Element text = firstNamed(lvl, "lvlText");
                 levels[ilvl] = new ListNumbers.Level(fmt == null ? null : attr(fmt, "val"),
-                        text == null ? null : attr(text, "val"));
+                        text == null ? null : attr(text, "val"), paraProps(firstNamed(lvl, "pPr")));
             }
             abstracts.put(id, levels);
         }
@@ -720,22 +722,29 @@ public final class DocxReader {
             Acc acc = new Acc();
             collect(p, acc);
             String text = take(acc.text.toString());
+            Map<String, String> direct = paraProps(pPr);
             Map<String, String> para = new HashMap<>(formats.paragraph(paraStyle));
-            para.putAll(paraProps(pPr));
+            para.putAll(direct);
             boolean brk = breakNext || (pPr != null && flagOn(pPr, "pageBreakBefore"));
             breakNext = acc.pageBreak || sectionBreak(pPr);
-            int align = WordFormat.align(para);
-            int indent = WordFormat.twips(para, WordFormat.IND_LEFT, 0, 4000, -1);
             String marker = null;
+            int level = 0;
             Element numPr = pPr == null ? null : firstNamed(pPr, "numPr");
             Element numEl = numPr == null ? null : firstNamed(numPr, "numId");
             String numId = numEl == null ? null : attr(numEl, "val");
             if (numId != null && !"0".equals(numId)) {
                 Element ilvl = firstNamed(numPr, "ilvl");
-                int level = intOf(ilvl == null ? null : attr(ilvl, "val"), 0, ListNumbers.LEVELS - 1, 0);
+                level = intOf(ilvl == null ? null : attr(ilvl, "val"), 0, ListNumbers.LEVELS - 1, 0);
                 marker = numbers.next(numId, level);
-                if (indent < 0) indent = 720 * (level + 1);
+                // The list level's indents apply unless the paragraph sets its own.
+                Map<String, String> lv = numbers.paragraph(numId, level);
+                for (String key : LIST_INDENTS) {
+                    if (!direct.containsKey(key) && lv.containsKey(key)) para.put(key, lv.get(key));
+                }
             }
+            int align = WordFormat.align(para);
+            int indent = WordFormat.twips(para, WordFormat.IND_LEFT, 0, 4000, -1);
+            if (marker != null && indent < 0) indent = 720 * (level + 1);
             blocks.add(Block.paragraph(text, headingOf(p), acc.bold(), acc.italic(), pictures(p), align,
                     Math.max(0, indent), acc.sizeHalfPt, marker, brk, para, clip(acc.spans, text.length())));
         }
