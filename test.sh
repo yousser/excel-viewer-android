@@ -30,6 +30,7 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/src/com/hyv/excelviewer/FileKind.java" \
     "$HERE/src/com/hyv/excelviewer/Resize.java" \
     "$HERE/src/com/hyv/excelviewer/docx/DocxReader.java" \
+    "$HERE/src/com/hyv/excelviewer/docx/DocxEdit.java" \
     "$HERE/test/com/hyv/excelviewer/MenuTest.java" \
     "$HERE/test/com/hyv/excelviewer/RecentListTest.java" \
     "$HERE/test/com/hyv/excelviewer/RecentMenuTest.java" \
@@ -96,7 +97,8 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/test/com/hyv/excelviewer/xlsx/SheetPivotTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/FormulaFilesTest.java" \
     "$HERE/test/com/hyv/excelviewer/xlsx/LockedFilesTest.java" \
-    "$HERE/test/com/hyv/excelviewer/docx/DocxReaderTest.java"
+    "$HERE/test/com/hyv/excelviewer/docx/DocxReaderTest.java" \
+    "$HERE/test/com/hyv/excelviewer/docx/DocxEditTest.java"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.XlsxTest \
     "$HERE/test-data/sample.xlsx" "$OUT/roundtrip.xlsx"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.OpenChoiceTest
@@ -165,3 +167,4 @@ trap 'rm -rf "$OUT"' EXIT
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.FormulaFilesTest "$HERE/test-data/tests"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.LockedFilesTest "$HERE/test-data/tests"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.docx.DocxReaderTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.docx.DocxEditTest
