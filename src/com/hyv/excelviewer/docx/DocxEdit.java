@@ -320,6 +320,227 @@ public final class DocxEdit {
         rebuildBlocks();
     }
 
+    /** The formatting the Home tab applies to a paragraph or a cell: bold, italic, underline or one alignment. */
+    public enum Format { BOLD, ITALIC, UNDERLINE, ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT }
+
+    public static final int MAX_TABLE_ROWS = 50;
+    public static final int MAX_TABLE_COLS = 10;
+    public static final String MSG_TABLE_SIZE = "عدد صفوف الجدول أو أعمدته أكبر من المسموح به.";
+    /** The width of a new table in twips (a twentieth of a point), shared between its columns. */
+    private static final int TABLE_WIDTH = 9000;
+
+    /**
+     * Inserts an empty table of rows by cols right after block i, with a paragraph after it so the file stays valid.
+     * Returns the block number of the table.
+     */
+    public int addTableAfter(int i, int rows, int cols) throws EditException {
+        if (rows < 1 || cols < 1 || rows > MAX_TABLE_ROWS || cols > MAX_TABLE_COLS) throw new EditException(MSG_TABLE_SIZE);
+        Element anchor = block(i);
+        Element tbl = element("tbl");
+        Element tblPr = element("tblPr");
+        Element tblW = element("tblW");
+        tblW.setAttributeNS(W_NS, prefix + ":w", "0");
+        tblW.setAttributeNS(W_NS, prefix + ":type", "auto");
+        tblPr.appendChild(tblW);
+        Element borders = element("tblBorders");
+        for (String side : new String[]{"top", "left", "bottom", "right", "insideH", "insideV"}) {
+            Element b = element(side);
+            b.setAttributeNS(W_NS, prefix + ":val", "single");
+            b.setAttributeNS(W_NS, prefix + ":sz", "4");
+            b.setAttributeNS(W_NS, prefix + ":space", "0");
+            b.setAttributeNS(W_NS, prefix + ":color", "auto");
+            borders.appendChild(b);
+        }
+        tblPr.appendChild(borders);
+        tbl.appendChild(tblPr);
+        int colWidth = TABLE_WIDTH / cols;
+        Element grid = element("tblGrid");
+        for (int c = 0; c < cols; c++) {
+            Element gc = element("gridCol");
+            gc.setAttributeNS(W_NS, prefix + ":w", String.valueOf(colWidth));
+            grid.appendChild(gc);
+        }
+        tbl.appendChild(grid);
+        for (int r = 0; r < rows; r++) {
+            Element tr = element("tr");
+            for (int c = 0; c < cols; c++) {
+                Element tc = element("tc");
+                Element tcPr = element("tcPr");
+                Element tcW = element("tcW");
+                tcW.setAttributeNS(W_NS, prefix + ":w", String.valueOf(colWidth));
+                tcW.setAttributeNS(W_NS, prefix + ":type", "dxa");
+                tcPr.appendChild(tcW);
+                tc.appendChild(tcPr);
+                tc.appendChild(element("p"));
+                tr.appendChild(tc);
+            }
+            tbl.appendChild(tr);
+        }
+        Element after = element("p");
+        Node parent = anchor.getParentNode();
+        parent.insertBefore(tbl, anchor.getNextSibling());
+        parent.insertBefore(after, tbl.getNextSibling());
+        push(() -> {
+            parent.removeChild(after);
+            parent.removeChild(tbl);
+        });
+        rebuildBlocks();
+        return i + 1;
+    }
+
+    /** Inserts a page break in its own paragraph right after block i. Returns the block number of that paragraph. */
+    public int addPageBreakAfter(int i) throws EditException {
+        Element anchor = block(i);
+        Element brk = breakParagraph();
+        Node parent = anchor.getParentNode();
+        parent.insertBefore(brk, anchor.getNextSibling());
+        push(() -> parent.removeChild(brk));
+        rebuildBlocks();
+        return i + 1;
+    }
+
+    /**
+     * Inserts a blank page right after block i: a page break, an empty paragraph (the blank page), then a page break,
+     * so the text that follows starts on the page after it. Returns the block number of the empty paragraph.
+     */
+    public int addBlankPageAfter(int i) throws EditException {
+        Element anchor = block(i);
+        Element first = breakParagraph();
+        Element blank = element("p");
+        Element second = breakParagraph();
+        Node parent = anchor.getParentNode();
+        parent.insertBefore(first, anchor.getNextSibling());
+        parent.insertBefore(blank, first.getNextSibling());
+        parent.insertBefore(second, blank.getNextSibling());
+        push(() -> {
+            parent.removeChild(second);
+            parent.removeChild(blank);
+            parent.removeChild(first);
+        });
+        rebuildBlocks();
+        return i + 2;
+    }
+
+    /** A paragraph that holds one page break. */
+    private Element breakParagraph() {
+        Element p = element("p");
+        Element run = element("r");
+        Element br = element("br");
+        br.setAttributeNS(W_NS, prefix + ":type", "page");
+        run.appendChild(br);
+        p.appendChild(run);
+        return p;
+    }
+
+    /**
+     * Applies one formatting to the paragraph at block i, or to every paragraph of the cell at (row, col) of table i
+     * when row and col are not negative. Bold, italic and underline switch on for all of them, or off when all have it
+     * already. Undoable; the text is not changed.
+     */
+    public void applyFormat(int block, int row, int col, Format f) throws EditException {
+        List<Element> ps = new ArrayList<>();
+        if (row < 0 || col < 0) {
+            ps.add(paragraph(block));
+        } else {
+            ps.addAll(childrenNamed(cell(block, row, col), "p"));
+        }
+        if (ps.isEmpty()) throw new EditException(MSG_NO_EDIT_HERE);
+        // Switch on unless every run already has the mark (an empty paragraph gets it switched on).
+        boolean on = true;
+        if (f == Format.BOLD || f == Format.ITALIC || f == Format.UNDERLINE) {
+            String tag = tagOf(f);
+            boolean anyRun = false;
+            boolean allHave = true;
+            for (Element p : ps) {
+                for (Element r : childrenNamed(p, "r")) {
+                    Element rPr = childNamedIn(r, "rPr");
+                    anyRun = true;
+                    if (rPr == null || childNamedIn(rPr, tag) == null) allHave = false;
+                }
+            }
+            on = !(anyRun && allHave);
+        }
+        List<List<Node>> before = new ArrayList<>();
+        for (Element p : ps) {
+            List<Node> copy = new ArrayList<>();
+            for (Node n = p.getFirstChild(); n != null; n = n.getNextSibling()) copy.add(n.cloneNode(true));
+            before.add(copy);
+        }
+        for (Element p : ps) applyTo(p, f, on);
+        push(() -> {
+            for (int k = 0; k < ps.size(); k++) {
+                takeChildren(ps.get(k));
+                putChildren(ps.get(k), before.get(k));
+            }
+        });
+        rebuildBlocks();
+    }
+
+    private static String tagOf(Format f) {
+        switch (f) {
+            case BOLD: return "b";
+            case ITALIC: return "i";
+            default: return "u";
+        }
+    }
+
+    private void applyTo(Element p, Format f, boolean on) {
+        if (f == Format.ALIGN_LEFT || f == Format.ALIGN_CENTER || f == Format.ALIGN_RIGHT) {
+            String val = f == Format.ALIGN_LEFT ? "left" : f == Format.ALIGN_CENTER ? "center" : "right";
+            Element pPr = childNamedIn(p, "pPr");
+            if (pPr == null) {
+                pPr = element("pPr");
+                p.insertBefore(pPr, p.getFirstChild());
+            }
+            removeChildrenNamed(pPr, "jc");
+            Element jc = element("jc");
+            jc.setAttributeNS(W_NS, prefix + ":val", val);
+            insertInOrder(pPr, jc, PPR_ORDER);
+            return;
+        }
+        String tag = tagOf(f);
+        for (Element r : childrenNamed(p, "r")) {
+            Element rPr = childNamedIn(r, "rPr");
+            if (!on) {
+                if (rPr != null) removeChildrenNamed(rPr, tag);
+                continue;
+            }
+            if (rPr == null) {
+                rPr = element("rPr");
+                r.insertBefore(rPr, r.getFirstChild());
+            }
+            if (childNamedIn(rPr, tag) != null) continue;
+            Element el = element(tag);
+            if (f == Format.UNDERLINE) el.setAttributeNS(W_NS, prefix + ":val", "single");
+            insertInOrder(rPr, el, RPR_ORDER);
+        }
+    }
+
+    /** Puts a child into its place among the children of a properties element, as the schema orders them. */
+    private static void insertInOrder(Element parent, Element child, List<String> order) {
+        int rank = order.indexOf(child.getLocalName());
+        for (Element c : childElements(parent)) {
+            int r = order.indexOf(c.getLocalName());
+            if (rank >= 0 && r > rank) {
+                parent.insertBefore(child, c);
+                return;
+            }
+        }
+        parent.appendChild(child);
+    }
+
+    private static final List<String> PPR_ORDER = java.util.Arrays.asList(
+            "pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "widowControl", "numPr",
+            "suppressLineNumbers", "pBdr", "shd", "tabs", "suppressAutoHyphens", "kinsoku", "wordWrap", "overflowPunct",
+            "topLinePunct", "autoSpaceDE", "autoSpaceDN", "bidi", "adjustRightInd", "snapToGrid", "spacing", "ind",
+            "contextualSpacing", "mirrorIndents", "suppressOverlap", "jc", "textDirection", "textAlignment",
+            "textboxTightWrap", "outlineLvl", "divId", "cnfStyle", "rPr", "sectPr", "pPrChange");
+    private static final List<String> RPR_ORDER = java.util.Arrays.asList(
+            "rStyle", "rFonts", "b", "bCs", "i", "iCs", "caps", "smallCaps", "strike", "dstrike", "outline", "shadow",
+            "emboss", "imprint", "noProof", "snapToGrid", "vanish", "webHidden", "color", "spacing", "w", "kern", "position",
+            "sz", "szCs", "highlight", "u", "effect", "bdr", "shd", "fitText", "vertAlign", "rtl", "cs", "em", "lang",
+            "eastAsianLayout", "specVanish", "oMath");
+
     public boolean canUndo() {
         return !undoSteps.isEmpty();
     }

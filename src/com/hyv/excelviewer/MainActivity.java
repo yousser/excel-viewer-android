@@ -4341,9 +4341,66 @@ public class MainActivity extends Activity implements GridView.Listener {
         for (int i = 0; i < ctl.length; i += 3) {
             LinearLayout row = toolRow(card);
             for (int j = i; j < Math.min(i + 3, ctl.length); j++) {
-                Runnable act = ctl[j] == ToolsPanel.Control.WORD_PICTURE ? this::pickWordPicture : () -> { };
-                toolAdd(row, toolText(sheet, ctl[j], labels[j], act));
+                toolAdd(row, toolText(sheet, ctl[j], labels[j], wordAct(ctl[j])));
             }
+        }
+    }
+
+    /** What a control does in a Word file. Only the controls the Word copy can take do anything; the others are greyed. */
+    private Runnable wordAct(ToolsPanel.Control c) {
+        switch (c) {
+            case WORD_PICTURE: return this::pickWordPicture;
+            case WORD_TABLE: return () -> insertWord(0);
+            case WORD_BLANK_PAGE: return () -> insertWord(1);
+            case WORD_PAGE_BREAK: return () -> insertWord(2);
+            case BOLD: return () -> formatWord(DocxEdit.Format.BOLD);
+            case ITALIC: return () -> formatWord(DocxEdit.Format.ITALIC);
+            case UNDERLINE: return () -> formatWord(DocxEdit.Format.UNDERLINE);
+            case ALIGN_LEFT: return () -> formatWord(DocxEdit.Format.ALIGN_LEFT);
+            case ALIGN_CENTER: return () -> formatWord(DocxEdit.Format.ALIGN_CENTER);
+            case ALIGN_RIGHT: return () -> formatWord(DocxEdit.Format.ALIGN_RIGHT);
+            case VIEW_FULL_SCREEN: return this::toggleFullScreen;
+            default: return () -> { };
+        }
+    }
+
+    /**
+     * Adds to the copy after the paragraph or table last taken: kind 0 a table of three by three, 1 a blank page, 2 a page break.
+     * The new block goes after the target, so the target stays where it was.
+     */
+    private void insertWord(int kind) {
+        if (edit == null) return;
+        if (!WordBar.hasTarget(wordTarget)) {
+            Toast.makeText(this, WordBar.PICK_FIRST, Toast.LENGTH_LONG).show();
+            return;
+        }
+        final int block = wordTarget.block();
+        try {
+            if (kind == 0) edit.addTableAfter(block, 3, 3);
+            else if (kind == 1) edit.addBlankPageAfter(block);
+            else edit.addPageBreakAfter(block);
+            wordChanged();
+        } catch (DocxEdit.EditException e) {
+            showWordError(e.getMessage());
+        } catch (IndexOutOfBoundsException e) {
+            showWordError("لا يمكن الإضافة هنا.");
+        }
+    }
+
+    /** Bold, italic, underline or alignment on the paragraph or cell last taken, in the copy. */
+    private void formatWord(DocxEdit.Format f) {
+        if (edit == null) return;
+        if (!WordBar.hasTarget(wordTarget)) {
+            Toast.makeText(this, WordBar.PICK_FIRST, Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            edit.applyFormat(wordTarget.block(), wordTarget.row(), wordTarget.col(), f);
+            wordChanged();
+        } catch (DocxEdit.EditException e) {
+            showWordError(e.getMessage());
+        } catch (IndexOutOfBoundsException e) {
+            showWordError("لا يمكن تعديل هذه الخلية هنا.");
         }
     }
 

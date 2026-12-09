@@ -124,6 +124,7 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/test/com/hyv/excelviewer/docx/DocxImageReadTest.java" \
     "$HERE/test/com/hyv/excelviewer/docx/WordFormatTest.java" \
     "$HERE/test/com/hyv/excelviewer/docx/DocxLayoutTest.java" \
+    "$HERE/test/com/hyv/excelviewer/docx/DocxFormatTest.java" \
     "$HERE/test/com/hyv/excelviewer/WordLayoutTest.java" \
     "$HERE/test/com/hyv/excelviewer/ListNumbersTest.java" \
     "$HERE/test/com/hyv/excelviewer/OfficeFormatsTest.java"
@@ -209,4 +210,5 @@ trap 'rm -rf "$OUT"' EXIT
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.docx.DocxPictureTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.docx.DocxImageReadTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.docx.WordFormatTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.docx.DocxFormatTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.OfficeFormatsTest "$HERE"

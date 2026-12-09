@@ -132,16 +132,19 @@ public final class ToolsPanelTest {
                     c + " greyed: panel stays open and the reason is shown");
         }
 
-        // A Word file is read only: only Close and the Home tab work; everything else is greyed with the Word reason.
-        // The picture on the Insert tab works in a Word file; the other Word Insert items are greyed and say they come later.
+        // A Word file: Close, the Home tab and the controls the Word copy takes work; everything else is greyed with the Word reason.
+        // The picture, table, blank page and page break on the Insert tab work; the other Word Insert items say they come later.
         for (Control c : Control.values()) {
-            boolean ok = c == Control.CLOSE || c == Control.TAB_HOME || c == Control.WORD_PICTURE;
+            boolean ok = c == Control.CLOSE || c == Control.TAB_HOME || c == Control.WORD_PICTURE || c == Control.WORD_TABLE
+                    || c == Control.WORD_BLANK_PAGE || c == Control.WORD_PAGE_BREAK || c == Control.BOLD || c == Control.ITALIC
+                    || c == Control.UNDERLINE || c == Control.ALIGN_LEFT || c == Control.ALIGN_CENTER || c == Control.ALIGN_RIGHT
+                    || c == Control.VIEW_FULL_SCREEN;
             check(ToolsPanel.supportedFor(c, true) == ok, c + " for a Word file: " + (ok ? "works" : "greyed"));
             check(ToolsPanel.reasonFor(c, true).isEmpty() == ok, c + " for a Word file: reason only when greyed");
             check(!ToolsPanel.closesOnPickFor(c, true), c + " never closes the panel for a Word file");
         }
-        check(ToolsPanel.reasonFor(Control.BOLD, true).equals(ToolsPanel.WORD_REASON), "Word reason is shown for a greyed control");
-        for (Control c : new Control[]{Control.WORD_TABLE, Control.WORD_BLANK_PAGE, Control.WORD_PAGE_BREAK, Control.WORD_TEXTBOX,
+        check(ToolsPanel.reasonFor(Control.STRIKE, true).equals(ToolsPanel.WORD_REASON), "Word reason is shown for a greyed control");
+        for (Control c : new Control[]{Control.WORD_TEXTBOX,
                 Control.WORD_PAGE_NUMBER, Control.WORD_HEADER_FOOTER, Control.WORD_FOOTNOTE, Control.WORD_ENDNOTE,
                 Control.WORD_SHAPE, Control.WORD_NOTES}) {
             check(ToolsPanel.isWordLater(c) && ToolsPanel.reasonFor(c, true).equals(ToolsPanel.WORD_LATER), c + " says it comes later");
@@ -149,6 +152,10 @@ public final class ToolsPanelTest {
         }
         check(!ToolsPanel.isWordLater(Control.WORD_PICTURE) && ToolsPanel.supportedFor(Control.WORD_PICTURE, true),
                 "picture is built for a Word file");
+        for (Control c : new Control[]{Control.WORD_TABLE, Control.WORD_BLANK_PAGE, Control.WORD_PAGE_BREAK}) {
+            check(!ToolsPanel.isWordLater(c) && ToolsPanel.supportedFor(c, true) && ToolsPanel.reasonFor(c, true).isEmpty(),
+                    c + " is built for a Word file");
+        }
         check(ToolsPanel.supportedFor(Control.BOLD, false) == ToolsPanel.supported(Control.BOLD), "sheet rules unchanged");
         check(ToolsPanel.reasonFor(Control.DATA_RECALC, false).equals(ToolsPanel.reason(Control.DATA_RECALC)), "sheet reasons unchanged");
         check(ToolsPanel.closesOnPickFor(Control.KEYBOARD, false) && ToolsPanel.closesOnPickFor(Control.VIEW_ROTATE, false),

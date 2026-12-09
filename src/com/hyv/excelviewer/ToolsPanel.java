@@ -121,21 +121,29 @@ public final class ToolsPanel {
     public static final String WORD_REASON = "هذا الأمر لا يعمل مع ملف وورد، والتعديل يقتصر على النص والجداول";
 
     /**
-     * True when the app can do the control for the open file. A Word file is read only, so only closing the
-     * panel and the Home tab work for it; every other control is greyed out there, whatever the sheet rules say.
+     * True when the app can do the control for the open file. For a Word file only the controls the Word copy can take
+     * work (picture, table, blank page, page break, bold, italic, underline, alignment, full screen), plus closing and the
+     * Home tab; every other control is greyed out there, whatever the sheet rules say.
      */
     public static boolean supportedFor(Control c, boolean word) {
         if (!word) return supported(c);
-        return c == Control.CLOSE || c == Control.TAB_HOME || c == Control.WORD_PICTURE;
+        switch (c) {
+            case CLOSE: case TAB_HOME: case WORD_PICTURE: case WORD_TABLE: case WORD_BLANK_PAGE: case WORD_PAGE_BREAK:
+            case BOLD: case ITALIC: case UNDERLINE: case ALIGN_LEFT: case ALIGN_CENTER: case ALIGN_RIGHT:
+            case VIEW_FULL_SCREEN:
+                return true;
+            default:
+                return false;
+        }
     }
 
     /** The line shown for an Insert item of a Word file that is not built yet. */
     public static final String WORD_LATER = "ستأتي لاحقا";
 
-    /** True for an Insert item of a Word file that the app does not do yet (every one but the picture). */
+    /** True for an Insert item of a Word file that the app does not do yet (the picture, table and page items work). */
     public static boolean isWordLater(Control c) {
         switch (c) {
-            case WORD_TABLE: case WORD_BLANK_PAGE: case WORD_PAGE_BREAK: case WORD_TEXTBOX: case WORD_PAGE_NUMBER:
+            case WORD_TEXTBOX: case WORD_PAGE_NUMBER:
             case WORD_HEADER_FOOTER: case WORD_FOOTNOTE: case WORD_ENDNOTE: case WORD_SHAPE: case WORD_NOTES:
                 return true;
             default:

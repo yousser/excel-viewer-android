@@ -635,7 +635,8 @@ public final class AllOptionsTest {
             check("Word Insert item " + c + " is not a sheet option",
                     !ToolsPanel.supported(c) && !ToolsPanel.closesOnPick(c) ? null : "is a sheet option");
             check("Word Insert item " + c + " has the right Word-file reason",
-                    ToolsPanel.reasonFor(c, true).isEmpty() == (c == Control.WORD_PICTURE) ? null : "wrong reason");
+                    ToolsPanel.reasonFor(c, true).isEmpty() == (c == Control.WORD_PICTURE || c == Control.WORD_TABLE
+                            || c == Control.WORD_BLANK_PAGE || c == Control.WORD_PAGE_BREAK) ? null : "wrong reason");
         }
         for (Control c : Control.values()) {
             if (WORD_ONLY.contains(c)) continue;
