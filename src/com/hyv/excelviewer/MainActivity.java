@@ -175,8 +175,8 @@ public class MainActivity extends Activity implements GridView.Listener {
     private DocxEdit edit;
     /** The paragraph the member tapped last, where a picked picture goes; -1 when none is chosen. */
     private int wordCursor = -1;
-    /** Where the reader tapped or pressed in the read-only Word view; it never changes the file. */
-    private WordCursor readCursor = new WordCursor();
+    /** The text of the Word view that holds the caret or selection now; the others drop theirs. Never changes the file. */
+    private ReadText readActive;
     /** The view of each block of the read-only Word view, by block index; null for a block cut from the view. */
     private final List<View> readBlocks = new ArrayList<>();
     private View tabsBar, valueBar, checkBtn, shareBtn;
@@ -868,7 +868,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         docx = c;
         edit = ed;
         wordCursor = -1;
-        readCursor = new WordCursor();
+        readActive = null;
         docxSize = size;
         openedUri = readFrom;
         loadedSheet = -1;
@@ -907,9 +907,6 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** Largest height of a picture in the Word view, in dp. Taller pictures are scaled down to it. */
     private static final int WORD_PICTURE_MAX_DP = 1200;
 
-    /** Background of the block the reader tapped or selected in the read-only Word view. */
-    private static final int WORD_HIGHLIGHT = Color.argb(90, 255, 200, 0);
-
     /**
      * Fills the Word view in page form: the file name, then the pages as read, each block with its layout. Tapping a
      * block marks it, a long press selects it. Nothing here can be edited.
@@ -918,6 +915,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         wordText.removeAllViews();
         wordText.addView(wordTitle(name));
         readBlocks.clear();
+        readActive = null;
         int contentDp = wordContentDp(c.page);
         int cells = 0;
         boolean cut = c.truncated;
@@ -926,16 +924,12 @@ public class MainActivity extends Activity implements GridView.Listener {
         boolean[] breaks = new boolean[c.blocks.size()];
         for (int i = 0; i < c.blocks.size(); i++) {
             DocxReader.Block b = c.blocks.get(i);
-            final int at = i;
             breaks[i] = b.pageBreakBefore;
             if (stop) {
                 readBlocks.add(null);
                 continue;
             }
             LinearLayout box = wordBox();
-            box.setClickable(true);
-            box.setOnClickListener(v -> readTap(at));
-            box.setOnLongClickListener(v -> readLongPress(at));
             if (!b.isTable()) {
                 box.addView(wordParagraph(b.text, b));
                 addWordPictures(box, b.pictures, contentDp);
@@ -1053,9 +1047,9 @@ public class MainActivity extends Activity implements GridView.Listener {
                 } catch (DocxEdit.EditException e) {
                     text = "";
                 }
-                box.setClickable(true);
-                box.setOnClickListener(v -> wordParagraphOptions(block));
-                box.addView(wordParagraph(text, f));
+                ReadText pv = wordParagraph(text, f);
+                pv.setOnSecondTap(() -> wordParagraphOptions(block));
+                box.addView(pv);
                 if (f != null) addWordPictures(box, f.pictures, contentDp);
             } else {
                 try {
@@ -1134,28 +1128,10 @@ public class MainActivity extends Activity implements GridView.Listener {
         return WordLayout.columnDp(tw, contentDp, 40, cols);
     }
 
-    /** A tap on a block of the read-only view marks it and clears any selection. */
-    private void readTap(int block) {
-        readCursor.tap(block, -1, -1);
-        highlightWordBlocks();
-    }
-
-    /** A long press on a block of the read-only view selects it. */
-    private boolean readLongPress(int block) {
-        readCursor.startSelection(block);
-        highlightWordBlocks();
-        return true;
-    }
-
-    /** Shows the marked or selected blocks of the read-only view; the others have no background. */
-    private void highlightWordBlocks() {
-        for (int i = 0; i < readBlocks.size(); i++) {
-            View v = readBlocks.get(i);
-            if (v != null) {
-                boolean on = readCursor.isSelected(i) || readCursor.block() == i;
-                v.setBackgroundColor(on ? WORD_HIGHLIGHT : Color.TRANSPARENT);
-            }
-        }
+    /** A text of the Word view took the caret: the text that had it before drops its caret. */
+    private void claimRead(ReadText who) {
+        if (readActive != null && readActive != who) readActive.clearCaret();
+        readActive = who;
     }
 
     /** Shows a plain reason for a Word change that did not work. */
@@ -1302,8 +1278,8 @@ public class MainActivity extends Activity implements GridView.Listener {
     }
 
     /** A paragraph of a Word file: headings are larger and bold; bold and italic are kept as in the file. */
-    private TextView wordParagraph(String text, DocxReader.Block b) {
-        TextView t = new TextView(this);
+    private ReadText wordParagraph(String text, DocxReader.Block b) {
+        ReadText t = new ReadText(this, this::claimRead);
         String body = text == null ? "" : text;
         String marker = b == null || b.listMarker == null || b.listMarker.isEmpty() ? "" : b.listMarker + "  ";
         int heading = b == null ? 0 : b.heading;
@@ -1314,15 +1290,21 @@ public class MainActivity extends Activity implements GridView.Listener {
         boolean italic = b != null && b.italic;
         int style = bold && italic ? Typeface.BOLD_ITALIC : bold ? Typeface.BOLD : italic ? Typeface.ITALIC : Typeface.NORMAL;
         t.setTypeface(Typeface.DEFAULT, style);
-        t.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         Map<String, String> para = b == null || b.para == null ? Collections.<String, String>emptyMap() : b.para;
+        // The direction is the file's: a right-to-left paragraph starts on the right, whatever the app's language.
+        int dir = WordDirection.direction(para, b != null);
+        boolean rtl = dir == WordDirection.RTL;
+        t.setTextDirection(rtl ? View.TEXT_DIRECTION_RTL
+                : dir == WordDirection.LTR ? View.TEXT_DIRECTION_LTR : View.TEXT_DIRECTION_FIRST_STRONG);
         int align = b == null ? WordFormat.LEFT : b.align;
         if (align == WordFormat.CENTER) {
             t.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
-        } else if (align == WordFormat.RIGHT) {
-            t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_END);
+        } else if (align == WordFormat.RIGHT || align == WordFormat.LEFT) {
+            // Left and right are the sides of the screen; the reading direction does not move them.
+            t.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            t.setGravity(align == WordFormat.RIGHT ? Gravity.RIGHT : Gravity.LEFT);
         } else {
-            t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+            t.setTextAlignment(View.TEXT_ALIGNMENT_TEXT_START);
         }
         if (align == WordFormat.JUSTIFY && Build.VERSION.SDK_INT >= 26) {
             t.setJustificationMode(Layout.JUSTIFICATION_MODE_INTER_WORD);
@@ -1333,19 +1315,21 @@ public class MainActivity extends Activity implements GridView.Listener {
         int leftTw = WordFormat.twips(para, WordFormat.IND_LEFT, 0, 4000, 0);
         int rightTw = WordFormat.twips(para, WordFormat.IND_RIGHT, 0, 4000, 0);
         int firstTw = WordFormat.twips(para, WordFormat.IND_FIRST, -4000, 4000, 0);
-        int leftDp = WordLayout.twipsToDp(leftTw, 0, 240);
+        // The lead side is the start of the paragraph: left for left-to-right, right for right-to-left.
+        int leadDp = WordLayout.twipsToDp(rtl ? rightTw : leftTw, 0, 240);
+        int trailDp = WordLayout.twipsToDp(rtl ? leftTw : rightTw, 0, 240);
         int hangDp = firstTw < 0 ? WordLayout.twipsToDp(-firstTw, 0, 240) : 0;
-        int startDp = Math.max(0, leftDp - hangDp);
-        int restDp = leftDp - startDp;
+        int startDp = Math.max(0, leadDp - hangDp);
+        int restDp = leadDp - startDp;
         int firstDp = firstTw > 0 ? WordLayout.twipsToDp(firstTw, 0, 240) : 0;
-        int rightDp = WordLayout.twipsToDp(rightTw, 0, 240);
+        int[] sides = WordDirection.physical(rtl, startDp, trailDp);
 
         // Spacing before and after: the file's values, or a small gap when the file sets none.
         int beforeTw = WordFormat.twips(para, WordFormat.BEFORE, 0, 20000, -1);
         int afterTw = WordFormat.twips(para, WordFormat.AFTER, 0, 20000, -1);
         int beforeDp = beforeTw < 0 ? 6 : WordLayout.twipsToDp(beforeTw, 0, 240);
         int afterDp = afterTw < 0 ? 6 : WordLayout.twipsToDp(afterTw, 0, 240);
-        t.setPaddingRelative(dp(startDp), dp(beforeDp), dp(rightDp), dp(afterDp));
+        t.setPadding(dp(sides[0]), dp(beforeDp), dp(sides[1]), dp(afterDp));
         int lineTw = WordFormat.twips(para, WordFormat.LINE, 0, 10000, 0);
         t.setLineSpacing(0f, WordFormat.lineMultiple(lineTw, para.get(WordFormat.LINE_RULE), b == null ? 0 : b.sizeHalfPt));
         Integer shade = wordColour(para.get(WordFormat.SHADE));
@@ -1422,12 +1406,9 @@ public class MainActivity extends Activity implements GridView.Listener {
             line.setOrientation(LinearLayout.HORIZONTAL);
             for (int i = 0; i < cols; i++) {
                 final int col = i;
-                TextView cell = new TextView(this);
+                ReadText cell = new ReadText(this, this::claimRead);
                 cell.setText(i < r.size() ? r.get(i) : "");
-                if (tbl >= 0) {
-                    cell.setClickable(true);
-                    cell.setOnClickListener(v -> wordCellOptions(tbl, row, col));
-                }
+                if (tbl >= 0) cell.setOnSecondTap(() -> wordCellOptions(tbl, row, col));
                 cell.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
                 cell.setTextColor(tone(INK_TEXT));
                 cell.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
