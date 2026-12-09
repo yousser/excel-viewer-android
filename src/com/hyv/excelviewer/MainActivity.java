@@ -91,9 +91,11 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /** One screen: a top bar, sheet tabs, a value bar, the grid, and a floating bar with screen-only looks. */
 public class MainActivity extends Activity implements GridView.Listener {
@@ -136,6 +138,11 @@ public class MainActivity extends Activity implements GridView.Listener {
     private String copyName;
     /** The copy last saved in this app's folder, so a rename can change its name on disk. */
     private File lastCopy;
+    // Where the file being opened is read from: its private copy when a recent row opened it, else the file itself.
+    private Uri readFrom;
+    // A file opened as a new open (not from the recent list), and its size, until its private copy is kept or refused.
+    private Uri freshUri;
+    private long freshSize;
     private WebView printView;
     // The cell the value bar was last loaded from; its typed text is written there on move, save or open.
     private int loadedSheet = -1, loadedRow, loadedCol;
@@ -184,6 +191,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         setTheme(dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(state);
         recent = RecentList.fromStored(getSharedPreferences(RECENT_PREFS, MODE_PRIVATE).getString(RECENT_KEY, null));
+        sweepCopies();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(tone(Color.WHITE));
@@ -768,12 +776,19 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** Opens a file on a background thread. fromRecent is true when the file was tapped in the recent list. */
     private void load(final Uri uri, final boolean fromRecent) {
         if (busy) return;
-        final String fileName = displayName(uri);
+        // A recent row reads the private copy when the copy is there; the original is read only when there is none.
+        final RecentList.Entry listed = fromRecent ? findRecent(uri.toString()) : null;
+        final boolean useCopy = listed != null && copyIsThere(listed.copy);
+        final Uri source = useCopy ? Uri.fromFile(copyFile(listed.copy)) : uri;
+        final String fileName = useCopy ? listed.name : displayName(uri);
         busy = true;
         status.setText("جاري الفتح...");
         new Thread(() -> {
             try {
-                byte[] bytes = readAll(uri);
+                byte[] bytes = readAll(source);
+                readFrom = source;
+                freshUri = fromRecent ? null : uri;
+                freshSize = bytes.length;
                 if (DocxReader.isDocx(bytes) || fileName.toLowerCase(Locale.ROOT).endsWith(".docx")) {
                     openWord(uri, bytes);
                     return;
@@ -855,7 +870,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         wordCursor = -1;
         readCursor = new WordCursor();
         docxSize = size;
-        openedUri = uri;
+        openedUri = readFrom;
         loadedSheet = -1;
         copyName = null;
         lastCopy = null;
@@ -863,7 +878,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         looks.clear();
         mode.reset();
         searchRow.setVisibility(View.GONE);
-        String shown = displayName(uri);
+        String shown = displayName(openedUri);
         if (ed != null) renderWordEdit(shown); else buildWordText(c, shown);
         applyMode();
         updateReplaceRow();
@@ -1436,7 +1451,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         edit = null;
         loadedSheet = -1;
         wb = w;
-        openedUri = uri;
+        openedUri = readFrom;
         history.clear();
         looks.clear();
         mode.reset();
@@ -1448,7 +1463,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         selectSheet(0);
         copyName = null;
         lastCopy = null;
-        String shown = displayName(uri);
+        String shown = displayName(openedUri);
         recordRecent(uri, shown);
         useGridWeight();
         showScreen();
@@ -1808,6 +1823,8 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** The file's own name from the provider; the last part of its address when the provider has none. */
     private String displayName(Uri uri) {
+        String owner = copyOwnerName(uri);
+        if (owner != null) return owner;
         try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (c != null && c.moveToFirst()) {
                 String n = c.getString(0);
@@ -1820,13 +1837,140 @@ public class MainActivity extends Activity implements GridView.Listener {
         return p == null ? "" : p;
     }
 
-    /** Puts the opened file at the top of the recent list and saves the list. */
+    /**
+     * Puts the opened file at the top of the recent list and saves the list. A file opened as a new open gets a private
+     * copy, unless it already has one: the oldest copies make room when needed, and the copy is written in the background
+     * and listed only once it is whole. Copies of files that left the list are deleted.
+     */
     private void recordRecent(Uri uri, String name) {
         List<RecentList.Entry> before = recent.all();
-        recent.opened(uri.toString(), name, RecentList.folderOf(uri.getLastPathSegment()));
-        // A file pushed off the full list no longer needs its lasting read access.
-        for (String gone : RecentAccess.dropped(before, recent.all())) releaseAccess(gone);
+        String key = uri.toString();
+        String folder = RecentList.folderOf(uri.getLastPathSegment());
+        boolean fresh = uri.equals(freshUri);
+        long size = freshSize;
+        freshUri = null;
+        String newCopy = null;
+        boolean tooBig = false;
+        if (fresh && !copyIsThere(recent.copyOf(key))) {
+            RecentCopies.Plan p = RecentCopies.plan(recent.all(), key, copySizes(recent.all()), size, RecentCopies.LIMIT_BYTES);
+            if (p.keep) {
+                for (String clear : p.clearUris) recent.setCopy(clear, "");
+                newCopy = RecentCopies.newName(UUID.randomUUID().toString(), name);
+            } else {
+                tooBig = true;
+            }
+            recent.opened(key, name, folder, "");
+        } else {
+            recent.opened(key, name, folder);
+        }
+        // A file pushed off the full list, removed, picked again or cleared no longer needs its read access, and its copy goes.
+        List<String> gone = RecentCopies.obsolete(before, recent.all());
+        for (String g : RecentAccess.dropped(before, recent.all())) releaseAccess(g);
         saveRecent();
+        deleteCopies(gone);
+        if (tooBig) Toast.makeText(this, RecentCopies.TOO_BIG_NOTE, Toast.LENGTH_LONG).show();
+        if (newCopy != null) writeCopy(uri, key, newCopy);
+    }
+
+    /** The folder that holds the private copies, inside the app's private files folder. */
+    private File copiesDir() {
+        return new File(getFilesDir(), RecentCopies.FOLDER);
+    }
+
+    private File copyFile(String name) {
+        return new File(copiesDir(), name);
+    }
+
+    /** True when the listed copy name is one the app makes and its file is there. */
+    private boolean copyIsThere(String name) {
+        return RecentCopies.isSafeName(name) && copyFile(name).isFile();
+    }
+
+    /** The bytes of each listed copy that is there, by its name. */
+    private Map<String, Long> copySizes(List<RecentList.Entry> list) {
+        Map<String, Long> sizes = new HashMap<>();
+        for (RecentList.Entry e : list) {
+            if (copyIsThere(e.copy)) sizes.put(e.copy, copyFile(e.copy).length());
+        }
+        return sizes;
+    }
+
+    /**
+     * For the address of a private copy: the name of the listed file it copies, so the title and the save names read
+     * as the member's file. Null for any other address.
+     */
+    private String copyOwnerName(Uri uri) {
+        if (!"file".equals(uri.getScheme()) || uri.getPath() == null) return null;
+        File f = new File(uri.getPath());
+        if (!copiesDir().equals(f.getParentFile())) return null;
+        for (RecentList.Entry e : recent.all()) {
+            if (f.getName().equals(e.copy)) return e.name;
+        }
+        return f.getName();
+    }
+
+    /** Copies a newly opened file into the private folder on a background thread. The copy is listed only when it is whole. */
+    private void writeCopy(final Uri source, final String key, final String copy) {
+        new Thread(() -> {
+            File f = copyFile(copy);
+            boolean wrote = false;
+            copiesDir().mkdirs();
+            try (InputStream in = getContentResolver().openInputStream(source);
+                 OutputStream out = new FileOutputStream(f)) {
+                if (in == null) throw new IOException("no stream");
+                byte[] buf = new byte[65536];
+                long total = 0;
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    total += n;
+                    if (total > MAX_FILE_BYTES) throw new IOException("file too big");
+                    out.write(buf, 0, n);
+                }
+                wrote = true;
+            } catch (IOException | RuntimeException ex) {
+                wrote = false;
+            }
+            final boolean done = wrote;
+            ui.post(() -> {
+                if (done && recent.setCopy(key, copy)) {
+                    saveRecent();
+                    return;
+                }
+                // The copy failed, or the file left the list while it was written: the partial copy goes.
+                deleteCopies(Collections.singletonList(copy));
+                if (!done && findRecent(key) != null) Toast.makeText(this, RecentCopies.WRITE_FAILED_NOTE, Toast.LENGTH_LONG).show();
+            });
+        }).start();
+    }
+
+    /** Deletes copy files in the background. Only names the app makes are touched. */
+    private void deleteCopies(final List<String> names) {
+        if (names.isEmpty()) return;
+        new Thread(() -> removeCopyFiles(names)).start();
+    }
+
+    private void removeCopyFiles(List<String> names) {
+        for (String n : names) {
+            if (RecentCopies.isSafeName(n)) copyFile(n).delete();
+        }
+    }
+
+    /**
+     * Deletes copy files that no listed entry refers to. Files written in the last minute are left alone, since a copy
+     * may still be being written.
+     */
+    private void sweepCopies() {
+        final List<RecentList.Entry> listed = recent.all();
+        new Thread(() -> {
+            File[] files = copiesDir().listFiles();
+            if (files == null) return;
+            long now = System.currentTimeMillis();
+            List<String> names = new ArrayList<>();
+            for (File f : files) {
+                if (now - f.lastModified() > 60_000) names.add(f.getName());
+            }
+            removeCopyFiles(RecentCopies.unreferenced(names, listed));
+        }).start();
     }
 
     private void saveRecent() {
@@ -2084,9 +2228,13 @@ public class MainActivity extends Activity implements GridView.Listener {
      */
     private void replaceRecent(String oldUri, Uri picked) {
         String pickedText = picked.toString();
+        List<RecentList.Entry> before = recent.all();
         if (!recent.relink(oldUri, pickedText, displayName(picked), RecentList.folderOf(picked.getLastPathSegment()))) return;
+        // The picked file gets a new private copy when it is opened, so the copy it had goes.
+        recent.setCopy(pickedText, "");
         saveRecent();
         if (!oldUri.equals(pickedText)) releaseAccess(oldUri);
+        deleteCopies(RecentCopies.obsolete(before, recent.all()));
     }
 
     /** Shares the original file, read-only, after checking that it can still be read. */
@@ -2149,9 +2297,11 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** Takes one file off the recent list only. The file itself is not touched. */
     private void removeRecent(RecentList.Entry e) {
+        List<RecentList.Entry> before = recent.all();
         recent.remove(e.uri);
         releaseAccess(e.uri);
         saveRecent();
+        deleteCopies(RecentCopies.obsolete(before, recent.all()));
         refreshStart();
         Toast.makeText(this, "أزلناه من الملفات الأخيرة، والملف نفسه لم يتغير", Toast.LENGTH_SHORT).show();
     }
