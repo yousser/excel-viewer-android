@@ -15,6 +15,7 @@ import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.widget.OverScroller;
 
 import com.hyv.excelviewer.xlsx.CellFormat;
@@ -44,6 +45,10 @@ public class GridView extends View {
         void onRangeChanged(boolean on, int anchorRow, int anchorCol);
         /** The fill handle was released: sel is the selected rectangle {r1, c1, r2, c2}; the rows below it fill down to targetRow. */
         void onFillDown(int[] sel, int targetRow);
+        /** True when the sheet's protection stops its width (rows false) or its height (rows true) from changing. */
+        boolean sizeLocked(boolean rows);
+        /** A border drag was refused because the sheet is protected. */
+        void onSizeRefused();
     }
 
     private static final int GRID_COLOR = 0xFFD9D9D9;
@@ -56,7 +61,7 @@ public class GridView extends View {
     private static final int MARK_TINT = 0x66F9A825;
     private static final int RANGE_TINT = 0x331A73E8;
     private static final int FILL_TINT = 0x221A73E8;
-    private static final int MODE_NONE = 0, MODE_SELECT = 1, MODE_FILL = 2;
+    private static final int MODE_NONE = 0, MODE_SELECT = 1, MODE_FILL = 2, MODE_RESIZE = 3, MODE_HOLD = 4;
     // The drag or heading range: anchor corner plus the active cell (selRow, selCol) as the other corner.
     private boolean gestureOn;
     private int anchorR = -1, anchorC = -1;
@@ -64,6 +69,13 @@ public class GridView extends View {
     private int mode = MODE_NONE;
     // The row the fill handle reached (-1 when the fill would add nothing).
     private int fillTarget = -1;
+    // A header border under the touch that began there (borderCol or borderRow, -1 when none). It becomes a drag only
+    // once the finger moves past the touch slop along the border's axis; a touch that stays still is a tap.
+    private int borderCol = -1, borderRow = -1;
+    private float borderDownX, borderDownY, borderStartPx, borderStartValue;
+    // Screen-only column widths (characters) and row heights (points) set by dragging or the menu. Cleared with the sheet.
+    private final Map<Integer, Double> shownCols = new HashMap<>(), shownRows = new HashMap<>();
+    private final float touchSlop;
 
     private final float density;
     // The pinch zoom as a multiple of the normal size (kept within GridZoom.MIN and MAX); zoom is the pixel scale.
@@ -120,6 +132,7 @@ public class GridView extends View {
     public GridView(Context ctx) {
         super(ctx);
         density = ctx.getResources().getDisplayMetrics().density;
+        touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
         zoom = density * 0.9f * userZoom;
         fullHeaderW = 40 * density;
         fullHeaderH = 24 * density;
@@ -236,6 +249,10 @@ public class GridView extends View {
         fillTarget = -1;
         this.wb = wb;
         this.sheet = sh;
+        shownCols.clear();
+        shownRows.clear();
+        borderCol = -1;
+        borderRow = -1;
         filterCol = -1;
         filterValue = null;
         pickR1 = -1;
@@ -420,8 +437,7 @@ public class GridView extends View {
         float[] natural = new float[cols];
         float naturalW = 0;
         for (int c = 0; c < cols; c++) {
-            Double w = sheet.colWidths.get(c);
-            double chars = w != null ? w : sheet.defaultColWidth;
+            double chars = colChars(c);
             colHidden[c] = sheet.isColHidden(c);
             natural[c] = colHidden[c] ? 0 : (float) (Workbook.columnPixels(chars) * zoom);
             if (c <= maxC) naturalW += natural[c];
@@ -441,8 +457,7 @@ public class GridView extends View {
         boolean[] byFilter = filterCol >= 0 ? ColumnFilter.hiddenRows(wb, sheet, filterCol, filterValue, rows) : null;
         float y = 0;
         for (int r = 0; r < rows; r++) {
-            Double h = sheet.rowHeights.get(r);
-            double pt = h != null ? h : sheet.defaultRowHeight;
+            double pt = rowPoints(r);
             rowHidden[r] = sheet.isRowHidden(r) || (byFilter != null && byFilter[r]);
             rowH[r] = rowHidden[r] ? 0 : (float) (pt * 4.0 / 3.0 * zoom);
             rowY[r] = y;
@@ -566,6 +581,7 @@ public class GridView extends View {
             mode = MODE_NONE;
             fillTarget = -1;
             pinched = false;
+            clearBorder();
             if (onHandle(e.getX(), e.getY())) {
                 mode = MODE_FILL;
                 scroller.forceFinished(true);
@@ -573,24 +589,210 @@ public class GridView extends View {
                 invalidate();
                 return true;
             }
+            findBorder(e.getX(), e.getY());
         }
         // Two fingers zoom. From the second finger on, this touch is not a scroll, tap, selection or fill.
         if (e.getPointerCount() > 1 && !pinched) {
             pinched = true;
             mode = MODE_NONE;
-            MotionEvent cancel = MotionEvent.obtain(e);
-            cancel.setAction(MotionEvent.ACTION_CANCEL);
-            gestures.onTouchEvent(cancel);
-            cancel.recycle();
+            clearBorder();
+            cancelGestures(e);
         }
         if (pinched) {
             if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) pinched = false;
             return true;
         }
+        // A refused border drag ignores the rest of its touch.
+        if (mode == MODE_HOLD) {
+            if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) mode = MODE_NONE;
+            return true;
+        }
+        if (mode == MODE_RESIZE) return resizeTouch(e);
+        if (e.getActionMasked() != MotionEvent.ACTION_DOWN && (borderCol >= 0 || borderRow >= 0)) {
+            if (borderTouch(e)) return true;
+        }
         // While a range is being dragged or the fill handle is held, the touch is not a scroll or a tap.
         if (mode == MODE_FILL) return fillTouch(e);
         if (mode == MODE_SELECT) return selectTouch(e);
         gestures.onTouchEvent(e);
+        return true;
+    }
+
+    /** Cancels the gesture detector's view of this touch, so it cannot scroll or tap on what is now a border drag. */
+    private void cancelGestures(MotionEvent e) {
+        MotionEvent cancel = MotionEvent.obtain(e);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        gestures.onTouchEvent(cancel);
+        cancel.recycle();
+    }
+
+    private void clearBorder() {
+        borderCol = -1;
+        borderRow = -1;
+    }
+
+    /** Width in characters of a column as shown: the size set on screen, else the file's, else the default. */
+    private double colChars(int c) {
+        Double w = shownCols.get(c);
+        if (w == null) w = sheet.colWidths.get(c);
+        return w != null ? w : sheet.defaultColWidth;
+    }
+
+    /** Height in points of a row as shown: the size set on screen, else the file's, else the default. */
+    private double rowPoints(int r) {
+        Double h = shownRows.get(r);
+        if (h == null) h = sheet.rowHeights.get(r);
+        return h != null ? h : sheet.defaultRowHeight;
+    }
+
+    /** Screen x of a column's trailing border: its right edge, or its left edge on a right-to-left sheet. */
+    private float colBorder(int c) {
+        float sx = frozenW() > 0 && c == 0 ? 0 : scrollX;
+        return sheetRtl() ? getWidth() - headerW + sx - colX[c + 1] : headerW + colX[c + 1] - sx;
+    }
+
+    /** Screen y of a row's bottom border. */
+    private float rowBorder(int r) {
+        float sy = frozenH() > 0 && r == 0 ? 0 : scrollY;
+        return headerH + rowY[r + 1] - sy;
+    }
+
+    /** Finds the nearest header border within the touch zone of a touch that began on a header strip. */
+    private void findBorder(float x, float y) {
+        clearBorder();
+        if (sheet == null || colX == null || rowY == null) return;
+        float half = Resize.halfTouchPx(density);
+        boolean rtl = sheetRtl();
+        boolean inRowStrip = headerW > 0 && (rtl ? x > getWidth() - headerW : x < headerW);
+        if (inRowStrip && y >= headerH) {
+            float sy = frozenH() > 0 && y < headerH + frozenH() ? 0 : scrollY;
+            int near = clamp(rowAt(y - headerH + sy), 0, rows - 1);
+            float best = Float.MAX_VALUE;
+            for (int r = Math.max(0, near - 3); r <= Math.min(rows - 1, near + 3); r++) {
+                if (rowHidden[r]) continue;
+                float b = rowBorder(r);
+                if (Resize.nearBorder(y, b, half) && Math.abs(y - b) < best) {
+                    best = Math.abs(y - b);
+                    borderRow = r;
+                }
+            }
+        } else if (headerH > 0 && y < headerH && !inRowStrip) {
+            boolean inFrozenCol = frozenW() > 0 && (rtl ? x > getWidth() - headerW - frozenW() : x < headerW + frozenW());
+            float sx = inFrozenCol ? 0 : scrollX;
+            float cx = rtl ? getWidth() - headerW + sx - x : x - headerW + sx;
+            int near = clamp(colAt(cx), 0, cols - 1);
+            float best = Float.MAX_VALUE;
+            for (int c = Math.max(0, near - 3); c <= Math.min(cols - 1, near + 3); c++) {
+                if (colHidden[c]) continue;
+                float b = colBorder(c);
+                if (Resize.nearBorder(x, b, half) && Math.abs(x - b) < best) {
+                    best = Math.abs(x - b);
+                    borderCol = c;
+                }
+            }
+        }
+    }
+
+    /**
+     * A touch that began on a border stays a tap until the finger moves past the touch slop along the border's axis.
+     * Returns true when this event is taken here, false when it goes on to the normal tap and scroll handling.
+     */
+    private boolean borderTouch(MotionEvent e) {
+        boolean isRow = borderRow >= 0;
+        if (e.getActionMasked() != MotionEvent.ACTION_MOVE) {
+            clearBorder();
+            return false;
+        }
+        float along = isRow ? e.getY() - borderDownY : e.getX() - borderDownX;
+        float across = isRow ? e.getX() - borderDownX : e.getY() - borderDownY;
+        if (!Resize.dragStarted(along, touchSlop)) {
+            // A move across the strip is a scroll, not a drag of the border.
+            if (Math.abs(across) > touchSlop) {
+                clearBorder();
+                return false;
+            }
+            return true;
+        }
+        if (listener != null && listener.sizeLocked(isRow)) {
+            cancelGestures(e);
+            clearBorder();
+            mode = MODE_HOLD;
+            listener.onSizeRefused();
+            return true;
+        }
+        float startPx = isRow ? rowH[borderRow] : colW[borderCol];
+        float startValue = isRow ? (float) rowPoints(borderRow) : (float) colChars(borderCol);
+        if (!(startPx > 0) || !(startValue > 0)) {
+            clearBorder();
+            return false;
+        }
+        // The border follows the finger from the point where the drag was recognised, so there is no jump.
+        borderDownX = e.getX();
+        borderDownY = e.getY();
+        borderStartPx = startPx;
+        borderStartValue = startValue;
+        mode = MODE_RESIZE;
+        cancelGestures(e);
+        askParentKeepTouch();
+        return resizeTouch(e);
+    }
+
+    /** Drags a border: the size follows the finger within the limits. Screen only; the file is not changed. */
+    private boolean resizeTouch(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_MOVE:
+                if (borderRow >= 0) {
+                    float d = e.getY() - borderDownY;
+                    shownRows.put(borderRow, Resize.dragged(borderStartValue, borderStartPx, borderStartPx + d, Resize.MAX_POINTS));
+                } else {
+                    // On a right-to-left sheet the column's edge is on the left, so dragging left widens it.
+                    float d = sheetRtl() ? borderDownX - e.getX() : e.getX() - borderDownX;
+                    shownCols.put(borderCol, Resize.dragged(borderStartValue, borderStartPx, borderStartPx + d, Resize.MAX_CHARS));
+                }
+                relayout();
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                mode = MODE_NONE;
+                clearBorder();
+                invalidate();
+                break;
+            default:
+                break;
+        }
+        return true;
+    }
+
+    /** Lays the sheet out again after a size changed on screen, and redraws. */
+    private void relayout() {
+        layout();
+        cache.clear();
+        clampScroll();
+        invalidate();
+    }
+
+    /**
+     * Makes the selected column wider or narrower (dir above 0 or below 0), or the selected row taller or shorter,
+     * by one fixed step on the screen. False when the line is hidden or already at its limit. The file is not changed.
+     */
+    public boolean stepSize(boolean column, int dir) {
+        if (sheet == null || colW == null || rowH == null || colHidden == null || rowHidden == null) return false;
+        if (column) {
+            int c = selCol;
+            if (colHidden[c]) return false;
+            double v = colChars(c);
+            double next = Resize.stepped(v, dir, Resize.STEP_CHARS, Resize.MAX_CHARS, v > 0 ? colW[c] / v : 0);
+            if (next == v) return false;
+            shownCols.put(c, next);
+        } else {
+            int r = selRow;
+            if (rowHidden[r]) return false;
+            double v = rowPoints(r);
+            double next = Resize.stepped(v, dir, Resize.STEP_POINTS, Resize.MAX_POINTS, v > 0 ? rowH[r] / v : 0);
+            if (next == v) return false;
+            shownRows.put(r, next);
+        }
+        relayout();
         return true;
     }
 

@@ -63,6 +63,11 @@ public final class SheetRules {
         return !(v.group(1).equals("0") || v.group(1).equals("false"));
     }
 
+    /** True when the sheet's protection stops column widths (rows false) or row heights (rows true) from changing. */
+    public static boolean sizeLocked(Workbook.Sheet sh, boolean rows) {
+        return sh != null && locksSize(sh.xml, rows);
+    }
+
     /**
      * Protects the sheet (no password) or takes the protection off. A sheet protected with a password is left as it
      * is, as the member cannot prove the password here.
