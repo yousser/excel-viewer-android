@@ -14,8 +14,9 @@ import android.widget.TextView;
 
 /**
  * A paragraph or cell of the Word preview that takes touches for the caret and the selection. A tap places the
- * caret at the spot, a second tap on the same word opens the options (when given), a long press selects the word,
- * and a drag moves the end of the selection or one of its handles. Nothing is written: the text is only shown.
+ * caret at the spot, a long press selects the word, and a drag moves the end of the selection or one of its handles.
+ * A tap never opens a dialog or a menu; the edit buttons of the Word bar act on the place last taken.
+ * Nothing is written: the text is only shown.
  */
 public final class ReadText extends TextView {
     /** Told when this text takes the caret, so the one shown before can drop its caret. */
@@ -40,7 +41,7 @@ public final class ReadText extends TextView {
     private final int slop;
     private final int longPressMs;
     private final Claim claim;
-    private Runnable secondTap;
+    private Runnable onTake;
 
     private int downX;
     private int downY;
@@ -76,9 +77,9 @@ public final class ReadText extends TextView {
         setLongClickable(false);
     }
 
-    /** Runs when the caret is tapped again on the same word. Used to open the options of an editable copy. */
-    public void setOnSecondTap(Runnable r) {
-        secondTap = r;
+    /** Runs when this text takes the caret or a selection, so the Word bar knows which paragraph or cell is chosen. */
+    public void setOnTake(Runnable r) {
+        onTake = r;
     }
 
     /** Drops the caret and selection shown here. */
@@ -89,6 +90,7 @@ public final class ReadText extends TextView {
 
     private void takeCaret() {
         if (claim != null) claim.claim(this);
+        if (onTake != null) onTake.run();
         invalidate();
     }
 
@@ -171,13 +173,8 @@ public final class ReadText extends TextView {
             case MotionEvent.ACTION_UP: {
                 removeCallbacks(longPress);
                 if (drag == DRAG_NONE && !moved && !longFired) {
-                    String s = getText().toString();
-                    boolean again = caret.hasCaret() && !caret.hasSelection()
-                            && WordText.wordStart(s, caret.caret()) == WordText.wordStart(s, downOffset)
-                            && WordText.wordEnd(s, caret.caret()) == WordText.wordEnd(s, downOffset);
-                    caret.tap(downOffset, s.length());
+                    caret.tap(downOffset, textLength());
                     takeCaret();
-                    if (again && secondTap != null) secondTap.run();
                 }
                 finishDrag();
                 return true;

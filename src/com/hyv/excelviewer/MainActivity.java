@@ -173,8 +173,10 @@ public class MainActivity extends Activity implements GridView.Listener {
     private LinearLayout wordText, wordRow;
     /** The editable copy of the open Word file; null when the file is shown read only. */
     private DocxEdit edit;
-    /** The paragraph the member tapped last, where a picked picture goes; -1 when none is chosen. */
-    private int wordCursor = -1;
+    /** The paragraph or cell the cursor is in last, where the Word bar's edit buttons and a picked picture go. Never changes the file by itself. */
+    private final WordCursor wordTarget = new WordCursor();
+    /** The three edit buttons of the Word bar, in WordBar.Action order. */
+    private final TextView[] wordEditBtns = new TextView[WordBar.Action.values().length];
     /** The text of the Word view that holds the caret or selection now; the others drop theirs. Never changes the file. */
     private ReadText readActive;
     /** The view of each block of the read-only Word view, by block index; null for a block cut from the view. */
@@ -375,6 +377,12 @@ public class MainActivity extends Activity implements GridView.Listener {
         wordRow.setGravity(Gravity.CENTER_VERTICAL);
         wordRow.setVisibility(View.GONE);
         addShare(wordRow, barItem("حفظ نسخة", iconFor(MenuRows.Action.EXPORT_COPY), tone(INK_TEXT), v -> exportFile()));
+        // Editable copy only: edit, add after or delete the chosen paragraph or cell. Faded until the cursor is in one.
+        for (WordBar.Action a : WordBar.Action.values()) {
+            TextView b = barItem(WordBar.label(a, false), wordBarIcon(a), tone(INK_TEXT), v -> wordAction(a));
+            wordEditBtns[a.ordinal()] = b;
+            addShare(wordRow, b);
+        }
         addShare(wordRow, viewItem(BarButtons.Item.TOOLS));
         items.addView(wordRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
@@ -867,7 +875,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         wb = null;
         docx = c;
         edit = ed;
-        wordCursor = -1;
+        wordTarget.tap(-1, -1, -1);
         readActive = null;
         docxSize = size;
         openedUri = readFrom;
@@ -1023,7 +1031,9 @@ public class MainActivity extends Activity implements GridView.Listener {
     private void renderWordEdit(String name) {
         wordText.removeAllViews();
         wordText.addView(wordTitle(name));
+        readActive = null;
         if (edit == null) return;
+        keepTargetInFile();
         int n = edit.blockCount();
         DocxReader.Page page = docx == null ? DocxReader.Page.standard() : docx.page;
         int contentDp = wordContentDp(page);
@@ -1048,7 +1058,7 @@ public class MainActivity extends Activity implements GridView.Listener {
                     text = "";
                 }
                 ReadText pv = wordParagraph(text, f);
-                pv.setOnSecondTap(() -> wordParagraphOptions(block));
+                pv.setOnTake(() -> pickBlock(block, -1, -1));
                 box.addView(pv);
                 if (f != null) addWordPictures(box, f.pictures, contentDp);
             } else {
@@ -1148,6 +1158,14 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** Opens the system picker for PNG or JPEG pictures. The picker needs no permission of this app. */
     private void pickWordPicture() {
         if (edit == null) return;
+        if (!WordBar.hasTarget(wordTarget)) {
+            Toast.makeText(this, WordBar.PICK_FIRST, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (WordBar.isCell(wordTarget)) {
+            Toast.makeText(this, "الصورة توضع في فقرة، اضغط على فقرة أولا", Toast.LENGTH_LONG).show();
+            return;
+        }
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("image/*");
@@ -1157,7 +1175,7 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** Reads the picked picture on a background thread, then puts it into the copy at the paragraph last tapped. */
     private void pictureChosen(final Uri picked) {
-        final int at = wordCursor;
+        final int at = wordTarget.block();
         new Thread(() -> {
             byte[] img = null;
             String err = null;
@@ -1176,7 +1194,7 @@ public class MainActivity extends Activity implements GridView.Listener {
                     return;
                 }
                 try {
-                    wordCursor = edit.insertPicture(at, data);
+                    wordTarget.tap(edit.insertPicture(at, data), -1, -1);
                     wordChanged();
                 } catch (DocxEdit.EditException e) {
                     showWordError(e.getMessage());
@@ -1202,53 +1220,77 @@ public class MainActivity extends Activity implements GridView.Listener {
         }
     }
 
-    /** The options for a paragraph: edit its text, add a paragraph after it, or delete it. */
-    private void wordParagraphOptions(final int block) {
-        wordCursor = block;
-        new AlertDialog.Builder(this)
-                .setItems(new String[]{"تعديل النص", "إضافة فقرة بعد", "حذف الفقرة"}, (d, which) -> {
-                    try {
-                        if (which == 0) {
-                            wordTextDialog("تعديل الفقرة", edit.paragraphText(block), text -> edit.setParagraphText(block, text));
-                        } else if (which == 1) {
-                            edit.addParagraphAfter(block);
-                            wordChanged();
-                        } else {
-                            edit.deleteParagraph(block);
-                            wordCursor = -1;
-                            wordChanged();
-                        }
-                    } catch (DocxEdit.EditException e) {
-                        showWordError(e.getMessage());
-                    }
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
+    /** A paragraph or cell took the caret or a selection: the Word bar's edit buttons act on it from now on. Never changes the file. */
+    private void pickBlock(int block, int row, int col) {
+        wordTarget.tap(block, row, col);
+        updateWordBar();
     }
 
-    /** The options for a table cell: edit its text, or add or delete the row it is in. */
-    private void wordCellOptions(final int tbl, final int row, final int col) {
-        new AlertDialog.Builder(this)
-                .setItems(new String[]{"تعديل النص", "إضافة صف بعد هذا الصف", "حذف هذا الصف"}, (d, which) -> {
-                    try {
-                        if (which == 0) {
-                            String cur = edit.tableRows(tbl).get(row).get(col);
-                            wordTextDialog("تعديل الخلية", cur, text -> edit.setCellText(tbl, row, col, text));
-                        } else if (which == 1) {
-                            edit.addRowAfter(tbl, row);
-                            wordChanged();
-                        } else {
-                            edit.deleteRow(tbl, row);
-                            wordChanged();
-                        }
-                    } catch (DocxEdit.EditException e) {
-                        showWordError(e.getMessage());
-                    } catch (IndexOutOfBoundsException e) {
-                        showWordError("لا يمكن تعديل هذه الخلية هنا.");
+    /** Drops the chosen block when the copy no longer has it, for example after its paragraph or row was deleted. */
+    private void keepTargetInFile() {
+        if (edit != null) wordTarget.keepWithin(edit.blockCount());
+    }
+
+    /** The Word bar's edit buttons: shown only for the editable copy, faded until a paragraph or cell is chosen. */
+    private void updateWordBar() {
+        boolean has = WordBar.hasTarget(wordTarget);
+        boolean cell = WordBar.isCell(wordTarget);
+        for (WordBar.Action a : WordBar.Action.values()) {
+            TextView b = wordEditBtns[a.ordinal()];
+            if (b == null) continue;
+            b.setText(WordBar.label(a, cell));
+            b.setAlpha(WordBar.alpha(has));
+            b.setVisibility(edit == null ? View.GONE : View.VISIBLE);
+        }
+    }
+
+    /** The icon of an edit button. The same icon serves a paragraph and a table cell. */
+    private int wordBarIcon(WordBar.Action a) {
+        switch (a) {
+            case EDIT: return R.drawable.tb_pencil;
+            case ADD_AFTER: return R.drawable.tb_square_plus;
+            default: return R.drawable.tb_row_remove;
+        }
+    }
+
+    /** An edit button of the Word bar: acts on the paragraph or cell last taken, and asks for a pick when there is none. */
+    private void wordAction(WordBar.Action a) {
+        if (edit == null) return;
+        if (!WordBar.hasTarget(wordTarget)) {
+            Toast.makeText(this, WordBar.PICK_FIRST, Toast.LENGTH_LONG).show();
+            return;
+        }
+        final int block = wordTarget.block();
+        final int row = wordTarget.row();
+        final int col = wordTarget.col();
+        final boolean cell = WordBar.isCell(wordTarget);
+        try {
+            switch (a) {
+                case EDIT:
+                    if (cell) {
+                        String cur = edit.tableRows(block).get(row).get(col);
+                        wordTextDialog("تعديل الخلية", cur, text -> edit.setCellText(block, row, col, text));
+                    } else {
+                        wordTextDialog("تعديل الفقرة", edit.paragraphText(block), text -> edit.setParagraphText(block, text));
                     }
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
+                    break;
+                case ADD_AFTER:
+                    if (cell) edit.addRowAfter(block, row); else edit.addParagraphAfter(block);
+                    wordChanged();
+                    break;
+                case DELETE:
+                    if (cell) edit.deleteRow(block, row); else edit.deleteParagraph(block);
+                    wordTarget.tap(-1, -1, -1);
+                    wordChanged();
+                    break;
+                default:
+                    break;
+            }
+        } catch (DocxEdit.EditException e) {
+            showWordError(e.getMessage());
+        } catch (IndexOutOfBoundsException e) {
+            showWordError("لا يمكن تعديل هذه الخلية هنا.");
+        }
     }
 
     /** Receives the typed text of a dialog; may refuse it. */
@@ -1408,7 +1450,7 @@ public class MainActivity extends Activity implements GridView.Listener {
                 final int col = i;
                 ReadText cell = new ReadText(this, this::claimRead);
                 cell.setText(i < r.size() ? r.get(i) : "");
-                if (tbl >= 0) cell.setOnSecondTap(() -> wordCellOptions(tbl, row, col));
+                if (tbl >= 0) cell.setOnTake(() -> pickBlock(tbl, row, col));
                 cell.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
                 cell.setTextColor(tone(INK_TEXT));
                 cell.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
@@ -1461,6 +1503,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         editRow.setVisibility(editing && !word ? View.VISIBLE : View.GONE);
         viewRow.setVisibility(editing || word ? View.GONE : View.VISIBLE);
         wordRow.setVisibility(word ? View.VISIBLE : View.GONE);
+        updateWordBar();
         valueBox.setFocusable(editing);
         valueBox.setFocusableInTouchMode(editing);
         valueBox.setCursorVisible(editing);
