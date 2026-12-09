@@ -332,6 +332,249 @@ public final class DocxEdit {
         rebuildBlocks();
     }
 
+    // ---- Pictures ----------------------------------------------------------------------------------------
+
+    public static final long MAX_PICTURE_BYTES = 10L * 1024 * 1024;
+    public static final String MSG_PICTURE_BIG = "هذه الصورة أكبر من 10 ميغابايت، اختر صورة أصغر.";
+    public static final String MSG_PICTURE_TYPE = "نوع هذه الصورة غير مدعوم، المدعوم صور PNG وJPEG فقط.";
+    public static final String MSG_PICTURE_BROKEN = "تعذر قراءة هذه الصورة، اختر صورة أخرى.";
+
+    /** A picture is never wider than 6 inches on the page; 914400 EMU make an inch, 9525 EMU a pixel at 96 dpi. */
+    static final long MAX_PICTURE_EMU = 6L * 914400L;
+    private static final long EMU_PER_PIXEL = 9525L;
+    private static final String REL_PART = "word/_rels/document.xml.rels";
+    private static final String TYPES_PART = "[Content_Types].xml";
+    private static final String REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships";
+    private static final String TYPES_NS = "http://schemas.openxmlformats.org/package/2006/content-types";
+    private static final String IMAGE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
+    private static final String WP_NS = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
+    private static final String A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    private static final String PIC_NS = "http://schemas.openxmlformats.org/drawingml/2006/picture";
+    private static final String R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    /** The picture type as a file extension: "png" or "jpeg", or null for any other bytes. */
+    public static String pictureExtension(byte[] img) {
+        if (img == null || img.length < 8) return null;
+        if ((img[0] & 0xFF) == 0x89 && img[1] == 'P' && img[2] == 'N' && img[3] == 'G') return "png";
+        if ((img[0] & 0xFF) == 0xFF && (img[1] & 0xFF) == 0xD8 && (img[2] & 0xFF) == 0xFF) return "jpeg";
+        return null;
+    }
+
+    /** Width and height in pixels, read from the picture header only; null when they cannot be read. */
+    static int[] pictureSize(byte[] img) {
+        String ext = pictureExtension(img);
+        if ("png".equals(ext)) {
+            if (img.length < 24 || img[12] != 'I' || img[13] != 'H' || img[14] != 'D' || img[15] != 'R') return null;
+            long w = u32(img, 16), h = u32(img, 20);
+            return w > 0 && h > 0 ? new int[] {(int) w, (int) h} : null;
+        }
+        if ("jpeg".equals(ext)) {
+            int p = 2;
+            while (p + 9 < img.length) {
+                if ((img[p] & 0xFF) != 0xFF) return null;
+                int marker = img[p + 1] & 0xFF;
+                if (marker == 0xFF) {
+                    p++;
+                    continue;
+                }
+                if (marker == 0xD8 || marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
+                    p += 2;
+                    continue;
+                }
+                int len = ((img[p + 2] & 0xFF) << 8) | (img[p + 3] & 0xFF);
+                if (marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC) {
+                    int h = ((img[p + 5] & 0xFF) << 8) | (img[p + 6] & 0xFF);
+                    int w = ((img[p + 7] & 0xFF) << 8) | (img[p + 8] & 0xFF);
+                    return w > 0 && h > 0 ? new int[] {w, h} : null;
+                }
+                if (len < 2) return null;
+                p += 2 + len;
+            }
+        }
+        return null;
+    }
+
+    private static long u32(byte[] b, int o) {
+        return ((long) (b[o] & 0xFF) << 24) | ((b[o + 1] & 0xFF) << 16) | ((b[o + 2] & 0xFF) << 8) | (b[o + 3] & 0xFF);
+    }
+
+    /**
+     * Puts a PNG or JPEG picture into the copy. A paragraph block gets the picture at its end. Another block (a table)
+     * gets a new paragraph after it; no block (none selected) gets a new paragraph at the end of the document.
+     * The picture is stored as a media part with its relationship and content type, all taken back by undo.
+     * Returns the block number of the paragraph that holds the picture.
+     */
+    public int insertPicture(int block, byte[] image) throws EditException {
+        if (image == null || image.length == 0) throw new EditException(MSG_PICTURE_BROKEN);
+        if (image.length > MAX_PICTURE_BYTES) throw new EditException(MSG_PICTURE_BIG);
+        String ext = pictureExtension(image);
+        if (ext == null) throw new EditException(MSG_PICTURE_TYPE);
+        int[] px = pictureSize(image);
+        if (px == null || px[0] > 50000 || px[1] > 50000) throw new EditException(MSG_PICTURE_BROKEN);
+        long cx = px[0] * EMU_PER_PIXEL;
+        long cy = px[1] * EMU_PER_PIXEL;
+        if (cx > MAX_PICTURE_EMU) {
+            cy = cy * MAX_PICTURE_EMU / cx;
+            cx = MAX_PICTURE_EMU;
+        }
+        if (cy < 1) cy = 1;
+
+        // Everything that can fail is built first; the copy changes only after that.
+        String media;
+        int k = 1;
+        do {
+            media = "word/media/hyv-picture-" + k++ + "." + ext;
+        } while (names.contains(media));
+        String mediaFile = media.substring("word/".length());
+        byte[] oldRels = parts.get(REL_PART);
+        byte[] oldTypes = parts.get(TYPES_PART);
+        Document rels;
+        Document types;
+        Document frag;
+        try {
+            rels = DocxReader.parseXml(oldRels != null ? oldRels : bytesOf(
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"" + REL_NS + "\"/>"));
+            types = DocxReader.parseXml(oldTypes);
+        } catch (IOException e) {
+            throw new EditException(MSG_PICTURE_BROKEN);
+        }
+        String relId = freeRelId(rels.getDocumentElement());
+        Element rel = rels.createElementNS(REL_NS, "Relationship");
+        rel.setAttribute("Id", relId);
+        rel.setAttribute("Type", IMAGE_REL);
+        rel.setAttribute("Target", mediaFile);
+        rels.getDocumentElement().appendChild(rel);
+        boolean typeMissing = true;
+        for (Element d : childrenNamed(types.getDocumentElement(), "Default")) {
+            if (ext.equalsIgnoreCase(d.getAttribute("Extension"))) typeMissing = false;
+        }
+        if (typeMissing) {
+            Element d = types.createElementNS(TYPES_NS, "Default");
+            d.setAttribute("Extension", ext);
+            d.setAttribute("ContentType", "image/" + ext);
+            types.getDocumentElement().appendChild(d);
+        }
+        int docPrId = freeDocPrId();
+        String frMarkup = "<w:r xmlns:w=\"" + W_NS + "\" xmlns:wp=\"" + WP_NS + "\" xmlns:a=\"" + A_NS
+                + "\" xmlns:pic=\"" + PIC_NS + "\" xmlns:r=\"" + R_NS + "\"><w:drawing>"
+                + "<wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">"
+                + "<wp:extent cx=\"" + cx + "\" cy=\"" + cy + "\"/>"
+                + "<wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>"
+                + "<wp:docPr id=\"" + docPrId + "\" name=\"Picture " + docPrId + "\"/>"
+                + "<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>"
+                + "<a:graphic><a:graphicData uri=\"" + PIC_NS + "\"><pic:pic>"
+                + "<pic:nvPicPr><pic:cNvPr id=\"" + docPrId + "\" name=\"" + mediaFile + "\"/><pic:cNvPicPr/></pic:nvPicPr>"
+                + "<pic:blipFill><a:blip r:embed=\"" + relId + "\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>"
+                + "<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + cx + "\" cy=\"" + cy + "\"/></a:xfrm>"
+                + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>"
+                + "</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>";
+        try {
+            frag = DocxReader.parseXml(bytesOf(frMarkup));
+        } catch (IOException e) {
+            throw new EditException(MSG_PICTURE_BROKEN);
+        }
+        Element run = (Element) doc.importNode(frag.getDocumentElement(), true);
+        byte[] relsBytes;
+        byte[] typesBytes;
+        try {
+            relsBytes = serializeXml(rels);
+            typesBytes = typeMissing ? serializeXml(types) : null;
+        } catch (IOException e) {
+            throw new EditException(MSG_PICTURE_BROKEN);
+        }
+
+        // Apply the change to the paragraph or a new paragraph.
+        Element target;
+        Node parent;
+        Node after;
+        boolean newParagraph = !(block >= 0 && block < blocks.size() && "p".equals(blocks.get(block).getLocalName()));
+        Element np = null;
+        if (!newParagraph) {
+            target = blocks.get(block);
+            target.appendChild(run);
+            parent = null;
+            after = null;
+        } else {
+            np = element("p");
+            np.appendChild(run);
+            if (block >= 0 && block < blocks.size()) {
+                Element anchor = blocks.get(block);
+                parent = anchor.getParentNode();
+                after = anchor.getNextSibling();
+                parent.insertBefore(np, after);
+            } else {
+                parent = body;
+                after = childNamedIn(body, "sectPr");
+                body.insertBefore(np, after);
+            }
+            target = np;
+        }
+        boolean relsNew = oldRels == null;
+        if (relsNew) names.add(REL_PART);
+        parts.put(REL_PART, relsBytes);
+        if (typesBytes != null) parts.put(TYPES_PART, typesBytes);
+        names.add(media);
+        parts.put(media, image);
+        final Element placed = target;
+        final Node placedParent = parent;
+        final Node placedAfter = after;
+        final Element placedNew = np;
+        final String mediaName = media;
+        final Element placedRun = run;
+        push(() -> {
+            if (placedNew != null) {
+                placedParent.removeChild(placedNew);
+            } else {
+                placed.removeChild(placedRun);
+            }
+            names.remove(mediaName);
+            parts.remove(mediaName);
+            if (relsNew) {
+                names.remove(REL_PART);
+                parts.remove(REL_PART);
+            } else {
+                parts.put(REL_PART, oldRels);
+            }
+            if (typesBytes != null) parts.put(TYPES_PART, oldTypes);
+        });
+        rebuildBlocks();
+        return newParagraph ? blocks.indexOf(placed) : block;
+    }
+
+    /** The lowest relationship id after the ids already in use: rId1, rId2 and so on. */
+    private static String freeRelId(Element root) {
+        int max = 0;
+        for (Element r : childrenNamed(root, "Relationship")) {
+            String id = r.getAttribute("Id");
+            if (id.startsWith("rId")) {
+                try {
+                    max = Math.max(max, Integer.parseInt(id.substring(3)));
+                } catch (NumberFormatException ignored) {
+                    // Another id form does not count.
+                }
+            }
+        }
+        return "rId" + (max + 1);
+    }
+
+    /** One more than the largest docPr id in the document, so every picture has its own id. */
+    private int freeDocPrId() {
+        long max = 0;
+        org.w3c.dom.NodeList list = doc.getElementsByTagNameNS("*", "docPr");
+        for (int i = 0; i < list.getLength(); i++) {
+            try {
+                max = Math.max(max, Long.parseLong(((Element) list.item(i)).getAttribute("id")));
+            } catch (NumberFormatException ignored) {
+                // A bad id does not count.
+            }
+        }
+        return (int) Math.min(Integer.MAX_VALUE - 1, max + 1);
+    }
+
+    private static byte[] bytesOf(String s) {
+        return s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     // ---- Writing -----------------------------------------------------------------------------------------
 
     /** The docx bytes of the working copy. Every zip part except word/document.xml has the same content as before. */
@@ -349,12 +592,16 @@ public final class DocxEdit {
     }
 
     private byte[] serialize() throws IOException {
+        return serializeXml(doc);
+    }
+
+    private static byte[] serializeXml(Document d) throws IOException {
         try {
             Transformer t = TransformerFactory.newInstance().newTransformer();
             t.setOutputProperty(OutputKeys.ENCODING, "UTF-8");
             t.setOutputProperty(OutputKeys.STANDALONE, "yes");
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
-            t.transform(new DOMSource(doc), new StreamResult(bo));
+            t.transform(new DOMSource(d), new StreamResult(bo));
             return bo.toByteArray();
         } catch (javax.xml.transform.TransformerException | RuntimeException e) {
             throw new IOException(DocxReader.MSG_BROKEN, e);
