@@ -110,11 +110,13 @@ public final class CellFormat {
 
     /** Full-precision plain text of a number, used in the value bar for editing. */
     public static String plainNumber(double v) {
+        if (Double.isNaN(v) || Double.isInfinite(v)) return general(v);
         return new BigDecimal(Double.toString(v)).stripTrailingZeros().toPlainString();
     }
 
     /** Display text of a number under a format code. */
     public static String formatNumber(double v, String code, boolean date1904) {
+        if (Double.isNaN(v) || Double.isInfinite(v)) return general(v);
         if (code == null) return general(v);
         String c = code.trim();
         if (c.isEmpty() || c.equalsIgnoreCase("General") || c.equals("@")) return general(v);
