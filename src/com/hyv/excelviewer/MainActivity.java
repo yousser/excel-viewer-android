@@ -4376,10 +4376,19 @@ public class MainActivity extends Activity implements GridView.Listener {
         sheet.show();
     }
 
+    /** Marks an item of the reference as the one in use: a light grey box behind it. */
+    private void toolPicked(View v) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(tone(0xFFE6E6E6));
+        bg.setCornerRadius(dp(8));
+        v.setBackground(bg);
+    }
+
     /**
-     * The Home tab of a Word file, in the same design and order as the sheet's Home tab. The Word copy takes bold, italic,
-     * underline, the three alignments, font size up and down, fill, all borders, merge and the cell list's fill; every other
-     * control stays in its place, greyed, with the reason shown when tapped (see ToolsPanel.reasonFor).
+     * The Home tab of a Word file, in the design of the reference: font format, copy format, highlight, paragraphs, direction
+     * and numbering, and nothing from the sheet's Excel-only cards. The Word copy takes bold, italic, underline, the three
+     * alignments and font size up and down; every other control stays in its place, greyed, with the reason shown when
+     * tapped (see ToolsPanel.reasonFor).
      */
     private void toolsWordHome(final Dialog sheet, LinearLayout body) {
         body.addView(toolLabel(WORD_PANEL_LABEL));
@@ -4429,30 +4438,34 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolAdd(r4, toolIcon(sheet, ToolsPanel.Control.COLOUR_RED, R.drawable.tb_letter_a, ScreenLooks.FONT_COLOURS[1], null, "لون " + ScreenLooks.FONT_NAMES[1]));
         toolAdd(r4, toolIcon(sheet, ToolsPanel.Control.COLOUR_BLACK, R.drawable.tb_letter_a, ScreenLooks.FONT_COLOURS[0], null, "لون " + ScreenLooks.FONT_NAMES[0]));
 
-        // Copy format: copy first, then paste, which stays greyed until a format is copied.
+        // Copy format: paste on the left and copy on the right, as in the reference; paste stays greyed until a format is copied.
         toolHeading(body, ToolsPanel.SECTIONS[1]);
         LinearLayout painter = toolCard(body);
         LinearLayout pr = toolRow(painter);
-        toolAdd(pr, toolText(sheet, ToolsPanel.Control.WORD_COPY_FORMAT, "نسخ التنسيقات", null));
         toolAdd(pr, toolText(sheet, ToolsPanel.Control.WORD_PASTE_FORMAT, "لصق التنسيقات", null));
+        toolAdd(pr, toolText(sheet, ToolsPanel.Control.WORD_COPY_FORMAT, "نسخ التنسيقات", null));
 
-        // Highlight: the "..." more button, the no-highlight circle, then yellow, green, cyan and magenta dots.
+        // Highlight: left to right the "..." more button, magenta, cyan, green, yellow, then the no-highlight circle, selected.
         toolHeading(body, "تمييز");
         LinearLayout hl = toolCard(body);
         LinearLayout h1 = toolRow(hl);
         toolAdd(h1, toolIcon(sheet, ToolsPanel.Control.WORD_HIGHLIGHT_MORE, R.drawable.tb_dots, ink, null, "ألوان تمييز أخرى"));
-        toolAdd(h1, toolIcon(sheet, ToolsPanel.Control.WORD_HIGHLIGHT_NONE, R.drawable.tb_circle_off, ink, null, "بدون تمييز"));
-        toolAdd(h1, toolDot(sheet, ToolsPanel.Control.WORD_HIGHLIGHT_YELLOW, 0xFFFFFF00, "تمييز أصفر"));
-        toolAdd(h1, toolDot(sheet, ToolsPanel.Control.WORD_HIGHLIGHT_GREEN, 0xFF00FF00, "تمييز أخضر"));
-        toolAdd(h1, toolDot(sheet, ToolsPanel.Control.WORD_HIGHLIGHT_CYAN, 0xFF00FFFF, "تمييز سماوي"));
         toolAdd(h1, toolDot(sheet, ToolsPanel.Control.WORD_HIGHLIGHT_MAGENTA, 0xFFFF00FF, "تمييز أرجواني"));
+        toolAdd(h1, toolDot(sheet, ToolsPanel.Control.WORD_HIGHLIGHT_CYAN, 0xFF00FFFF, "تمييز سماوي"));
+        toolAdd(h1, toolDot(sheet, ToolsPanel.Control.WORD_HIGHLIGHT_GREEN, 0xFF00FF00, "تمييز أخضر"));
+        toolAdd(h1, toolDot(sheet, ToolsPanel.Control.WORD_HIGHLIGHT_YELLOW, 0xFFFFFF00, "تمييز أصفر"));
+        ImageView noHighlight = toolIcon(sheet, ToolsPanel.Control.WORD_HIGHLIGHT_NONE, R.drawable.tb_circle_off, WORD_BLUE, null, "بدون تمييز");
+        noHighlight.setImageDrawable(glyph(R.drawable.tb_circle_off, WORD_BLUE));
+        toolAdd(h1, noHighlight);
 
         // Paragraphs: the direction toggle and five alignments in one row, then line spacing, paragraph layout and format.
         toolHeading(body, "فقرات");
         LinearLayout para = toolCard(body);
         LinearLayout p1 = toolRow(para);
         toolAdd(p1, toolIcon(sheet, ToolsPanel.Control.WORD_TEXT_DIRECTION, R.drawable.tb_text_direction, ink, null, "اتجاه النص"));
-        toolAdd(p1, toolIcon(sheet, ToolsPanel.Control.WORD_ALIGN_JUSTIFY, R.drawable.tb_align_justified, ink, null, "محاذاة ضبط"));
+        ImageView justify = toolIcon(sheet, ToolsPanel.Control.WORD_ALIGN_JUSTIFY, R.drawable.tb_align_justified, ink, null, "محاذاة ضبط");
+        toolPicked(justify);
+        toolAdd(p1, justify);
         toolAdd(p1, toolIcon(sheet, ToolsPanel.Control.ALIGN_RIGHT, R.drawable.tb_align_right, ink, null, "محاذاة يمين"));
         toolAdd(p1, toolIcon(sheet, ToolsPanel.Control.ALIGN_CENTER, R.drawable.tb_align_center, ink, null, "توسيط"));
         toolAdd(p1, toolIcon(sheet, ToolsPanel.Control.ALIGN_LEFT, R.drawable.tb_align_left, ink, null, "محاذاة يسار"));
@@ -4464,17 +4477,21 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout dir = toolCard(body);
         LinearLayout d1 = toolRow(dir);
         toolAdd(d1, toolText(sheet, ToolsPanel.Control.WORD_DIR_LTR, "اليسار لليمين", null));
-        toolAdd(d1, toolText(sheet, ToolsPanel.Control.WORD_DIR_RTL, "اليمين لليسار", null));
+        TextView rtl = toolText(sheet, ToolsPanel.Control.WORD_DIR_RTL, "اليمين لليسار", null);
+        rtl.setTextColor(WORD_BLUE);
+        toolAdd(d1, rtl);
 
-        // Numbering: no list, bullets, hollow bullets, numbered list, then the "..." more button.
+        // Numbering: left to right the "..." more button, numbered, hollow bullets, bullets, then no list, selected.
         toolHeading(body, "التنسيق الرقمي");
         LinearLayout list = toolCard(body);
         LinearLayout l1 = toolRow(list);
-        toolAdd(l1, toolIcon(sheet, ToolsPanel.Control.WORD_LIST_NONE, R.drawable.tb_circle_off, ink, null, "بدون قائمة"));
-        toolAdd(l1, toolIcon(sheet, ToolsPanel.Control.WORD_LIST_BULLET, R.drawable.tb_list, ink, null, "قائمة نقطية"));
-        toolAdd(l1, toolIcon(sheet, ToolsPanel.Control.WORD_LIST_HOLLOW, R.drawable.tb_list_hollow, ink, null, "قائمة نقاط مفرغة"));
-        toolAdd(l1, toolIcon(sheet, ToolsPanel.Control.WORD_LIST_NUMBER, R.drawable.tb_list_numbers, ink, null, "قائمة مرقمة"));
         toolAdd(l1, toolIcon(sheet, ToolsPanel.Control.WORD_LIST_MORE, R.drawable.tb_dots, ink, null, "قوائم أخرى"));
+        toolAdd(l1, toolIcon(sheet, ToolsPanel.Control.WORD_LIST_NUMBER, R.drawable.tb_list_numbers, ink, null, "قائمة مرقمة"));
+        toolAdd(l1, toolIcon(sheet, ToolsPanel.Control.WORD_LIST_HOLLOW, R.drawable.tb_list_hollow, ink, null, "قائمة نقاط مفرغة"));
+        toolAdd(l1, toolIcon(sheet, ToolsPanel.Control.WORD_LIST_BULLET, R.drawable.tb_list, ink, null, "قائمة نقطية"));
+        ImageView noList = toolIcon(sheet, ToolsPanel.Control.WORD_LIST_NONE, R.drawable.tb_circle_off, ink, null, "بدون قائمة");
+        toolPicked(noList);
+        toolAdd(l1, noList);
         LinearLayout l2 = toolRow(list);
         toolAdd(l2, toolText(sheet, ToolsPanel.Control.WORD_LIST_DECREASE, "تقليل", null));
         toolAdd(l2, toolText(sheet, ToolsPanel.Control.WORD_LIST_INCREASE, "زيادة", null));
@@ -4483,70 +4500,6 @@ public class MainActivity extends Activity implements GridView.Listener {
         toolAdd(l3, toolText(sheet, ToolsPanel.Control.WORD_LIST_RESTART, "إعادة الترقيم", null));
         LinearLayout auto = toolCard(body);
         toolListRowLook(sheet, auto, ToolsPanel.Control.WORD_AUTO_NUMBER, "الترقيم التلقائي", null, R.drawable.tb_list_numbers, null, KIND_SWITCH, true, true);
-
-        toolHeading(body, ToolsPanel.SECTIONS[2]);
-        LinearLayout fill = toolCard(body);
-        LinearLayout fr = toolRow(fill);
-        toolAdd(fr, toolIcon(sheet, ToolsPanel.Control.FILL_COLOUR, R.drawable.tb_bucket, ink, null, "لون التعبئة"));
-        toolAdd(fr, toolIcon(sheet, ToolsPanel.Control.WORD_FILL_NONE, R.drawable.tb_circle_off, ink, null, "بدون تعبئة"));
-
-        toolHeading(body, ToolsPanel.SECTIONS[3]);
-        LinearLayout align = toolCard(body);
-        LinearLayout a1 = toolRow(align);
-        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_TOP, R.drawable.tb_layout_align_top, ink, null, "محاذاة فوق"));
-        LinearLayout a2 = toolRow(align);
-        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.ALIGN_MIDDLE, R.drawable.tb_layout_align_middle, ink, null, "محاذاة وسط"));
-        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.ALIGN_BOTTOM, R.drawable.tb_layout_align_bottom, ink, null, "محاذاة تحت"));
-        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.INDENT_LESS, R.drawable.tb_indent_decrease, ink, null, "تقليل المسافة"));
-        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.INDENT_MORE, R.drawable.tb_indent_increase, ink, null, "زيادة المسافة"));
-
-        toolHeading(body, ToolsPanel.SECTIONS[4]);
-        LinearLayout borders = toolCard(body);
-        LinearLayout b1 = toolRow(borders);
-        toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_MORE, R.drawable.tb_dots, ink, null, "حدود أخرى"));
-        toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_NONE, R.drawable.tb_border_none, ink, null, "بدون حدود"));
-        toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_OUTER, R.drawable.tb_border_outer, ink, null, "حول المنطقة"));
-        toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_ALL, R.drawable.tb_border_all, ink, null, "كل الخطوط"));
-
-        toolHeading(body, ToolsPanel.SECTIONS[5]);
-        LinearLayout numbers = toolCard(body);
-        LinearLayout n1 = toolRow(numbers);
-        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.DECIMAL_MORE, R.drawable.tb_decimal_plus, ink, null, "زيادة خانة عشرية"));
-        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.DECIMAL_LESS, R.drawable.tb_decimal_minus, ink, null, "نقص خانة عشرية"));
-        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.NUMBER_COMMA, R.drawable.tb_number_123, ink, null, "فاصلة"));
-        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.NUMBER_PERCENT, R.drawable.tb_percentage, ink, null, "نسبة"));
-        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.NUMBER_CURRENCY, R.drawable.tb_currency_dollar, ink, null, "عملة $"));
-        toolAdd(n1, toolText(sheet, ToolsPanel.Control.NUMBER_MORE, "رقم", null));
-
-        toolHeading(body, ToolsPanel.SECTIONS[6]);
-        LinearLayout cells = toolCard(body);
-        LinearLayout c1 = toolRow(cells);
-        toolAdd(c1, toolText(sheet, ToolsPanel.Control.MERGE, "دمج الخلايا", null));
-        toolAdd(c1, toolText(sheet, ToolsPanel.Control.WRAP, "التفاف النص", null));
-
-        LinearLayout cellList = toolCard(body);
-        toolListRow(sheet, cellList, ToolsPanel.Control.INSERT_CELL, "إدراج خلايا", R.drawable.tb_square_plus, null, KIND_CHEVRON, false);
-        toolListRow(sheet, cellList, ToolsPanel.Control.DELETE_CELL, "حذف خلايا", R.drawable.tb_x, null, KIND_CHEVRON, false);
-        toolListRow(sheet, cellList, ToolsPanel.Control.CELL_STYLE, "نمط الخلية / إعدادات الخلفية", R.drawable.tb_layout_grid, null, KIND_CHEVRON, false);
-        toolListRow(sheet, cellList, ToolsPanel.Control.FILL_COLOUR, "تعبئة", R.drawable.tb_bucket, null, KIND_CHEVRON, false);
-        toolListRow(sheet, cellList, ToolsPanel.Control.CELL_CLEAR, "مسح", R.drawable.tb_eraser, null, KIND_CHEVRON, false);
-        toolListRow(sheet, cellList, ToolsPanel.Control.CELL_PROTECT, "حماية الخلايا", R.drawable.tb_lock, null, KIND_CHEVRON, false);
-
-        toolHeading(body, ToolsPanel.SECTIONS[7]);
-        LinearLayout rows = toolCard(body);
-        LinearLayout w1 = toolRow(rows);
-        toolAdd(w1, toolIconText(sheet, ToolsPanel.Control.ROW_ADD, "إدراج صف", R.drawable.tb_row_insert_bottom, null));
-        toolAdd(w1, toolIconText(sheet, ToolsPanel.Control.ROW_DELETE, "حذف صف", R.drawable.tb_row_remove, null));
-        LinearLayout w2 = toolRow(rows);
-        toolAdd(w2, toolIconText(sheet, ToolsPanel.Control.COLUMN_ADD, "إدراج عمود", R.drawable.tb_column_insert_right, null));
-        toolAdd(w2, toolIconText(sheet, ToolsPanel.Control.COLUMN_DELETE, "حذف عمود", R.drawable.tb_column_remove, null));
-        LinearLayout sizes = toolCard(body);
-        LinearLayout s1 = toolRow(sizes);
-        toolAdd(s1, toolIconText(sheet, ToolsPanel.Control.COLUMN_WIDER, "توسيع العمود، للعرض فقط", R.drawable.tb_arrows_maximize, null));
-        toolAdd(s1, toolIconText(sheet, ToolsPanel.Control.COLUMN_NARROWER, "تقليص العمود، للعرض فقط", R.drawable.tb_arrows_join, null));
-        LinearLayout s2 = toolRow(sizes);
-        toolAdd(s2, toolIconText(sheet, ToolsPanel.Control.ROW_TALLER, "زيادة ارتفاع الصف، للعرض فقط", R.drawable.tb_layout_rows, null));
-        toolAdd(s2, toolIconText(sheet, ToolsPanel.Control.ROW_SHORTER, "تقليص ارتفاع الصف، للعرض فقط", R.drawable.tb_layout_align_middle, null));
     }
 
     /**
