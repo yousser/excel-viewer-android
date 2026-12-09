@@ -107,6 +107,8 @@ public class MainActivity extends Activity implements GridView.Listener {
     private static final int REQ_OPEN = 1, REQ_SAVE = 2, REQ_PDF = 3;
     /** The picture picked for a Word copy. */
     private static final int REQ_PICTURE = 4;
+    /** The file picked again for a recent entry that could not be opened. */
+    private static final int REQ_RELINK = 5;
     private static final String RECENT_PREFS = "recent", RECENT_KEY = "list";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -154,6 +156,8 @@ public class MainActivity extends Activity implements GridView.Listener {
     private FrameLayout valueFrame;
     // Start screen (no file open): the recent files, a search box and the red + button.
     private RecentList recent = new RecentList();
+    // The recent entry whose file is being picked again, or null.
+    private RecentList.Entry awaitingPick;
     private FrameLayout startView;
     /** The Word file open now, read only, or null. It is shown in wordScroll; no workbook is open then. */
     private DocxReader.Content docx;
@@ -520,12 +524,17 @@ public class MainActivity extends Activity implements GridView.Listener {
     }
 
     private void openFile() {
+        startPicker(REQ_OPEN);
+    }
+
+    /** Opens the system file picker for Excel and Word files; the picked file gets a lasting read permission. */
+    private void startPicker(int requestCode) {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
         i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{XLSX_MIME, DOCX_MIME});
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(i, REQ_OPEN);
+        startActivityForResult(i, requestCode);
     }
 
     /** Saves a new .xlsx copy with the edited values into this app's own folder, without asking for a place. */
@@ -708,12 +717,26 @@ public class MainActivity extends Activity implements GridView.Listener {
         if (res != RESULT_OK || data == null || data.getData() == null) {
             pendingSave = null;
             pendingPdf = null;
+            awaitingPick = null;
             return;
         }
         if (req == REQ_OPEN) {
             Uri picked = data.getData();
             // Keep the read permission so the file can be opened from the recent list later.
             keepAccess(picked);
+            load(picked);
+        }
+        else if (req == REQ_RELINK) {
+            Uri picked = data.getData();
+            RecentList.Entry was = awaitingPick;
+            awaitingPick = null;
+            keepAccess(picked);
+            if (was != null && RecentRelink.onPick(was.name, was.folder, displayName(picked),
+                    RecentList.folderOf(picked.getLastPathSegment())) == RecentRelink.Choice.REPLACE_ENTRY) {
+                replaceRecent(was.uri, picked);
+            } else if (was != null) {
+                Toast.makeText(this, RecentRelink.OTHER_FILE_NOTE, Toast.LENGTH_LONG).show();
+            }
             load(picked);
         }
         else if (req == REQ_PICTURE) {
@@ -739,6 +762,11 @@ public class MainActivity extends Activity implements GridView.Listener {
     }
 
     private void load(final Uri uri) {
+        load(uri, false);
+    }
+
+    /** Opens a file on a background thread. fromRecent is true when the file was tapped in the recent list. */
+    private void load(final Uri uri, final boolean fromRecent) {
         if (busy) return;
         final String fileName = displayName(uri);
         busy = true;
@@ -767,9 +795,11 @@ public class MainActivity extends Activity implements GridView.Listener {
                     if (e instanceof Workbook.LockedFileException) {
                         Toast.makeText(this, Workbook.LOCKED_MESSAGE, Toast.LENGTH_LONG).show();
                         status.setText("تعذر فتح الملف");
-                    } else if (RecentAccess.isGone(e)) {
-                        // The file is gone or no longer allowed. The entry stays, so the member can remove it from the list.
-                        Toast.makeText(this, RecentAccess.GONE_MESSAGE, Toast.LENGTH_LONG).show();
+                    } else if (RecentAccess.failureFor(fromRecent, e) == RecentAccess.Failure.PICK_AGAIN) {
+                        // The file is gone or no longer allowed. The entry stays; the member can pick the file again from its place.
+                        showPickAgain(uri);
+                    } else if (RecentAccess.failureFor(fromRecent, e) == RecentAccess.Failure.NOTE) {
+                        Toast.makeText(this, RecentAccess.FRESH_GONE_MESSAGE, Toast.LENGTH_LONG).show();
                     } else {
                         Toast.makeText(this, "تعذّر فتح هذا الملف، تأكد أنه ملف إكسل بصيغة xlsx", Toast.LENGTH_LONG).show();
                     }
@@ -1961,7 +1991,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         dots.setContentDescription("خيارات الملف");
         dots.setOnClickListener(v -> showRecentMenu(v, e));
         row.addView(dots);
-        row.setOnClickListener(v -> load(Uri.parse(e.uri)));
+        row.setOnClickListener(v -> load(Uri.parse(e.uri), true));
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -2020,6 +2050,45 @@ public class MainActivity extends Activity implements GridView.Listener {
                 .show();
     }
 
+    /**
+     * The note for a recent file that cannot be opened, with a button to pick it again from the same place. The entry
+     * stays in the list. When the entry is no longer listed, only the short note is shown.
+     */
+    private void showPickAgain(final Uri uri) {
+        final RecentList.Entry e = findRecent(uri.toString());
+        if (e == null) {
+            Toast.makeText(this, RecentAccess.FRESH_GONE_MESSAGE, Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setMessage(RecentAccess.GONE_MESSAGE)
+                .setPositiveButton(RecentRelink.BUTTON, (d, which) -> {
+                    awaitingPick = e;
+                    startPicker(REQ_RELINK);
+                })
+                .setNegativeButton("إغلاق", null)
+                .show();
+    }
+
+    /** The listed entry with this address, or null when it is not listed. */
+    private RecentList.Entry findRecent(String uriText) {
+        for (RecentList.Entry e : recent.all()) {
+            if (e.uri.equals(uriText)) return e;
+        }
+        return null;
+    }
+
+    /**
+     * Puts the address of a picked file in place of the old address of its listed entry: same place, star and label.
+     * The old address gives back its lasting read access, since it is no longer listed.
+     */
+    private void replaceRecent(String oldUri, Uri picked) {
+        String pickedText = picked.toString();
+        if (!recent.relink(oldUri, pickedText, displayName(picked), RecentList.folderOf(picked.getLastPathSegment()))) return;
+        saveRecent();
+        if (!oldUri.equals(pickedText)) releaseAccess(oldUri);
+    }
+
     /** Shares the original file, read-only, after checking that it can still be read. */
     private void shareRecent(final RecentList.Entry e) {
         final Uri uri = Uri.parse(e.uri);
@@ -2027,7 +2096,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             final boolean ok = canRead(uri);
             ui.post(() -> {
                 if (!ok) {
-                    Toast.makeText(this, "لا يمكن قراءة هذا الملف الآن، فلا يمكن مشاركته", Toast.LENGTH_LONG).show();
+                    showPickAgain(uri);
                     return;
                 }
                 try {
