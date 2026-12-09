@@ -52,6 +52,18 @@ public final class SheetRules {
     }
 
     /**
+     * True when the protection in this sheet XML stops changes to column widths (rows false) or row heights (rows
+     * true). The file format locks these by default, so a missing attribute locks; only "0" or "false" frees them.
+     */
+    public static boolean locksSize(String xml, boolean rows) {
+        Matcher m = PROTECTION.matcher(xml == null ? "" : xml);
+        if (!m.find() || !m.group().matches("(?s).*\\bsheet=\"(1|true)\".*")) return false;
+        Matcher v = Pattern.compile("\\b" + (rows ? "formatRows" : "formatColumns") + "=\"([^\"]*)\"").matcher(m.group());
+        if (!v.find()) return true;
+        return !(v.group(1).equals("0") || v.group(1).equals("false"));
+    }
+
+    /**
      * Protects the sheet (no password) or takes the protection off. A sheet protected with a password is left as it
      * is, as the member cannot prove the password here.
      */
