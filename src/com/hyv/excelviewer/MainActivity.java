@@ -92,6 +92,8 @@ public class MainActivity extends Activity implements GridView.Listener {
     // The most bytes read from a picked file; a bigger file is refused.
     private static final int MAX_FILE_BYTES = 100 * 1024 * 1024;
     private static final int REQ_OPEN = 1, REQ_SAVE = 2, REQ_PDF = 3;
+    /** The picture picked for a Word copy. */
+    private static final int REQ_PICTURE = 4;
     private static final String RECENT_PREFS = "recent", RECENT_KEY = "list";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -147,6 +149,8 @@ public class MainActivity extends Activity implements GridView.Listener {
     private LinearLayout wordText, wordRow;
     /** The editable copy of the open Word file; null when the file is shown read only. */
     private DocxEdit edit;
+    /** The paragraph the member tapped last, where a picked picture goes; -1 when none is chosen. */
+    private int wordCursor = -1;
     private View tabsBar, valueBar, checkBtn, shareBtn;
     private EditText startSearch;
     private LinearLayout startList, screen, floating;
@@ -671,6 +675,9 @@ public class MainActivity extends Activity implements GridView.Listener {
             }
             load(picked);
         }
+        else if (req == REQ_PICTURE) {
+            pictureChosen(data.getData());
+        }
         else if (req == REQ_SAVE && pendingSave != null) {
             if (data.getData().equals(openedUri)) {
                 pendingSave = null;
@@ -783,6 +790,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         wb = null;
         docx = c;
         edit = ed;
+        wordCursor = -1;
         docxSize = size;
         openedUri = uri;
         loadedSheet = -1;
@@ -901,8 +909,66 @@ public class MainActivity extends Activity implements GridView.Listener {
         updateHistoryButtons();
     }
 
+    /** Opens the system picker for PNG or JPEG pictures. The picker needs no permission of this app. */
+    private void pickWordPicture() {
+        if (edit == null) return;
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("image/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/png", "image/jpeg"});
+        startActivityForResult(i, REQ_PICTURE);
+    }
+
+    /** Reads the picked picture on a background thread, then puts it into the copy at the paragraph last tapped. */
+    private void pictureChosen(final Uri picked) {
+        final int at = wordCursor;
+        new Thread(() -> {
+            byte[] img = null;
+            String err = null;
+            try {
+                img = readUpTo(picked, DocxEdit.MAX_PICTURE_BYTES);
+                if (img == null) err = DocxEdit.MSG_PICTURE_BIG;
+            } catch (IOException | RuntimeException e) {
+                err = DocxEdit.MSG_PICTURE_BROKEN;
+            }
+            final byte[] data = img;
+            final String fail = err;
+            ui.post(() -> {
+                if (edit == null) return;
+                if (fail != null) {
+                    showWordError(fail);
+                    return;
+                }
+                try {
+                    wordCursor = edit.insertPicture(at, data);
+                    wordChanged();
+                } catch (DocxEdit.EditException e) {
+                    showWordError(e.getMessage());
+                }
+            });
+        }).start();
+    }
+
+    /** The bytes of a picked file, or null when it is bigger than the limit. Reads at most one byte over the limit. */
+    private byte[] readUpTo(Uri uri, long limit) throws IOException {
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new IOException("no stream");
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            long total = 0;
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                total += n;
+                if (total > limit) return null;
+                bo.write(buf, 0, n);
+            }
+            return bo.toByteArray();
+        }
+    }
+
     /** The options for a paragraph: edit its text, add a paragraph after it, or delete it. */
     private void wordParagraphOptions(final int block) {
+        wordCursor = block;
         new AlertDialog.Builder(this)
                 .setItems(new String[]{"تعديل النص", "إضافة فقرة بعد", "حذف الفقرة"}, (d, which) -> {
                     try {
@@ -913,6 +979,7 @@ public class MainActivity extends Activity implements GridView.Listener {
                             wordChanged();
                         } else {
                             edit.deleteParagraph(block);
+                            wordCursor = -1;
                             wordChanged();
                         }
                     } catch (DocxEdit.EditException e) {
@@ -3685,9 +3752,12 @@ public class MainActivity extends Activity implements GridView.Listener {
                         "الوضع الداكن", "تدوير الشاشة", "ملء الشاشة"};
                 break;
             case ToolsPanel.INSERT_TAB:
-                ctl = new ToolsPanel.Control[]{ToolsPanel.Control.INSERT_CELL, ToolsPanel.Control.INSERT_PICTURE_CELL,
-                        ToolsPanel.Control.INSERT_NOTE, ToolsPanel.Control.INSERT_HYPERLINK, ToolsPanel.Control.INSERT_CHART};
-                labels = new String[]{"إدراج خلية", "صورة في خلية", "ملاحظة", "رابط", "مخطط"};
+                ctl = new ToolsPanel.Control[]{ToolsPanel.Control.WORD_PICTURE, ToolsPanel.Control.WORD_TABLE,
+                        ToolsPanel.Control.WORD_BLANK_PAGE, ToolsPanel.Control.WORD_PAGE_BREAK, ToolsPanel.Control.WORD_TEXTBOX,
+                        ToolsPanel.Control.WORD_PAGE_NUMBER, ToolsPanel.Control.WORD_HEADER_FOOTER, ToolsPanel.Control.WORD_FOOTNOTE,
+                        ToolsPanel.Control.WORD_ENDNOTE, ToolsPanel.Control.WORD_SHAPE, ToolsPanel.Control.WORD_NOTES};
+                labels = new String[]{"صورة", "جدول", "صفحة فارغة", "فاصل صفحات", "مربع نص", "رقم الصفحة",
+                        "الرأس والتذييل", "حاشية سفلية", "حاشية ختامية", "شكل", "ملاحظات"};
                 break;
             default:
                 ctl = new ToolsPanel.Control[]{ToolsPanel.Control.SORT_ASC, ToolsPanel.Control.SORT_DESC,
@@ -3700,7 +3770,8 @@ public class MainActivity extends Activity implements GridView.Listener {
         for (int i = 0; i < ctl.length; i += 3) {
             LinearLayout row = toolRow(card);
             for (int j = i; j < Math.min(i + 3, ctl.length); j++) {
-                toolAdd(row, toolText(sheet, ctl[j], labels[j], () -> { }));
+                Runnable act = ctl[j] == ToolsPanel.Control.WORD_PICTURE ? this::pickWordPicture : () -> { };
+                toolAdd(row, toolText(sheet, ctl[j], labels[j], act));
             }
         }
     }
