@@ -65,7 +65,8 @@ public final class AllOptionsTest {
     static final String[] BAR = {"KEYBOARD", "CLOSE"};
 
     /** Greyed on purpose: each shows its own reason and changes nothing. */
-    static final Set<Control> GREYED_EXPECTED = EnumSet.of(Control.CELL_FORMAT_MORE, Control.DATA_RECALC);
+    static final Set<Control> GREYED_EXPECTED = EnumSet.of(Control.CELL_FORMAT_MORE, Control.DATA_RECALC,
+            Control.WORD_FILL_NONE);
 
     /** Insert items that exist only on the Insert tab of a Word file: not sheet options, so not in the sheet greyed set. */
     static final Set<Control> WORD_ONLY = EnumSet.of(Control.WORD_PICTURE, Control.WORD_TABLE, Control.WORD_BLANK_PAGE,

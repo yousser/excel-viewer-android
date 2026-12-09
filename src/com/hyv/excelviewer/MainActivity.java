@@ -2883,12 +2883,14 @@ public class MainActivity extends Activity implements GridView.Listener {
      * (see ToolsPanel.closesOnPick); a greyed control says why it is not supported yet and keeps the panel open; a working one then runs.
      */
     private void toolTap(final Dialog sheet, ToolsPanel.Control c, Runnable act) {
-        if (ToolsPanel.closesOnPickFor(c, wordNow())) sheet.dismiss();
-        if (!ToolsPanel.supportedFor(c, wordNow())) {
-            Toast.makeText(this, ToolsPanel.reasonFor(c, wordNow()), Toast.LENGTH_SHORT).show();
+        boolean word = wordNow();
+        if (ToolsPanel.closesOnPickFor(c, word)) sheet.dismiss();
+        if (!ToolsPanel.supportedFor(c, word)) {
+            Toast.makeText(this, ToolsPanel.reasonFor(c, word), Toast.LENGTH_SHORT).show();
             return;
         }
-        act.run();
+        if (word) wordAct(c).run();
+        else act.run();
     }
 
     /** The tools panel that is open now, so that no older panel can stay on the screen under a new one. */
@@ -4286,7 +4288,11 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(12), dp(0), dp(12), dp(16));
-        if (wordNow()) {
+        if (wordNow() && tab == ToolsPanel.HOME_TAB) {
+            toolsWordHome(sheet, body);
+        } else if (wordNow() && tab == ToolsPanel.INSERT_TAB) {
+            toolsWordInsert(sheet, body);
+        } else if (wordNow()) {
             toolsWord(sheet, body, tab);
         } else switch (tab) {
             case ToolsPanel.HOME_TAB: toolsHome(sheet, body); break;
@@ -4310,6 +4316,159 @@ public class MainActivity extends Activity implements GridView.Listener {
     }
 
     /**
+     * The Home tab of a Word file, in the same design and order as the sheet's Home tab. The Word copy takes bold, italic,
+     * underline, the three alignments, font size up and down, fill, all borders, merge and the cell list's fill; every other
+     * control stays in its place, greyed, with the reason shown when tapped (see ToolsPanel.reasonFor).
+     */
+    private void toolsWordHome(final Dialog sheet, LinearLayout body) {
+        body.addView(toolLabel(WORD_PANEL_LABEL));
+        final int ink = tone(PANEL_INK);
+
+        toolHeading(body, ToolsPanel.SECTIONS[0]);
+        LinearLayout font = toolCard(body);
+        LinearLayout r1 = toolRow(font);
+        toolAdd(r1, toolIcon(sheet, ToolsPanel.Control.SUBSCRIPT, R.drawable.tb_subscript, ink, null, "أسفل السطر"));
+        toolAdd(r1, toolIcon(sheet, ToolsPanel.Control.SUPERSCRIPT, R.drawable.tb_superscript, ink, null, "أعلى السطر"));
+        toolAdd(r1, toolIcon(sheet, ToolsPanel.Control.STRIKE, R.drawable.tb_strikethrough, ink, null, "مشطوب"));
+        toolAdd(r1, toolIcon(sheet, ToolsPanel.Control.UNDERLINE, R.drawable.tb_underline, ink, null, "تسطير"));
+        toolAdd(r1, toolIcon(sheet, ToolsPanel.Control.ITALIC, R.drawable.tb_italic, ink, null, "مائل"));
+        toolAdd(r1, toolIcon(sheet, ToolsPanel.Control.BOLD, R.drawable.tb_bold, ink, null, "غامق"));
+
+        // Font name: the copy keeps the file's font, so the name is greyed.
+        LinearLayout r2 = toolRow(font);
+        toolAdd(r2, toolText(sheet, ToolsPanel.Control.FONT_NAME, "نوع الخط", null));
+        toolFixed(r2, toolIcon(sheet, ToolsPanel.Control.FONT_NAME, R.drawable.tb_letter_a, ink, null, "نوع الخط"), dp(PhoneFit.TOUCH_DP));
+
+        // Font size: the size box has no reading yet for a Word file, so it shows a dash.
+        LinearLayout r3 = toolRow(font);
+        toolFixed(r3, toolIcon(sheet, ToolsPanel.Control.FONT_SIZE_UP, R.drawable.tb_plus, ink, null, "تكبير الخط"), dp(PhoneFit.TOUCH_DP));
+        TextView size = new TextView(this);
+        size.setText("—");
+        size.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        size.setTextColor(tone(PANEL_LABEL));
+        size.setGravity(Gravity.CENTER);
+        size.setBackgroundColor(tone(0xFFE6E6E6));
+        r3.addView(size, new LinearLayout.LayoutParams(dp(52), dp(34)));
+        toolFixed(r3, toolIcon(sheet, ToolsPanel.Control.FONT_SIZE_DOWN, R.drawable.tb_minus, ink, null, "تصغير الخط"), dp(PhoneFit.TOUCH_DP));
+        toolAdd(r3, toolLabel("حجم الخط"));
+        toolFixed(r3, toolDecor(R.drawable.tb_letter_case_upper, ink, "حجم الخط"), dp(PhoneFit.TOUCH_DP));
+
+        // Colours: a Word copy has no colour change yet, so the row stays and is greyed.
+        LinearLayout r4 = toolRow(font);
+        toolAdd(r4, toolIcon(sheet, ToolsPanel.Control.COLOUR_MORE, R.drawable.tb_dots, ink, null, "ألوان أخرى"));
+        int[] pick = {3, 2, 4, 1, 0};
+        ToolsPanel.Control[] pickC = {ToolsPanel.Control.COLOUR_BLUE, ToolsPanel.Control.COLOUR_GREEN, ToolsPanel.Control.COLOUR_ORANGE,
+                ToolsPanel.Control.COLOUR_RED, ToolsPanel.Control.COLOUR_BLACK};
+        for (int k = 0; k < pick.length; k++) {
+            final int idx = pick[k];
+            toolAdd(r4, toolIcon(sheet, pickC[k], R.drawable.tb_letter_a, ScreenLooks.FONT_COLOURS[idx], null,
+                    "لون " + ScreenLooks.FONT_NAMES[idx]));
+        }
+
+        toolHeading(body, ToolsPanel.SECTIONS[1]);
+        LinearLayout painter = toolCard(body);
+        LinearLayout pr = toolRow(painter);
+        TextView painterText = toolText(sheet, ToolsPanel.Control.FORMAT_PAINTER, "تنسيق الرسام", null);
+        painterText.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        toolAdd(pr, painterText);
+        toolFixed(pr, toolIcon(sheet, ToolsPanel.Control.FORMAT_PAINTER, R.drawable.tb_paint, ink, null, "تنسيق الرسام"), dp(PhoneFit.TOUCH_DP));
+
+        toolHeading(body, ToolsPanel.SECTIONS[2]);
+        LinearLayout fill = toolCard(body);
+        LinearLayout fr = toolRow(fill);
+        toolAdd(fr, toolIcon(sheet, ToolsPanel.Control.FILL_COLOUR, R.drawable.tb_bucket, ink, null, "لون التعبئة"));
+        toolAdd(fr, toolIcon(sheet, ToolsPanel.Control.WORD_FILL_NONE, R.drawable.tb_circle_off, ink, null, "بدون تعبئة"));
+
+        toolHeading(body, ToolsPanel.SECTIONS[3]);
+        LinearLayout align = toolCard(body);
+        LinearLayout a1 = toolRow(align);
+        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_LEFT, R.drawable.tb_align_left, ink, null, "محاذاة يسار"));
+        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_CENTER, R.drawable.tb_align_center, ink, null, "توسيط"));
+        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_RIGHT, R.drawable.tb_align_right, ink, null, "محاذاة يمين"));
+        toolAdd(a1, toolIcon(sheet, ToolsPanel.Control.ALIGN_TOP, R.drawable.tb_layout_align_top, ink, null, "محاذاة فوق"));
+        LinearLayout a2 = toolRow(align);
+        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.ALIGN_MIDDLE, R.drawable.tb_layout_align_middle, ink, null, "محاذاة وسط"));
+        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.ALIGN_BOTTOM, R.drawable.tb_layout_align_bottom, ink, null, "محاذاة تحت"));
+        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.INDENT_LESS, R.drawable.tb_indent_decrease, ink, null, "تقليل المسافة"));
+        toolAdd(a2, toolIcon(sheet, ToolsPanel.Control.INDENT_MORE, R.drawable.tb_indent_increase, ink, null, "زيادة المسافة"));
+
+        toolHeading(body, ToolsPanel.SECTIONS[4]);
+        LinearLayout borders = toolCard(body);
+        LinearLayout b1 = toolRow(borders);
+        toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_MORE, R.drawable.tb_dots, ink, null, "حدود أخرى"));
+        toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_NONE, R.drawable.tb_border_none, ink, null, "بدون حدود"));
+        toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_OUTER, R.drawable.tb_border_outer, ink, null, "حول المنطقة"));
+        toolAdd(b1, toolIcon(sheet, ToolsPanel.Control.BORDER_ALL, R.drawable.tb_border_all, ink, null, "كل الخطوط"));
+
+        toolHeading(body, ToolsPanel.SECTIONS[5]);
+        LinearLayout numbers = toolCard(body);
+        LinearLayout n1 = toolRow(numbers);
+        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.DECIMAL_MORE, R.drawable.tb_decimal_plus, ink, null, "زيادة خانة عشرية"));
+        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.DECIMAL_LESS, R.drawable.tb_decimal_minus, ink, null, "نقص خانة عشرية"));
+        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.NUMBER_COMMA, R.drawable.tb_number_123, ink, null, "فاصلة"));
+        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.NUMBER_PERCENT, R.drawable.tb_percentage, ink, null, "نسبة"));
+        toolAdd(n1, toolIcon(sheet, ToolsPanel.Control.NUMBER_CURRENCY, R.drawable.tb_currency_dollar, ink, null, "عملة $"));
+        toolAdd(n1, toolText(sheet, ToolsPanel.Control.NUMBER_MORE, "رقم", null));
+
+        toolHeading(body, ToolsPanel.SECTIONS[6]);
+        LinearLayout cells = toolCard(body);
+        LinearLayout c1 = toolRow(cells);
+        toolAdd(c1, toolText(sheet, ToolsPanel.Control.MERGE, "دمج الخلايا", null));
+        toolAdd(c1, toolText(sheet, ToolsPanel.Control.WRAP, "التفاف النص", null));
+
+        LinearLayout cellList = toolCard(body);
+        toolListRow(sheet, cellList, ToolsPanel.Control.INSERT_CELL, "إدراج خلايا", R.drawable.tb_square_plus, null, KIND_CHEVRON, false);
+        toolListRow(sheet, cellList, ToolsPanel.Control.DELETE_CELL, "حذف خلايا", R.drawable.tb_x, null, KIND_CHEVRON, false);
+        toolListRow(sheet, cellList, ToolsPanel.Control.CELL_STYLE, "نمط الخلية / إعدادات الخلفية", R.drawable.tb_layout_grid, null, KIND_CHEVRON, false);
+        toolListRow(sheet, cellList, ToolsPanel.Control.FILL_COLOUR, "تعبئة", R.drawable.tb_bucket, null, KIND_CHEVRON, false);
+        toolListRow(sheet, cellList, ToolsPanel.Control.CELL_CLEAR, "مسح", R.drawable.tb_eraser, null, KIND_CHEVRON, false);
+        toolListRow(sheet, cellList, ToolsPanel.Control.CELL_PROTECT, "حماية الخلايا", R.drawable.tb_lock, null, KIND_CHEVRON, false);
+
+        toolHeading(body, ToolsPanel.SECTIONS[7]);
+        LinearLayout rows = toolCard(body);
+        LinearLayout w1 = toolRow(rows);
+        toolAdd(w1, toolIconText(sheet, ToolsPanel.Control.ROW_ADD, "إدراج صف", R.drawable.tb_row_insert_bottom, null));
+        toolAdd(w1, toolIconText(sheet, ToolsPanel.Control.ROW_DELETE, "حذف صف", R.drawable.tb_row_remove, null));
+        LinearLayout w2 = toolRow(rows);
+        toolAdd(w2, toolIconText(sheet, ToolsPanel.Control.COLUMN_ADD, "إدراج عمود", R.drawable.tb_column_insert_right, null));
+        toolAdd(w2, toolIconText(sheet, ToolsPanel.Control.COLUMN_DELETE, "حذف عمود", R.drawable.tb_column_remove, null));
+        LinearLayout sizes = toolCard(body);
+        LinearLayout s1 = toolRow(sizes);
+        toolAdd(s1, toolIconText(sheet, ToolsPanel.Control.COLUMN_WIDER, "توسيع العمود، للعرض فقط", R.drawable.tb_arrows_maximize, null));
+        toolAdd(s1, toolIconText(sheet, ToolsPanel.Control.COLUMN_NARROWER, "تقليص العمود، للعرض فقط", R.drawable.tb_arrows_join, null));
+        LinearLayout s2 = toolRow(sizes);
+        toolAdd(s2, toolIconText(sheet, ToolsPanel.Control.ROW_TALLER, "زيادة ارتفاع الصف، للعرض فقط", R.drawable.tb_layout_rows, null));
+        toolAdd(s2, toolIconText(sheet, ToolsPanel.Control.ROW_SHORTER, "تقليص ارتفاع الصف، للعرض فقط", R.drawable.tb_layout_align_middle, null));
+    }
+
+    /**
+     * The Insert tab of a Word file, in the design of the sheet's Insert tab: four tiles, then a card of three rows, then a card
+     * of seven rows. Every item works except the scan, which stays greyed with its reason.
+     */
+    private void toolsWordInsert(final Dialog sheet, LinearLayout body) {
+        body.addView(toolLabel(WORD_PANEL_LABEL));
+        toolTiles(body,
+                toolTile(sheet, ToolsPanel.Control.WORD_PICTURE, R.drawable.tb_photo, "صورة", null),
+                toolTile(sheet, ToolsPanel.Control.WORD_BLANK_PAGE, R.drawable.tb_file_word, "صفحة فارغة", null),
+                toolTile(sheet, ToolsPanel.Control.WORD_TABLE, R.drawable.tb_layout_grid, "الجدول", null),
+                toolTile(sheet, ToolsPanel.Control.WORD_NOTE, R.drawable.tb_pencil, "ملاحظة", null));
+
+        LinearLayout card = toolCard(body);
+        toolListRow(sheet, card, ToolsPanel.Control.WORD_SHAPE, "شكل", R.drawable.tb_circle_square, null, KIND_CHEVRON, false);
+        toolListRow(sheet, card, ToolsPanel.Control.WORD_TEXTBOX, "مربع نص", R.drawable.tb_text_box, null, KIND_PLAIN, false);
+        toolListRow(sheet, card, ToolsPanel.Control.WORD_SCAN, "مسح النص وإدراجه", R.drawable.tb_search, null, KIND_CHEVRON, false);
+
+        LinearLayout pages = toolCard(body);
+        toolListRow(sheet, pages, ToolsPanel.Control.WORD_BLANK_PORTRAIT, "صفحة فارغة عمودية", R.drawable.tb_file_word, null, KIND_PLAIN, false);
+        toolListRow(sheet, pages, ToolsPanel.Control.WORD_BLANK_LANDSCAPE, "صفحة فارغة تخطيط أفقي", R.drawable.tb_file_word, null, KIND_PLAIN, false);
+        toolListRow(sheet, pages, ToolsPanel.Control.WORD_BREAKS, "فواصل", R.drawable.tb_layout_align_middle, null, KIND_CHEVRON, false);
+        toolListRow(sheet, pages, ToolsPanel.Control.WORD_PAGE_NUMBER, "رقم الصفحة", R.drawable.tb_number_123, null, KIND_PLAIN, false);
+        toolListRow(sheet, pages, ToolsPanel.Control.WORD_HEADER_FOOTER, "رأس وتذييل الصفحة", R.drawable.tb_layout_rows, null, KIND_CHEVRON, false);
+        toolListRow(sheet, pages, ToolsPanel.Control.WORD_FOOTNOTE, "الحاشية السفلية", R.drawable.tb_letter_a, null, KIND_PLAIN, false);
+        toolListRow(sheet, pages, ToolsPanel.Control.WORD_ENDNOTE, "التعليق الختامي", R.drawable.tb_checklist, null, KIND_PLAIN, false);
+    }
+
+    /**
      * The tools panel for a Word file. The changes go to a copy only, so the sheet controls are shown greyed out with the reason
      * when tapped; only Close and the tabs work (see ToolsPanel.supportedFor).
      */
@@ -4318,30 +4477,12 @@ public class MainActivity extends Activity implements GridView.Listener {
         ToolsPanel.Control[] ctl;
         String[] labels;
         switch (tab) {
-            case ToolsPanel.HOME_TAB:
-                ctl = new ToolsPanel.Control[]{ToolsPanel.Control.BOLD, ToolsPanel.Control.ITALIC, ToolsPanel.Control.UNDERLINE,
-                        ToolsPanel.Control.FONT_SIZE_UP, ToolsPanel.Control.FONT_SIZE_DOWN, ToolsPanel.Control.ALIGN_LEFT,
-                        ToolsPanel.Control.ALIGN_CENTER, ToolsPanel.Control.ALIGN_RIGHT, ToolsPanel.Control.FILL_COLOUR,
-                        ToolsPanel.Control.BORDER_ALL, ToolsPanel.Control.WRAP, ToolsPanel.Control.MERGE};
-                labels = new String[]{"غامق", "مائل", "تسطير", "تكبير الخط", "تصغير الخط", "محاذاة لليسار", "توسيط",
-                        "محاذاة لليمين", "لون التعبئة", "كل الحدود", "التفاف النص", "دمج الخلايا"};
-                break;
             case ToolsPanel.VIEW_TAB:
                 ctl = new ToolsPanel.Control[]{ToolsPanel.Control.VIEW_SEARCH, ToolsPanel.Control.VIEW_GO_TO,
                         ToolsPanel.Control.VIEW_FREEZE, ToolsPanel.Control.VIEW_HIDE_GRID, ToolsPanel.Control.VIEW_HIDE_HEADINGS,
                         ToolsPanel.Control.VIEW_DARK_MODE, ToolsPanel.Control.VIEW_ROTATE, ToolsPanel.Control.VIEW_FULL_SCREEN};
                 labels = new String[]{"بحث", "الانتقال إلى", "تجميد الأجزاء", "إخفاء الشبكة", "إخفاء العناوين",
                         "الوضع الداكن", "تدوير الشاشة", "ملء الشاشة"};
-                break;
-            case ToolsPanel.INSERT_TAB:
-                ctl = new ToolsPanel.Control[]{ToolsPanel.Control.WORD_PICTURE, ToolsPanel.Control.WORD_TABLE,
-                        ToolsPanel.Control.WORD_BLANK_PAGE, ToolsPanel.Control.WORD_NOTE, ToolsPanel.Control.WORD_SHAPE,
-                        ToolsPanel.Control.WORD_TEXTBOX, ToolsPanel.Control.WORD_SCAN, ToolsPanel.Control.WORD_BLANK_PORTRAIT,
-                        ToolsPanel.Control.WORD_BLANK_LANDSCAPE, ToolsPanel.Control.WORD_BREAKS, ToolsPanel.Control.WORD_PAGE_NUMBER,
-                        ToolsPanel.Control.WORD_HEADER_FOOTER, ToolsPanel.Control.WORD_FOOTNOTE, ToolsPanel.Control.WORD_ENDNOTE};
-                labels = new String[]{"صورة", "الجدول", "صفحة فارغة", "ملاحظة", "شكل", "مربع نص", "مسح النص وإدراجه",
-                        "صفحة فارغة عمودية", "صفحة فارغة تخطيط أفقي", "فواصل", "رقم الصفحة", "رأس وتذييل الصفحة",
-                        "الحاشية السفلية", "التعليق الختامي"};
                 break;
             default:
                 ctl = new ToolsPanel.Control[]{ToolsPanel.Control.SORT_ASC, ToolsPanel.Control.SORT_DESC,

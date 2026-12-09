@@ -49,6 +49,8 @@ public final class ToolsPanel {
         // Insert tab of a Word file: every item works except the scan, which needs the camera
         WORD_PICTURE, WORD_TABLE, WORD_BLANK_PAGE, WORD_BLANK_PORTRAIT, WORD_BLANK_LANDSCAPE, WORD_NOTE, WORD_TEXTBOX,
         WORD_SHAPE, WORD_SCAN, WORD_BREAKS, WORD_PAGE_NUMBER, WORD_HEADER_FOOTER, WORD_FOOTNOTE, WORD_ENDNOTE,
+        // Home tab of a Word file: no fill, which the Word copy cannot take yet, so greyed
+        WORD_FILL_NONE,
         // Data tab
         SORT_ASC, SORT_DESC, DUPLICATES, CONDITIONAL_FORMAT, TEXT_TO_COLUMNS, VALIDATION, AUTO_SUM, DATA_RECALC, DATA_NAME, EXPORT_PDF
     }

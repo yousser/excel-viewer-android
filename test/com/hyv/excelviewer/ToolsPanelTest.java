@@ -158,6 +158,9 @@ public final class ToolsPanelTest {
             check(ToolsPanel.reasonFor(c, true).equals(ToolsPanel.WORD_SHEET_REASON), c + " says it is for sheets");
         }
         check(ToolsPanel.closesOnPickFor(Control.VIEW_ROTATE, true), "rotation for Word closes the panel before the turn");
+        // The Home tab keeps its Excel items for a Word file; the no-fill icon is greyed with the Word reason.
+        check(!ToolsPanel.supportedFor(Control.WORD_FILL_NONE, true) && !ToolsPanel.closesOnPickFor(Control.WORD_FILL_NONE, true)
+                && ToolsPanel.reasonFor(Control.WORD_FILL_NONE, true).equals(ToolsPanel.WORD_REASON), "no fill is greyed for a Word file");
         // The scan is the only Insert item greyed for a Word file, with its own plain reason.
         check(!ToolsPanel.supportedFor(Control.WORD_SCAN, true) && !ToolsPanel.closesOnPickFor(Control.WORD_SCAN, true),
                 "scan is greyed for a Word file and keeps the panel open");
