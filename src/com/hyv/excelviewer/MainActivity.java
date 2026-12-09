@@ -4723,7 +4723,6 @@ public class MainActivity extends Activity implements GridView.Listener {
         r3.addView(size, new LinearLayout.LayoutParams(dp(52), dp(34)));
         toolFixed(r3, toolIcon(sheet, ToolsPanel.Control.FONT_SIZE_DOWN, R.drawable.tb_minus, ink, null, "تصغير الخط"), dp(PhoneFit.TOUCH_DP));
         toolAdd(r3, toolLabel("حجم الخط"));
-        toolFixed(r3, toolDecor(R.drawable.tb_letter_case_upper, ink, "حجم الخط"), dp(PhoneFit.TOUCH_DP));
 
         // The colours: blue, green, yellow, red and black, set on the selected text or on the whole copy after Select all.
         LinearLayout r4 = toolRow(font);
