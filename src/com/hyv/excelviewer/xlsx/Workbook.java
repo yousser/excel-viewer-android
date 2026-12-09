@@ -258,6 +258,8 @@ public final class Workbook {
     }
 
     private final Map<String, byte[]> entries = new LinkedHashMap<>();
+    // Cells read so far over all sheets, checked against MAX_CELLS.
+    private long cellCount;
     private final List<String> sst = new ArrayList<>();
     private final List<Style> styles = new ArrayList<>();
     private int[] theme = DEFAULT_THEME;
@@ -275,6 +277,11 @@ public final class Workbook {
     /** Most bytes one part may hold once unpacked, and most for the whole file. Bigger files are refused. */
     static final int MAX_PART_BYTES = 25 * 1024 * 1024;
     static final long MAX_TOTAL_BYTES = 100L * 1024 * 1024;
+    /** Most parts (files inside the zip) a workbook may hold, and most cells over all its sheets. Bigger files are refused. */
+    static final int MAX_PARTS = 2000;
+    static final long MAX_CELLS = 1_000_000L;
+    /** Excel itself allows 64000 cell formats; more than that is not a real workbook. */
+    static final int MAX_XFS = 64000;
 
     public static Workbook load(byte[] data) throws IOException {
         return load(data, MAX_PART_BYTES, MAX_TOTAL_BYTES);
@@ -301,13 +308,16 @@ public final class Workbook {
         long total = 0;
         try (ZipInputStream zin = new ZipInputStream(new ByteArrayInputStream(data))) {
             ZipEntry e;
+            int parts = 0;
             while ((e = zin.getNextEntry()) != null) {
+                if (++parts > MAX_PARTS) throw new IOException("too many parts");
                 if (e.isDirectory()) continue;
                 ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                byte[] buf = new byte[65536];
+                byte[] buf = new byte[8192];
                 int n;
                 while ((n = zin.read(buf)) > 0) {
                     if (bo.size() + n > partLimit) throw new IOException("part too big");
+                    if (total + bo.size() + n > totalLimit) throw new IOException("file too big");
                     bo.write(buf, 0, n);
                 }
                 total += bo.size();
@@ -328,6 +338,7 @@ public final class Workbook {
         if (sstBytes != null) {
             Document d = parseXml(sstBytes);
             NodeList si = d.getElementsByTagName("si");
+            if (si.getLength() > MAX_CELLS) throw new IOException("too many strings");
             for (int i = 0; i < si.getLength(); i++) sst.add(textOf((Element) si.item(i)));
         }
         byte[] thBytes = entries.get("xl/theme/theme1.xml");
@@ -513,7 +524,9 @@ public final class Workbook {
     static Document parseXml(byte[] b) throws Exception {
         String text = new String(b, StandardCharsets.UTF_8);
         // No part may declare a DTD: entity tricks are the usual way to blow a small file up, and none are needed.
-        if (text.contains("<!DOCTYPE")) throw new IOException("doctype refused");
+        // The check runs on the bytes read as UTF-16 too, so a part saved in that encoding cannot slip past.
+        if (declaresDtd(text) || declaresDtd(new String(b, StandardCharsets.UTF_16LE))
+                || declaresDtd(new String(b, StandardCharsets.UTF_16BE))) throw new IOException("doctype refused");
         DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
         try {
             f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
@@ -527,6 +540,10 @@ public final class Workbook {
         String plain = plainXml(text);
         byte[] src = plain == text ? b : plain.getBytes(StandardCharsets.UTF_8);
         return f.newDocumentBuilder().parse(new ByteArrayInputStream(src));
+    }
+
+    private static boolean declaresDtd(String text) {
+        return text.contains("<!DOCTYPE") || text.contains("<!ENTITY");
     }
 
     private static final String MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -577,18 +594,19 @@ public final class Workbook {
         return sb.toString();
     }
 
-    private void parseStyles(Document d) {
+    private void parseStyles(Document d) throws IOException {
         int[] palette = parsePalette(d);
         Map<Integer, String> fmts = new HashMap<>();
         NodeList nf = d.getElementsByTagName("numFmt");
         for (int i = 0; i < nf.getLength(); i++) {
             Element e = (Element) nf.item(i);
-            fmts.put(Integer.parseInt(e.getAttribute("numFmtId")), e.getAttribute("formatCode"));
+            fmts.put(intAttr(e, "numFmtId", -1), e.getAttribute("formatCode"));
         }
         List<Element> fonts = children(d, "fonts", "font");
         List<Element> fills = children(d, "fills", "fill");
         List<Element> borders = children(d, "borders", "border");
         List<Element> xfs = children(d, "cellXfs", "xf");
+        if (xfs.size() > MAX_XFS) throw new IOException("too many styles");
         for (Element xf : xfs) {
             Style st = new Style();
             int fmtId = intAttr(xf, "numFmtId", 0);
@@ -868,7 +886,7 @@ public final class Workbook {
         return (int) Math.floor(((256 * width + 128 / maxDigitWidth) / 256) * maxDigitWidth);
     }
 
-    private void parseSheet(Sheet sh, Document d) {
+    private void parseSheet(Sheet sh, Document d) throws IOException {
         NodeList sv = d.getElementsByTagName("sheetView");
         if (sv.getLength() > 0) {
             Element e = (Element) sv.item(0);
@@ -901,6 +919,8 @@ public final class Workbook {
             // A row without r comes right after the row before it, and its cells without r follow on from column A.
             int r = re.getAttribute("r").isEmpty() ? prevRow + 1 : intAttr(re, "r", prevRow + 2) - 1;
             prevRow = r;
+            // A row past the last row Excel has is not part of the sheet.
+            if (r < 0 || r >= SheetMove.MAX_ROWS) continue;
             sh.definedRows.add(r);
             int nextCol = 0;
             if (re.hasAttribute("ht")) {
@@ -914,8 +934,9 @@ public final class Workbook {
             for (int j = 0; j < cs.getLength(); j++) {
                 Element ce = (Element) cs.item(j);
                 int[] rc = ce.getAttribute("r").isEmpty() ? new int[]{r, nextCol} : refToRowCol(ce.getAttribute("r"));
-                if (rc == null) continue;
+                if (rc == null || rc[1] >= SheetMove.MAX_COLS) continue;
                 nextCol = rc[1] + 1;
+                if (++cellCount > MAX_CELLS) throw new IOException("too many cells");
                 Cell cell = new Cell(rc[0], rc[1]);
                 cell.styleIdx = intAttr(ce, "s", 0);
                 readCellValue(cell, ce, sh);
@@ -1849,14 +1870,23 @@ public final class Workbook {
 
     static int colIndex(String letters) {
         int n = 0;
-        for (int i = 0; i < letters.length(); i++) n = n * 26 + (letters.charAt(i) - 'A' + 1);
+        // Capped so a long run of letters cannot overflow; anything this big is past the last column anyway.
+        for (int i = 0; i < letters.length(); i++) n = Math.min(n * 26 + (letters.charAt(i) - 'A' + 1), 1 << 20);
         return n - 1;
     }
 
-    /** "B3" to {row 2, col 1} (0-based), or null. */
+    /** "B3" to {row 2, col 1} (0-based), or null. Refs outside Excel's grid give null. */
     public static int[] refToRowCol(String ref) {
         Matcher m = Pattern.compile("\\$?([A-Za-z]+)\\$?(\\d+)").matcher(ref);
         if (!m.matches()) return null;
-        return new int[]{Integer.parseInt(m.group(2)) - 1, colIndex(m.group(1).toUpperCase())};
+        int row;
+        try {
+            row = Integer.parseInt(m.group(2)) - 1;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        int col = colIndex(m.group(1).toUpperCase());
+        if (row < 0 || row >= SheetMove.MAX_ROWS || col < 0 || col >= SheetMove.MAX_COLS) return null;
+        return new int[]{row, col};
     }
 }
