@@ -162,21 +162,21 @@ public class MainActivity extends Activity implements GridView.Listener {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(4), dp(4), dp(4), dp(4));
-        ImageButton check = icon(R.drawable.tb_device_floppy, tone(0xFF2E7D32), "حفظ نسخة");
+        ImageButton check = icon(R.drawable.tb_device_floppy, tone(DONE_GREEN), "حفظ نسخة");
         GradientDrawable pill = new GradientDrawable();
-        pill.setColor(tone(0xFFE8F5E9));
+        pill.setColor(tone(DONE_GREEN_PALE));
         pill.setCornerRadius(dp(18));
         check.setBackground(pill);
         check.setOnClickListener(v -> saveCopy());
-        ImageButton menu = icon(R.drawable.tb_menu_2, tone(0xFF222222), "القائمة");
+        ImageButton menu = icon(R.drawable.tb_menu_2, tone(INK_TEXT), "القائمة");
         menu.setOnClickListener(v -> showMenu());
-        ImageButton share = icon(R.drawable.tb_share, tone(0xFF222222), "مشاركة");
+        ImageButton share = icon(R.drawable.tb_share, tone(INK_TEXT), "مشاركة");
         share.setOnClickListener(v -> shareCopy());
-        redoBtn = icon(R.drawable.tb_arrow_forward_up, tone(0xFF222222), "إعادة");
+        redoBtn = icon(R.drawable.tb_arrow_forward_up, tone(INK_TEXT), "إعادة");
         redoBtn.setOnClickListener(v -> redo());
-        undoBtn = icon(R.drawable.tb_arrow_back_up, tone(0xFF222222), "تراجع");
+        undoBtn = icon(R.drawable.tb_arrow_back_up, tone(INK_TEXT), "تراجع");
         undoBtn.setOnClickListener(v -> undo());
-        nextBtn = icon(R.drawable.tb_chevron_right, tone(0xFF222222), "الورقة التالية");
+        nextBtn = icon(R.drawable.tb_chevron_right, tone(INK_TEXT), "الورقة التالية");
         nextBtn.setOnClickListener(v -> nextSheet());
         status = new TextView(this);
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
@@ -205,7 +205,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         refLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         refLabel.setMinWidth(dp(64));
         refLabel.setGravity(Gravity.CENTER);
-        refLabel.setBackgroundColor(tone(0xFFEEEEEE));
+        refLabel.setBackgroundColor(tone(LINE_GREY));
         valueBox = new EditText(this);
         valueBox.setSingleLine(true);
         valueBox.setInputType(InputType.TYPE_CLASS_TEXT);
@@ -243,7 +243,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         prevFound.setOnClickListener(v -> findPrevious());
         Button nextFound = compactButton("التالي");
         nextFound.setOnClickListener(v -> findNext());
-        ImageButton closeSearch = icon(R.drawable.tb_x, tone(0xFF222222), "إغلاق البحث");
+        ImageButton closeSearch = icon(R.drawable.tb_x, tone(INK_TEXT), "إغلاق البحث");
         closeSearch.setOnClickListener(v -> toggleSearch());
         searchRow.addView(searchBox, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         searchRow.addView(prevFound);
@@ -289,7 +289,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         GradientDrawable fb = new GradientDrawable();
         fb.setColor(tone(0xFFFFFFFF));
         fb.setCornerRadius(dp(28));
-        fb.setStroke(dp(1), tone(0xFFDDDDDD));
+        fb.setStroke(dp(1), tone(RULE_GREY));
         items.setBackground(fb);
         items.setElevation(dp(6));
         floating = items;
@@ -410,7 +410,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         TextView t = new TextView(this);
         t.setText(label);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        t.setTextColor(tone(0xFF222222));
+        t.setTextColor(tone(INK_TEXT));
         t.setGravity(Gravity.CENTER);
         t.setMaxLines(2);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -426,7 +426,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.addView(barItem(label, res, tone(0xFF222222), null));
+        col.addView(barItem(label, res, tone(INK_TEXT), null));
         col.addView(line, new LinearLayout.LayoutParams(dp(28), dp(3)));
         col.setOnClickListener(click);
         return col;
@@ -929,7 +929,7 @@ public class MainActivity extends Activity implements GridView.Listener {
     /** Fit to screen: the columns on screen are scaled so the sheet fills the width. The file is not changed. */
     private void toggleFit() {
         grid.setFitScreen(!grid.isFitScreen());
-        fitItem.setBackgroundColor(grid.isFitScreen() ? tone(0xFFD0D0D0) : Color.TRANSPARENT);
+        fitItem.setBackgroundColor(grid.isFitScreen() ? tone(SHADE_GREY) : Color.TRANSPARENT);
     }
 
     /** One button of the edit bar. Merge stays off; the two colour buttons show their colour under the label. */
@@ -938,29 +938,29 @@ public class MainActivity extends Activity implements GridView.Listener {
         int res = iconRes(it);
         switch (it) {
             case KEYBOARD:
-                return barItem(label, res, tone(0xFF222222), v -> toggleKeyboard());
+                return barItem(label, res, tone(INK_TEXT), v -> toggleKeyboard());
             case MERGE:
-                merge = barItem(label, res, tone(0xFF222222), null);
+                merge = barItem(label, res, tone(INK_TEXT), null);
                 merge.setEnabled(false);
                 merge.setAlpha(0.4f);
                 return merge;
             case FILL_COLOUR:
                 fillLine = new View(this);
-                fillLine.setBackgroundColor(tone(0xFFFF9800));
+                fillLine.setBackgroundColor(tone(ACCENT_ORANGE));
                 return colourItem(label, res, fillLine, v -> pickFill());
             case FONT_COLOUR:
                 fontLine = new View(this);
-                fontLine.setBackgroundColor(tone(0xFFFF9800));
+                fontLine.setBackgroundColor(tone(ACCENT_ORANGE));
                 return colourItem(label, res, fontLine, v -> pickFont());
             case BOLD:
-                boldItem = barItem(label, res, tone(0xFF222222), v -> toggleBold());
+                boldItem = barItem(label, res, tone(INK_TEXT), v -> toggleBold());
                 boldItem.setTypeface(Typeface.DEFAULT_BOLD);
                 return boldItem;
             default: {
-                TextView done = barItem(label, res, tone(0xFF2E7D32), v -> stopEdit());
+                TextView done = barItem(label, res, tone(DONE_GREEN), v -> stopEdit());
                 done.setTypeface(Typeface.DEFAULT_BOLD);
-                done.setTextColor(tone(0xFF2E7D32));
-                done.setBackgroundColor(tone(0xFFE8F5E9));
+                done.setTextColor(tone(DONE_GREEN));
+                done.setBackgroundColor(tone(DONE_GREEN_PALE));
                 done.setContentDescription("تم، الرجوع إلى وضع القراءة");
                 return done;
             }
@@ -973,17 +973,17 @@ public class MainActivity extends Activity implements GridView.Listener {
         int res = iconRes(it);
         switch (it) {
             case EDIT:
-                return barItem(label, res, tone(0xFF222222), v -> startEdit());
+                return barItem(label, res, tone(INK_TEXT), v -> startEdit());
             case FIT:
-                fitItem = barItem(label, res, tone(0xFF222222), v -> toggleFit());
-                fitItem.setBackgroundColor(grid.isFitScreen() ? tone(0xFFD0D0D0) : Color.TRANSPARENT);
+                fitItem = barItem(label, res, tone(INK_TEXT), v -> toggleFit());
+                fitItem.setBackgroundColor(grid.isFitScreen() ? tone(SHADE_GREY) : Color.TRANSPARENT);
                 return fitItem;
             case SEARCH:
-                return barItem(label, res, tone(0xFF222222), v -> toggleSearch());
+                return barItem(label, res, tone(INK_TEXT), v -> toggleSearch());
             case TOOLS:
-                return barItem(label, res, tone(0xFF222222), v -> showTools(ToolsPanel.HOME_TAB));
+                return barItem(label, res, tone(INK_TEXT), v -> showTools(ToolsPanel.HOME_TAB));
             default:
-                return barItem(label, res, tone(0xFF222222), v -> showMenu());
+                return barItem(label, res, tone(INK_TEXT), v -> showMenu());
         }
     }
 
@@ -1169,7 +1169,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         TextView name = new TextView(this);
         name.setText(e.title());
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        name.setTextColor(tone(0xFF222222));
+        name.setTextColor(tone(INK_TEXT));
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         name.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
@@ -1184,7 +1184,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         texts.addView(path);
         row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         ImageView star = new ImageView(this);
-        star.setImageDrawable(glyph(R.drawable.tb_star, e.favourite ? tone(0xFFF9A825) : tone(0xFF9E9E9E)));
+        star.setImageDrawable(glyph(R.drawable.tb_star, e.favourite ? tone(0xFFF9A825) : tone(HINT_GREY)));
         star.setScaleType(ImageView.ScaleType.FIT_CENTER);
         star.setPadding(dp(12), dp(12), dp(12), dp(12));
         star.setContentDescription(e.favourite ? "إزالة النجمة" : "إضافة نجمة");
@@ -1195,7 +1195,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         });
         row.addView(star);
         ImageView dots = new ImageView(this);
-        dots.setImageDrawable(glyph(R.drawable.tb_dots, tone(0xFF9E9E9E)));
+        dots.setImageDrawable(glyph(R.drawable.tb_dots, tone(HINT_GREY)));
         dots.setScaleType(ImageView.ScaleType.FIT_CENTER);
         dots.setPadding(dp(12), dp(12), dp(12), dp(12));
         dots.setContentDescription("خيارات الملف");
@@ -1206,7 +1206,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         View line = new View(this);
-        line.setBackgroundColor(tone(0xFFEEEEEE));
+        line.setBackgroundColor(tone(LINE_GREY));
         wrap.addView(line, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
         return wrap;
     }
@@ -1239,7 +1239,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         TextView note = new TextView(this);
         note.setText("يتغير الاسم في الملفات الأخيرة فقط، ولا يتغير اسم الملف على الجهاز.");
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        note.setTextColor(tone(0xFF666666));
+        note.setTextColor(tone(MUTED_TEXT));
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(20), dp(8), dp(20), 0);
@@ -1837,6 +1837,18 @@ public class MainActivity extends Activity implements GridView.Listener {
     private static final int PANEL_GREYED = 0xFFB5B5B5;
     private static final int PANEL_LABEL = 0xFF666666;
     private static final int PANEL_GREEN = 0xFF217346;
+    // Colours used on more than one screen. Each value is the one the screens always used.
+    private static final int INK_TEXT = 0xFF222222;
+    private static final int MUTED_TEXT = 0xFF666666;
+    private static final int LINE_GREY = 0xFFEEEEEE;
+    private static final int RULE_GREY = 0xFFDDDDDD;
+    private static final int ACCENT_ORANGE = 0xFFFF9800;
+    private static final int DONE_GREEN = 0xFF2E7D32;
+    private static final int DONE_GREEN_PALE = 0xFFE8F5E9;
+    private static final int SHADE_GREY = 0xFFD0D0D0;
+    private static final int HINT_GREY = 0xFF9E9E9E;
+    /** The longest side a picture is decoded at for the preview; bigger pictures are shrunk while decoding. */
+    private static final int MAX_PREVIEW_SIDE = 2048;
 
     /**
      * A tap in the tools panel: a pick keeps the panel open, except the keyboard and the screen rotation, which close it
@@ -2929,7 +2941,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
             if (o.outWidth <= 0 || o.outHeight <= 0) return null;
             int side = Math.max(o.outWidth, o.outHeight), s = 1;
-            while (side / s > 2048) s *= 2;
+            while (side / s > MAX_PREVIEW_SIDE) s *= 2;
             o.inJustDecodeBounds = false;
             o.inSampleSize = s;
             return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
@@ -3240,7 +3252,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         root.setBackgroundColor(tone(PANEL_GREY));
         root.addView(toolStrip(sheet, tab));
         View topLine = new View(this);
-        topLine.setBackgroundColor(tone(0xFFDDDDDD));
+        topLine.setBackgroundColor(tone(RULE_GREY));
         root.addView(topLine, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
 
         LinearLayout body = new LinearLayout(this);
@@ -3319,19 +3331,19 @@ public class MainActivity extends Activity implements GridView.Listener {
         name.setText(displayName(openedUri));
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         name.setTypeface(Typeface.DEFAULT_BOLD);
-        name.setTextColor(tone(0xFF222222));
+        name.setTextColor(tone(INK_TEXT));
         body.addView(name);
         TextView size = new TextView(this);
         size.setText("حجم الملف: " + MenuRows.sizeText(wb.sourceSize));
         size.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        size.setTextColor(tone(0xFF666666));
+        size.setTextColor(tone(MUTED_TEXT));
         body.addView(size);
 
         LinearLayout quick = new LinearLayout(this);
         quick.setOrientation(LinearLayout.HORIZONTAL);
         quick.setPadding(0, dp(12), 0, dp(8));
         for (MenuRows.Row row : MenuRows.quickRow()) {
-            addShare(quick, barItem(row.label, iconFor(row.action), tone(0xFF222222), v -> {
+            addShare(quick, barItem(row.label, iconFor(row.action), tone(INK_TEXT), v -> {
                 sheet.dismiss();
                 runMenu(row.action);
             }));
@@ -3343,7 +3355,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             line.setOrientation(LinearLayout.HORIZONTAL);
             line.setGravity(Gravity.CENTER_VERTICAL);
             line.setPadding(dp(4), dp(12), dp(4), dp(12));
-            int color = row.enabled ? tone(0xFF222222) : tone(0xFF9E9E9E);
+            int color = row.enabled ? tone(INK_TEXT) : tone(HINT_GREY);
             TextView label = new TextView(this);
             label.setText(row.label);
             label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
@@ -3355,7 +3367,7 @@ public class MainActivity extends Activity implements GridView.Listener {
                 TextView note = new TextView(this);
                 note.setText(row.note);
                 note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-                note.setTextColor(tone(0xFF9E9E9E));
+                note.setTextColor(tone(HINT_GREY));
                 line.addView(note);
             }
             if (row.enabled) {
@@ -3617,12 +3629,12 @@ public class MainActivity extends Activity implements GridView.Listener {
         if (wb == null || sheetIndex >= wb.sheets.size()) return;
         int r = grid.selRow(), c = grid.selCol();
         boolean fileBold = wb.styleOf(wb.sheets.get(sheetIndex).cell(r, c)).bold;
-        boldItem.setBackgroundColor(looks.isBold(sheetIndex, r, c, fileBold) ? tone(0xFFD0D0D0) : Color.TRANSPARENT);
+        boldItem.setBackgroundColor(looks.isBold(sheetIndex, r, c, fileBold) ? tone(SHADE_GREY) : Color.TRANSPARENT);
         ScreenLooks.Look look = looks.get(sheetIndex, r, c);
         int fill = look != null && look.fillColor != null ? look.fillColor : 0;
         boolean hasFill = look != null && look.fillColor != null;
-        fillLine.setBackgroundColor(!hasFill ? tone(0xFFFF9800) : fill == 0 ? tone(0xFFBDBDBD) : fill);
-        fontLine.setBackgroundColor(look != null && look.fontColor != null ? look.fontColor : tone(0xFFFF9800));
+        fillLine.setBackgroundColor(!hasFill ? tone(ACCENT_ORANGE) : fill == 0 ? tone(0xFFBDBDBD) : fill);
+        fontLine.setBackgroundColor(look != null && look.fontColor != null ? look.fontColor : tone(ACCENT_ORANGE));
         merge.setEnabled(false);
     }
 }

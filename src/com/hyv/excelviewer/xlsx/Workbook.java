@@ -282,6 +282,8 @@ public final class Workbook {
     static final long MAX_CELLS = 1_000_000L;
     /** Excel itself allows 64000 cell formats; more than that is not a real workbook. */
     static final int MAX_XFS = 64000;
+    /** The last column Excel has is 16384 (XFD); a column past it is not real. */
+    static final int MAX_COLUMNS = 16384;
 
     public static Workbook load(byte[] data) throws IOException {
         return load(data, MAX_PART_BYTES, MAX_TOTAL_BYTES);
@@ -912,7 +914,7 @@ public final class Workbook {
         NodeList cols = d.getElementsByTagName("col");
         for (int i = 0; i < cols.getLength(); i++) {
             Element e = (Element) cols.item(i);
-            int min = intAttr(e, "min", 1), max = Math.min(intAttr(e, "max", min), 16384);
+            int min = intAttr(e, "min", 1), max = Math.min(intAttr(e, "max", min), MAX_COLUMNS);
             if (e.hasAttribute("width")) {
                 double w = finiteOr(e.getAttribute("width"), -1);
                 if (w >= 0) for (int c = min; c <= max; c++) sh.colWidths.put(c - 1, w);
@@ -1027,6 +1029,7 @@ public final class Workbook {
         }
     }
 
+    private static final long MILLIS_PER_DAY = 86400000L;
     private static final Pattern ISO_DATE = Pattern.compile(
             "(\\d{4})-(\\d{2})-(\\d{2})(?:T(\\d{2}):(\\d{2})(?::(\\d{2})(?:\\.\\d+)?)?)?Z?");
 
@@ -1050,7 +1053,7 @@ public final class Workbook {
         base.clear();
         if (is1904) base.set(1904, 0, 1);
         else base.set(1899, 11, 30);
-        long days = (cal.getTimeInMillis() - base.getTimeInMillis()) / 86400000L;
+        long days = (cal.getTimeInMillis() - base.getTimeInMillis()) / MILLIS_PER_DAY;
         return days + (h * 3600 + mi * 60 + sec) / 86400.0;
     }
 
