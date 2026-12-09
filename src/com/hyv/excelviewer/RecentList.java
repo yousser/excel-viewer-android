@@ -95,6 +95,31 @@ public final class RecentList {
         return false;
     }
 
+    /**
+     * Replaces the stored address of one listed file with the address of the same file picked again. The entry keeps
+     * its place, its star and its label; the name and folder come from the new pick. If the new address is already
+     * listed elsewhere, that other row is dropped so the address appears once. Returns false when the old address is not listed.
+     */
+    public boolean relink(String oldUri, String newUri, String name, String folder) {
+        int at = -1;
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).uri.equals(oldUri)) {
+                at = i;
+                break;
+            }
+        }
+        if (at < 0 || newUri == null || newUri.isEmpty()) return false;
+        Entry old = items.get(at);
+        List<Entry> out = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            if (i == at) out.add(new Entry(newUri, name == null ? "" : name, folder == null ? "" : folder, old.favourite, old.label));
+            else if (!items.get(i).uri.equals(newUri)) out.add(items.get(i));
+        }
+        items.clear();
+        items.addAll(out);
+        return true;
+    }
+
     /** Takes one file off the list, for example when it can no longer be opened. */
     public void remove(String uri) {
         for (int i = items.size() - 1; i >= 0; i--) {

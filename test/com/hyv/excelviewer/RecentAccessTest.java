@@ -38,6 +38,23 @@ public final class RecentAccessTest {
         check("note has no Latin letters", false, RecentAccess.GONE_MESSAGE.matches("(?s).*[A-Za-z0-9].*"));
         check("note is not empty", true, !RecentAccess.GONE_MESSAGE.isEmpty());
 
+        // A recent entry that is gone is offered a new pick; a fresh pick only gets the short note; others keep the general message.
+        check("recent gone offers pick", RecentAccess.Failure.PICK_AGAIN,
+                RecentAccess.failureFor(true, new SecurityException("no grant")));
+        check("recent not found offers pick", RecentAccess.Failure.PICK_AGAIN,
+                RecentAccess.failureFor(true, new FileNotFoundException("gone")));
+        check("fresh gone is note", RecentAccess.Failure.NOTE,
+                RecentAccess.failureFor(false, new FileNotFoundException("gone")));
+        check("recent io failure is other", RecentAccess.Failure.OTHER,
+                RecentAccess.failureFor(true, new IOException("broken")));
+        check("fresh io failure is other", RecentAccess.Failure.OTHER,
+                RecentAccess.failureFor(false, new IOException("broken")));
+        check("null failure is other", RecentAccess.Failure.OTHER, RecentAccess.failureFor(true, null));
+
+        // The notes are plain Arabic, and the recent note tells the member the entry stays.
+        check("fresh note has no Latin letters", false, RecentAccess.FRESH_GONE_MESSAGE.matches("(?s).*[A-Za-z0-9].*"));
+        check("recent note says it stays", true, RecentAccess.GONE_MESSAGE.contains("يبقى") || RecentAccess.GONE_MESSAGE.contains("سيبقى"));
+
         // Addresses that fall off a full list are the ones whose access is given up.
         RecentList full = new RecentList();
         for (int i = 0; i < RecentList.MAX; i++) full.opened("content://f/" + i, "f" + i + ".xlsx", "");

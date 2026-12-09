@@ -12,9 +12,20 @@ import java.util.List;
  */
 public final class RecentAccess {
 
-    /** The short note shown when a recent file cannot be opened. The entry stays in the list until the member removes it. */
+    /**
+     * The note shown when a recent file cannot be opened. The entry stays in the list: the member can pick the file
+     * again from the same place (a button under the note), or remove the entry from the list.
+     */
     public static final String GONE_MESSAGE =
-            "تعذر فتح هذا الملف. ربما نُقل أو حُذف، أو لم يعد التطبيق يملك إذن فتحه. يمكنك إزالته من الملفات الأخيرة.";
+            "تعذر فتح هذا الملف. ربما نُقل أو حُذف، أو لم يعد التطبيق يملك إذن فتحه. "
+                    + "اختره من جديد من المكان نفسه، وسيبقى في القائمة.";
+
+    /** The short note for a file that was not opened from the recent list: there is no entry to keep. */
+    public static final String FRESH_GONE_MESSAGE =
+            "تعذر فتح هذا الملف. ربما نُقل أو حُذف، أو لم يعد التطبيق يملك إذن فتحه.";
+
+    /** What to do when a file cannot be read: offer a new pick for a recent entry, show the short note otherwise, or the general message. */
+    public enum Failure { PICK_AGAIN, NOTE, OTHER }
 
     private static final String PROVIDER_PREFIX = "content://";
 
@@ -28,6 +39,15 @@ public final class RecentAccess {
     /** True when a failure to read a file means the file is gone or the app no longer has permission for it. */
     public static boolean isGone(Throwable e) {
         return e instanceof FileNotFoundException || e instanceof SecurityException;
+    }
+
+    /**
+     * What to do when opening a file fails. A recent entry whose file is gone or no longer allowed is offered a new
+     * pick; the entry itself is never removed here. Any other failure keeps the general message.
+     */
+    public static Failure failureFor(boolean fromRecent, Throwable e) {
+        if (!isGone(e)) return Failure.OTHER;
+        return fromRecent ? Failure.PICK_AGAIN : Failure.NOTE;
     }
 
     /** The addresses listed before a change that are not listed after it, e.g. the last one pushed off a full list. */

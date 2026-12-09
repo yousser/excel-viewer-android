@@ -13,6 +13,12 @@ public final class RecentListTest {
         }
     }
 
+    static String joinUris(RecentList r) {
+        StringBuilder sb = new StringBuilder();
+        for (RecentList.Entry e : r.all()) sb.append(e.uri).append('|');
+        return sb.toString();
+    }
+
     static String names(RecentList r, String q) {
         StringBuilder sb = new StringBuilder();
         for (RecentList.Entry e : r.filter(q)) sb.append(e.name).append('|');
@@ -84,6 +90,37 @@ public final class RecentListTest {
         check("file at the top of storage", "", RecentList.folderOf("primary:report.xlsx"));
         check("no colon", "", RecentList.folderOf("report.xlsx"));
         check("null id", "", RecentList.folderOf(null));
+
+        // Replacing the address of a listed file keeps its place, its star and its label.
+        RecentList re = new RecentList();
+        re.opened("content://r/old", "old.xlsx", "Download");
+        re.opened("content://r/second", "second.xlsx", "Download");
+        re.opened("content://r/third", "third.xlsx", "Documents");
+        re.toggleFavourite("content://r/old");
+        re.rename("content://r/old", "ميزانية");
+        check("relink found", true, re.relink("content://r/old", "content://r/new", "old.xlsx", "Download"));
+        // The newest opened file is at the top, so the old entry is last here.
+        check("relink keeps position", "content://r/third|content://r/second|content://r/new|",
+                joinUris(re));
+        check("relink keeps star", true, re.all().get(2).favourite);
+        check("relink keeps label", "ميزانية", re.all().get(2).title());
+        check("relink new name and folder", "Download/old.xlsx", re.all().get(2).path());
+
+        // A second listed copy of the new address is dropped, so the address appears once.
+        RecentList dup = new RecentList();
+        dup.opened("content://d/new", "old.xlsx", "Download");
+        dup.opened("content://d/old", "old.xlsx", "Download");
+        check("relink to listed address", true, dup.relink("content://d/old", "content://d/new", "old.xlsx", "Download"));
+        check("no duplicate after relink", "content://d/new|", joinUris(dup));
+
+        // An address that is not listed changes nothing.
+        check("relink unknown", false, re.relink("content://nope", "content://x", "x.xlsx", ""));
+        check("relink unknown keeps list", 3, re.all().size());
+        check("relink empty new address", false, re.relink("content://r/new", "", "old.xlsx", ""));
+
+        // The replaced entry survives a save and reload.
+        RecentList saved = RecentList.fromStored(re.toStored());
+        check("relink survives storage", "content://r/new", saved.all().get(2).uri);
 
         System.out.println("recent list passed " + passes + ", failed " + failures);
         if (failures > 0) System.exit(1);
