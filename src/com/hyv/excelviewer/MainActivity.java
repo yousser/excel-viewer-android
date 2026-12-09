@@ -55,6 +55,7 @@ import com.hyv.excelviewer.xlsx.Workbook;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -424,9 +425,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             try {
                 if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("no folder");
                 final File f = new File(dir, name);
-                try (FileOutputStream fo = new FileOutputStream(f)) {
-                    fo.write(bytes);
-                }
+                SafeWrite.replace(f, bytes);
                 ui.post(() -> {
                     lastCopy = f;
                     Toast.makeText(this, "تم الحفظ في مجلد التطبيق: " + name, Toast.LENGTH_LONG).show();
@@ -1167,12 +1166,22 @@ public class MainActivity extends Activity implements GridView.Listener {
     private void writeOut(final Uri uri, final byte[] bytes) {
         pendingSave = null;
         new Thread(() -> {
-            try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
-                if (out == null) throw new IOException("no stream");
-                out.write(bytes);
+            // The complete copy is first written to the app's cache; the chosen place is opened only after that.
+            final File staged = new File(getCacheDir(), "export.xlsx");
+            try {
+                SafeWrite.replace(staged, bytes);
+                try (InputStream in = new FileInputStream(staged);
+                     OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                    if (out == null) throw new IOException("no stream");
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
                 ui.post(() -> Toast.makeText(this, "تم حفظ الملف", Toast.LENGTH_SHORT).show());
             } catch (IOException e) {
                 ui.post(() -> Toast.makeText(this, "تعذر حفظ الملف", Toast.LENGTH_LONG).show());
+            } finally {
+                staged.delete();
             }
         }).start();
     }
