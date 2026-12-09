@@ -1899,6 +1899,16 @@ public class MainActivity extends Activity implements GridView.Listener {
         return icon;
     }
 
+    /** The picture of a recent file that is an Excel or Word file: the card with its symbol, no padding, transparent edges. */
+    private ImageView pictureIcon(TypeIcon.Pick pick) {
+        boolean word = pick == TypeIcon.Pick.WORD_PICTURE;
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(word ? R.drawable.ic_type_word : R.drawable.ic_type_excel);
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        icon.setContentDescription((word ? FileKind.WORD : FileKind.EXCEL).description());
+        return icon;
+    }
+
     /**
      * One recent file: its type icon, its title (the list label or the name), the path in light grey under it,
      * a screen-only favourite star, and a three-dot menu. Tapping the row opens the file in view mode.
@@ -1908,7 +1918,12 @@ public class MainActivity extends Activity implements GridView.Listener {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(8), dp(10), dp(4), dp(10));
-        row.addView(kindIcon(FileKind.of(e.name)), new LinearLayout.LayoutParams(dp(40), dp(40)));
+        TypeIcon.Pick pick = TypeIcon.of(e.name);
+        if (pick == TypeIcon.Pick.OLD_LOOK) {
+            row.addView(kindIcon(FileKind.of(e.name)), new LinearLayout.LayoutParams(dp(40), dp(40)));
+        } else {
+            row.addView(pictureIcon(pick), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        }
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         TextView name = new TextView(this);
