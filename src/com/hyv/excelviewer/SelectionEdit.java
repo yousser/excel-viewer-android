@@ -29,9 +29,6 @@ public final class SelectionEdit {
     // A bare word: a function name (when a bracket follows), a defined name, or TRUE and FALSE.
     private static final Pattern WORD = Pattern.compile("(?<![A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_.]*");
 
-    /** Refusal shown when a formula cannot be moved without changing what it points to. */
-    public static final String REFUSE_FORMULA =
-            "لا يمكن نقل هذه المعادلة بأمان لأنها تشير إلى صفحة أخرى أو إلى عمود أو صف كامل أو إلى اسم محدد. لم يتغير شيء.";
     /** Refusal shown when a fill or paste covers more cells than the limit. */
     public static final String REFUSE_TOO_MANY = "الاختيار كبير جدا لهذه العملية. لم يتغير شيء.";
     /** The most cells one fill or paste may write at once. */

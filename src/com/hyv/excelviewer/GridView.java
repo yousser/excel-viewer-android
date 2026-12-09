@@ -4,13 +4,11 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextDirectionHeuristics;
 import android.text.TextPaint;
-import android.text.TextUtils;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
@@ -116,7 +114,6 @@ public class GridView extends View {
     private final Paint selP = new Paint();
     private final Paint hdrP = new Paint();
     private final Paint hdrTextP = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Rect tmp = new Rect();
 
     private final OverScroller scroller;
     private final GestureDetector gestures;
@@ -543,9 +540,6 @@ public class GridView extends View {
         clampScroll();
         invalidate();
     }
-
-    /** The zoom as a multiple of the normal size, for the screen and for tests. */
-    public float zoomLevel() { return userZoom; }
 
     /** The shown index nearest to i, searching in direction step first. i itself when none is shown. */
     private static int shownNear(boolean[] hidden, int i, int step) {
