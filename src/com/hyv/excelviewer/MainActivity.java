@@ -87,7 +87,6 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     private static final String XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private static final String DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-    private static final String DOC_MIME = "application/msword";
     /** The one line in the tools panel of a Word file, on the Home and View tabs. */
     private static final String WORD_PANEL_LABEL = "هذا ملف وورد، والتعديل يتم في النسخة فقط";
     // The most bytes read from a picked file; a bigger file is refused.
@@ -475,7 +474,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
-        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{XLSX_MIME, DOCX_MIME, DOC_MIME});
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{XLSX_MIME, DOCX_MIME});
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         startActivityForResult(i, REQ_OPEN);
     }
@@ -694,11 +693,6 @@ public class MainActivity extends Activity implements GridView.Listener {
     private void load(final Uri uri) {
         if (busy) return;
         final String fileName = displayName(uri);
-        // An old Word file (doc) is not read here: it is refused by its name, before anything is read.
-        if (fileName.toLowerCase(Locale.ROOT).endsWith(".doc")) {
-            Toast.makeText(this, DocxReader.MSG_UNSUPPORTED, Toast.LENGTH_LONG).show();
-            return;
-        }
         busy = true;
         status.setText("جاري الفتح...");
         new Thread(() -> {

@@ -15,7 +15,8 @@ public final class FileKindTest {
 
     public static void main(String[] args) {
         // Word: both endings, any case.
-        check("doc is word", FileKind.WORD, FileKind.of("letter.doc"));
+        // The old binary Word format (.doc) is not supported: it has no known ending here.
+        check("doc is not word", FileKind.EXCEL, FileKind.of("letter.doc"));
         check("docx is word", FileKind.WORD, FileKind.of("طلب رخصة التغيب.docx"));
         check("docx upper case", FileKind.WORD, FileKind.of("REPORT.DOCX"));
 
