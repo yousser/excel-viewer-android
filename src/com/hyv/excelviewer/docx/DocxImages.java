@@ -51,10 +51,19 @@ public final class DocxImages {
     public static final class Ref {
         public final String rId;
         public final boolean anchored;
+        /** Width and height of the picture in EMU (914400 to an inch), 0 when the file does not say. */
+        public final long cx;
+        public final long cy;
 
         Ref(String rId, boolean anchored) {
+            this(rId, anchored, 0, 0);
+        }
+
+        Ref(String rId, boolean anchored, long cx, long cy) {
             this.rId = rId;
             this.anchored = anchored;
+            this.cx = cx;
+            this.cy = cy;
         }
     }
 
@@ -68,13 +77,22 @@ public final class DocxImages {
         /** The image bytes when shown, otherwise null. */
         public final byte[] bytes;
         public final boolean anchored;
+        /** Width and height in EMU as the drawing gives them, 0 when unknown. */
+        public final long cx;
+        public final long cy;
 
         Picture(Status status, String part, String kind, byte[] bytes, boolean anchored) {
+            this(status, part, kind, bytes, anchored, 0, 0);
+        }
+
+        Picture(Status status, String part, String kind, byte[] bytes, boolean anchored, long cx, long cy) {
             this.status = status;
             this.part = part;
             this.kind = kind;
             this.bytes = bytes;
             this.anchored = anchored;
+            this.cx = cx;
+            this.cy = cy;
         }
 
         /** The plain note to show in place of the picture, or null when it is shown. */
@@ -183,10 +201,11 @@ public final class DocxImages {
             String n = c.getLocalName();
             if (!"inline".equals(n) && !"anchor".equals(n)) continue;
             boolean anchored = "anchor".equals(n);
+            long[] size = extent(c);
             NodeList blips = c.getElementsByTagNameNS("*", "blip");
             for (int i = 0; i < blips.getLength(); i++) {
                 String id = attrLocal((Element) blips.item(i), "embed");
-                if (id != null && !id.isEmpty()) out.add(new Ref(id, anchored));
+                if (id != null && !id.isEmpty()) out.add(new Ref(id, anchored, size[0], size[1]));
             }
         }
     }
@@ -197,7 +216,7 @@ public final class DocxImages {
      */
     public static Picture resolve(Ref r, Map<String, String> rels, Map<String, byte[]> media, Set<String> skipped,
             int[] shown) {
-        if (shown[0] >= MAX_SHOWN) return new Picture(Status.OVER_LIMIT, null, null, null, r.anchored);
+        if (shown[0] >= MAX_SHOWN) return new Picture(Status.OVER_LIMIT, null, null, null, r.anchored, r.cx, r.cy);
         shown[0]++;
         String part = rels.get(r.rId);
         if (part == null || part.isEmpty()) return new Picture(Status.MISSING, null, null, null, r.anchored);
@@ -209,7 +228,22 @@ public final class DocxImages {
         String kind = kindOf(bytes);
         if (kind == null) return new Picture(Status.UNKNOWN_TYPE, part, null, null, r.anchored);
         if (bytes.length > MAX_SHOW_BYTES) return new Picture(Status.TOO_BIG, part, null, null, r.anchored);
-        return new Picture(Status.SHOW, part, kind, bytes, r.anchored);
+        return new Picture(Status.SHOW, part, kind, bytes, r.anchored, r.cx, r.cy);
+    }
+
+    /** The size of a drawing from its extent element, in EMU. Zeros when the element is missing or not a number. */
+    private static long[] extent(Element drawing) {
+        for (Element c : childElements(drawing)) {
+            if (!"extent".equals(c.getLocalName())) continue;
+            try {
+                long cx = Long.parseLong(attrLocal(c, "cx"));
+                long cy = Long.parseLong(attrLocal(c, "cy"));
+                if (cx > 0 && cy > 0 && cx < 100000000000L && cy < 100000000000L) return new long[] {cx, cy};
+            } catch (RuntimeException ignored) {
+                // A damaged size leaves the picture at its own proportions.
+            }
+        }
+        return new long[] {0, 0};
     }
 
     private static String attrLocal(Element e, String localName) {
