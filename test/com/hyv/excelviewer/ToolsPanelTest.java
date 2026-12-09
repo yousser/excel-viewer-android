@@ -55,7 +55,7 @@ public final class ToolsPanelTest {
                 Control.VIEW_HIGHLIGHT, Control.VIEW_HIDE_GRID, Control.SORT_ASC, Control.SORT_DESC,
                 Control.VIEW_TOTALS, Control.VIEW_HIDE_HEADINGS, Control.AUTO_SUM, Control.VIEW_FREEZE,
                 Control.VIEW_FILTER, Control.TABLE_FILTER, Control.DATA_NAME,
-                Control.VIEW_SHOW_SHEET, Control.DUPLICATES,
+                Control.VIEW_SHOW_SHEET, Control.VIEW_DARK_MODE, Control.DUPLICATES,
                 Control.ALIGN_TOP, Control.ALIGN_MIDDLE, Control.ALIGN_BOTTOM, Control.FORMAT_PAINTER,
                 Control.INSERT_NOTE, Control.INSERT_HYPERLINK, Control.INSERT_PICTURE_CELL, Control.INSERT_PICTURE_OVER,
                 Control.INSERT_SHAPE, Control.INSERT_TEXTBOX,
@@ -101,7 +101,7 @@ public final class ToolsPanelTest {
                 Control.COLOUR_MORE, Control.BORDER_MORE, Control.NUMBER_MORE, Control.CELL_FORMAT_MORE};
         Control[] viewTab = {Control.VIEW_FULL_SCREEN, Control.VIEW_ROTATE, Control.VIEW_FILTER, Control.VIEW_SEARCH,
                 Control.VIEW_TOTALS, Control.VIEW_GO_TO, Control.VIEW_HIGHLIGHT, Control.VIEW_FREEZE,
-                Control.VIEW_HIDE_GRID, Control.VIEW_HIDE_HEADINGS, Control.VIEW_SHOW_SHEET};
+                Control.VIEW_HIDE_GRID, Control.VIEW_HIDE_HEADINGS, Control.VIEW_SHOW_SHEET, Control.VIEW_DARK_MODE};
         Control[] insertTab = {Control.INSERT_CELL, Control.COLUMN_ADD, Control.ROW_ADD,
                 Control.INSERT_PICTURE_CELL, Control.INSERT_PICTURE_OVER, Control.INSERT_SHAPE, Control.INSERT_TEXTBOX,
                 Control.INSERT_CHART, Control.INSERT_NOTE, Control.INSERT_FUNCTION, Control.INSERT_PIVOT,

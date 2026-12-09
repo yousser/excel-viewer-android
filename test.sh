@@ -25,6 +25,7 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/src/com/hyv/excelviewer/GridSize.java" \
     "$HERE/src/com/hyv/excelviewer/ViewInfo.java" \
     "$HERE/src/com/hyv/excelviewer/ToolsPanel.java" \
+    "$HERE/src/com/hyv/excelviewer/DarkMode.java" \
     "$HERE/src/com/hyv/excelviewer/PhoneFit.java" \
     "$HERE/src/com/hyv/excelviewer/FileKind.java" \
     "$HERE/src/com/hyv/excelviewer/Resize.java" \
@@ -61,6 +62,7 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/test/com/hyv/excelviewer/GridSizeTest.java" \
     "$HERE/test/com/hyv/excelviewer/ViewInfoTest.java" \
     "$HERE/test/com/hyv/excelviewer/ToolsPanelTest.java" \
+    "$HERE/test/com/hyv/excelviewer/DarkModeTest.java" \
     "$HERE/test/com/hyv/excelviewer/PhoneFitTest.java" \
     "$HERE/test/com/hyv/excelviewer/AllOptionsTest.java" \
     "$HERE/test/com/hyv/excelviewer/FushaScanTest.java" \
@@ -118,6 +120,7 @@ trap 'rm -rf "$OUT"' EXIT
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.DateCellsTest "$HERE/test-data/standard"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.SheetSwitchTest "$HERE/test-data/standard"
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.MenuTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.DarkModeTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.FitViewTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.RedrawRuleTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.GridSizeTest
