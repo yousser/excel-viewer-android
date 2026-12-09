@@ -1575,6 +1575,18 @@ public class MainActivity extends Activity implements GridView.Listener {
         updateTotals();
     }
 
+    /** True when the sheet protection stops widths (rows false) or heights (rows true) from changing. */
+    @Override
+    public boolean sizeLocked(boolean rows) {
+        return wb != null && SheetRules.sizeLocked(currentSheet(), rows);
+    }
+
+    /** A border drag on a protected sheet is refused with the same note as the other protected changes. */
+    @Override
+    public void onSizeRefused() {
+        Toast.makeText(this, SheetRules.LOCKED_SHEET, Toast.LENGTH_LONG).show();
+    }
+
     /** A total written with at most six decimals and no trailing zeros, for showing only. */
     private static String plainNumber(double v) {
         return java.math.BigDecimal.valueOf(v).setScale(6, java.math.RoundingMode.HALF_UP)
@@ -2177,6 +2189,28 @@ public class MainActivity extends Activity implements GridView.Listener {
         Toast.makeText(this, done + ". " + SHOWN_ONLY, Toast.LENGTH_LONG).show();
     }
 
+    /**
+     * Widens or narrows the selected column (column true), or makes the selected row taller or shorter, on this
+     * screen only. The panel stays open. A protected sheet that locks the size is refused; one that does not is
+     * allowed, and the note says so.
+     */
+    private void toolResize(boolean column, int dir) {
+        if (wb == null) return;
+        Workbook.Sheet sh = currentSheet();
+        if (SheetRules.sizeLocked(sh, !column)) {
+            Toast.makeText(this, SheetRules.LOCKED_SHEET, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!grid.stepSize(column, dir)) {
+            Toast.makeText(this, "وصلنا إلى أقصى حد أو أدنى حد لهذا الحجم", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String done = column ? (dir > 0 ? "تم توسيع العمود" : "تم تقليص العمود")
+                : (dir > 0 ? "تم زيادة ارتفاع الصف" : "تم تقليص ارتفاع الصف");
+        if (SheetRules.isProtected(sh)) done += ". الحماية لا تمنع تغيير الحجم";
+        toolShownDone(done);
+    }
+
     private void toolAlign(String halign, String name) {
         toolShownSet("تم تغيير المحاذاة إلى " + name, l -> l.halign = halign);
     }
@@ -2667,6 +2701,14 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout w2 = toolRow(rows);
         toolAdd(w2, toolIconText(sheet, ToolsPanel.Control.COLUMN_ADD, "إدراج عمود", R.drawable.tb_column_insert_right, () -> toolColumnsInsert()));
         toolAdd(w2, toolIconText(sheet, ToolsPanel.Control.COLUMN_DELETE, "حذف عمود", R.drawable.tb_column_remove, () -> toolColumnsDelete()));
+        // Widths and heights on this screen only, for the selected column or row; the panel stays open.
+        LinearLayout sizes = toolCard(body);
+        LinearLayout s1 = toolRow(sizes);
+        toolAdd(s1, toolIconText(sheet, ToolsPanel.Control.COLUMN_WIDER, "توسيع العمود، للعرض فقط", R.drawable.tb_arrows_maximize, () -> toolResize(true, 1)));
+        toolAdd(s1, toolIconText(sheet, ToolsPanel.Control.COLUMN_NARROWER, "تقليص العمود، للعرض فقط", R.drawable.tb_arrows_join, () -> toolResize(true, -1)));
+        LinearLayout s2 = toolRow(sizes);
+        toolAdd(s2, toolIconText(sheet, ToolsPanel.Control.ROW_TALLER, "زيادة ارتفاع الصف، للعرض فقط", R.drawable.tb_layout_rows, () -> toolResize(false, 1)));
+        toolAdd(s2, toolIconText(sheet, ToolsPanel.Control.ROW_SHORTER, "تقليص ارتفاع الصف، للعرض فقط", R.drawable.tb_layout_align_middle, () -> toolResize(false, -1)));
 
         // The range line: where the tools apply, with the buttons that mark and clear it (range marking is not in the reference).
         int[] g = toolRange();
