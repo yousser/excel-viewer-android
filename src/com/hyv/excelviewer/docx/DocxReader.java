@@ -97,10 +97,16 @@ public final class DocxReader {
         public final Map<String, String> para;
         /** The runs of the paragraph with their own formatting, in order. Empty for a table. */
         public final List<Span> spans;
+        /**
+         * For each row, the number of grid columns each cell spans, one entry per child cell in the same order as the
+         * row. Empty for a paragraph, and for a table read without spans.
+         */
+        public final List<List<Integer>> cellSpans;
 
         private Block(String text, int heading, boolean bold, boolean italic, List<List<String>> rows,
                 List<DocxImages.Picture> pictures, int align, int indentTw, int sizeHalfPt, String listMarker,
-                boolean pageBreakBefore, List<Integer> columnWidthsTw, Map<String, String> para, List<Span> spans) {
+                boolean pageBreakBefore, List<Integer> columnWidthsTw, Map<String, String> para, List<Span> spans,
+                List<List<Integer>> cellSpans) {
             this.text = text;
             this.heading = heading;
             this.bold = bold;
@@ -115,6 +121,7 @@ public final class DocxReader {
             this.columnWidthsTw = columnWidthsTw;
             this.para = para;
             this.spans = spans;
+            this.cellSpans = cellSpans;
         }
 
         static Block paragraph(String text, int heading, boolean bold, boolean italic) {
@@ -138,7 +145,8 @@ public final class DocxReader {
                 boolean pageBreakBefore, Map<String, String> para, List<Span> spans) {
             return new Block(text, heading, bold, italic, null, Collections.unmodifiableList(pictures), align,
                     indentTw, sizeHalfPt, listMarker, pageBreakBefore, Collections.<Integer>emptyList(),
-                    Collections.unmodifiableMap(para), Collections.unmodifiableList(spans));
+                    Collections.unmodifiableMap(para), Collections.unmodifiableList(spans),
+                    Collections.<List<Integer>>emptyList());
         }
 
         static Block table(List<List<String>> rows) {
@@ -146,10 +154,15 @@ public final class DocxReader {
         }
 
         static Block table(List<List<String>> rows, List<Integer> widths, boolean pageBreakBefore) {
+            return table(rows, widths, pageBreakBefore, Collections.<List<Integer>>emptyList());
+        }
+
+        static Block table(List<List<String>> rows, List<Integer> widths, boolean pageBreakBefore,
+                List<List<Integer>> cellSpans) {
             return new Block(null, 0, false, false, Collections.unmodifiableList(rows),
                     Collections.<DocxImages.Picture>emptyList(), 0, 0, 0, null, pageBreakBefore,
                     Collections.unmodifiableList(widths), Collections.<String, String>emptyMap(),
-                    Collections.<Span>emptyList());
+                    Collections.<Span>emptyList(), Collections.unmodifiableList(cellSpans));
         }
 
         public boolean isTable() {
@@ -801,6 +814,7 @@ public final class DocxReader {
                 }
             }
             List<List<String>> rows = new ArrayList<>();
+            List<List<Integer>> spans = new ArrayList<>();
             for (Element tr : children(tbl)) {
                 if (stop) break;
                 if (!"tr".equals(tr.getLocalName())) continue;
@@ -809,6 +823,7 @@ public final class DocxReader {
                     break;
                 }
                 List<String> cells = new ArrayList<>();
+                List<Integer> rowSpans = new ArrayList<>();
                 for (Element tc : children(tr)) {
                     if (!"tc".equals(tc.getLocalName())) continue;
                     if (cells.size() >= MAX_CELLS_PER_ROW) {
@@ -823,10 +838,19 @@ public final class DocxReader {
                         joined.append(parts.get(i));
                     }
                     cells.add(stop ? "" : take(joined.toString()));
+                    rowSpans.add(gridSpan(tc));
                 }
                 rows.add(cells);
+                spans.add(rowSpans);
             }
-            if (!rows.isEmpty()) blocks.add(Block.table(rows, widths, brk));
+            if (!rows.isEmpty()) blocks.add(Block.table(rows, widths, brk, spans));
+        }
+
+        /** The number of grid columns a cell spans, from its properties. 1 when it spans none. */
+        private int gridSpan(Element tc) {
+            Element tcPr = firstNamed(tc, "tcPr");
+            Element gs = tcPr == null ? null : firstNamed(tcPr, "gridSpan");
+            return intOf(gs == null ? null : attr(gs, "val"), 1, MAX_CELLS_PER_ROW, 1);
         }
 
         /** The paragraph texts of a cell, nested tables included, in reading order. */

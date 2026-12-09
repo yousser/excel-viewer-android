@@ -945,6 +945,8 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** Cells drawn for a Word file's tables at most; the rest is cut and the note says so. */
     private static final int WORD_VIEW_CELLS = 20000;
+    /** The narrowest a column or a grid column of a Word table is, in dp. */
+    private static final int WORD_MIN_COL_DP = 40;
 
     /** Most decoded picture pixels kept at once in the Word view, about 48 MB of bitmaps. Pictures past it say too big. */
     private static final long WORD_PICTURE_PIXELS = 12L * 1024 * 1024;
@@ -997,7 +999,9 @@ public class MainActivity extends Activity implements GridView.Listener {
             for (List<String> r : b.rows) cols = Math.max(cols, r.size());
             int fit = cols == 0 ? b.rows.size() : Math.min(b.rows.size(), Math.max(0, (WORD_VIEW_CELLS - cells) / cols));
             if (fit < b.rows.size()) cut = true;
-            box.addView(wordTable(b.rows.subList(0, fit), cols, -1, wordColumns(b.columnWidthsTw, cols, contentDp)));
+            List<List<Integer>> spans = b.cellSpans.isEmpty() ? null
+                    : b.cellSpans.subList(0, Math.min(fit, b.cellSpans.size()));
+            box.addView(wordTableView(b.rows.subList(0, fit), cols, spans, -1, b.columnWidthsTw, contentDp));
             cells += fit * cols;
             readBlocks.add(box);
             if (cut) stop = true;
@@ -1129,7 +1133,8 @@ public class MainActivity extends Activity implements GridView.Listener {
                     List<List<String>> rows = edit.tableRows(i);
                     int cols = 0;
                     for (List<String> r : rows) cols = Math.max(cols, r.size());
-                    box.addView(wordTable(rows, cols, i, wordColumns(f == null ? null : f.columnWidthsTw, cols, contentDp)));
+                    box.addView(wordTableView(rows, cols, f == null ? null : f.cellSpans, i,
+                            f == null ? null : f.columnWidthsTw, contentDp));
                 } catch (DocxEdit.EditException e) {
                     showWordError(e.getMessage());
                     views.set(i, null);
@@ -1256,7 +1261,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             tw = new int[twips.size()];
             for (int i = 0; i < tw.length; i++) tw[i] = twips.get(i);
         }
-        return WordLayout.columnDp(tw, contentDp, 40, cols);
+        return WordLayout.columnDp(tw, contentDp, WORD_MIN_COL_DP, cols);
     }
 
     /** A text of the Word view took the caret: the text that had it before drops its caret, and so does every text after Select all. */
@@ -1690,7 +1695,8 @@ public class MainActivity extends Activity implements GridView.Listener {
      * A table of a Word file as rows of cells with a thin border, each column as wide as widths (in dp) says. Short rows
      * are padded, so the columns line up.
      */
-    private View wordTable(List<List<String>> rows, int cols, final int tbl, final int[] widths) {
+    private View wordTable(List<List<String>> rows, int cols, final int tbl, final int[] widths,
+            List<List<Integer>> spans) {
         LinearLayout table = new LinearLayout(this);
         table.setOrientation(LinearLayout.VERTICAL);
         table.setPadding(0, dp(6), 0, dp(6));
@@ -1699,7 +1705,11 @@ public class MainActivity extends Activity implements GridView.Listener {
             final int row = ri;
             LinearLayout line = new LinearLayout(this);
             line.setOrientation(LinearLayout.HORIZONTAL);
-            for (int i = 0; i < cols; i++) {
+            // With spans, each child cell is one view as wide as the grid columns it spans. Without, every row is
+            // padded to the same number of columns.
+            int[] cellDp = spans == null ? null : WordLayout.spannedDp(widths, spans.get(ri), WORD_MIN_COL_DP);
+            int n = cellDp == null ? cols : r.size();
+            for (int i = 0; i < n; i++) {
                 final int col = i;
                 ReadText cell = new ReadText(this, this::claimRead);
                 cell.setText(i < r.size() ? r.get(i) : "");
@@ -1713,13 +1723,27 @@ public class MainActivity extends Activity implements GridView.Listener {
                 border.setColor(tone(Color.WHITE));
                 border.setStroke(dp(1), tone(RULE_GREY));
                 cell.setBackground(border);
-                line.addView(cell, new LinearLayout.LayoutParams(dp(widths[i]), LinearLayout.LayoutParams.WRAP_CONTENT));
+                int w = cellDp == null ? widths[i] : cellDp[i];
+                line.addView(cell, new LinearLayout.LayoutParams(dp(w), LinearLayout.LayoutParams.WRAP_CONTENT));
             }
             table.addView(line);
         }
         HorizontalScrollView scroll = new HorizontalScrollView(this);
         scroll.addView(table);
         return scroll;
+    }
+
+    /**
+     * A Word table as the view shows it. The cells take the grid columns they span when the spans still match the
+     * rows, and each cell keeps its child cell index, which editing uses. Otherwise each row shows one column per cell.
+     */
+    private View wordTableView(List<List<String>> rows, int cols, List<List<Integer>> spans, int tbl,
+            List<Integer> twips, int contentDp) {
+        if (WordLayout.spansFit(rows, spans)) {
+            int grid = WordLayout.gridColumns(spans);
+            return wordTable(rows, grid, tbl, wordColumns(twips, grid, contentDp), spans);
+        }
+        return wordTable(rows, cols, tbl, wordColumns(twips, cols, contentDp), null);
     }
 
     /** Puts the new workbook on the screen in place of the current one. */

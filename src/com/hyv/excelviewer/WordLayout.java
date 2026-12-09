@@ -151,6 +151,53 @@ public final class WordLayout {
     }
 
     /**
+     * True when the spans fit the rows: one list of spans per row, one span per cell of the row, each span at least 1.
+     * Only then can the table be drawn with merged cells. Otherwise the caller shows one column per cell.
+     */
+    public static boolean spansFit(List<? extends List<?>> rows, List<? extends List<Integer>> spans) {
+        if (rows == null || spans == null || rows.size() != spans.size()) return false;
+        for (int r = 0; r < rows.size(); r++) {
+            List<?> cells = rows.get(r);
+            List<Integer> sp = spans.get(r);
+            if (cells == null || sp == null || cells.size() != sp.size()) return false;
+            for (Integer s : sp) {
+                if (s == null || s < 1) return false;
+            }
+        }
+        return true;
+    }
+
+    /** The number of grid columns of a table: the largest sum of the spans of one row. Call only when spansFit holds. */
+    public static int gridColumns(List<List<Integer>> spans) {
+        int max = 0;
+        for (List<Integer> row : spans) {
+            int sum = 0;
+            for (int s : row) sum += s;
+            max = Math.max(max, sum);
+        }
+        return max;
+    }
+
+    /**
+     * The width in dp of each cell of one row: a cell is as wide as the grid columns it spans, so a merged cell is one
+     * wide cell. Grid columns past the end of the grid count as minDp. Never less than minDp.
+     */
+    public static int[] spannedDp(int[] gridDp, List<Integer> spans, int minDp) {
+        int[] out = new int[spans.size()];
+        int start = 0;
+        for (int k = 0; k < out.length; k++) {
+            int span = Math.max(1, spans.get(k));
+            long sum = 0;
+            for (int g = start; g < start + span; g++) {
+                sum += gridDp != null && g < gridDp.length ? gridDp[g] : minDp;
+            }
+            out[k] = (int) Math.max(minDp, Math.min(Integer.MAX_VALUE, sum));
+            start += span;
+        }
+        return out;
+    }
+
+    /**
      * The size of a picture in dp, scaled down so it fits the width and height, never scaled up. Null when the file
      * gives no size, so the caller uses the picture as it is.
      */
