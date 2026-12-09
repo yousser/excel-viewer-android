@@ -1,5 +1,7 @@
 package com.hyv.excelviewer;
 
+import java.util.List;
+
 /**
  * Word boundaries in the text of a paragraph, for a long press that selects a word. A word is a run of letters,
  * digits, marks and underscores. Offsets are in UTF-16 units, as in the text view. Pure logic.
@@ -47,5 +49,23 @@ public final class WordText {
     /** The offset limited to the text: from 0 to the length. */
     public static int clamp(int offset, int length) {
         return Math.max(0, Math.min(offset, length));
+    }
+
+    /** The text with the part from one offset to the other replaced by insert. The offsets are kept in the text, in either order. */
+    public static String replaceRange(String s, int from, int to, String insert) {
+        int a = clamp(Math.min(from, to), s.length());
+        int b = clamp(Math.max(from, to), s.length());
+        return s.substring(0, a) + insert + s.substring(b);
+    }
+
+    /** The parts joined with a line break, one per paragraph or cell. Empty parts are left out. */
+    public static String joinParts(List<String> parts) {
+        StringBuilder sb = new StringBuilder();
+        for (String p : parts) {
+            if (p == null || p.isEmpty()) continue;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(p);
+        }
+        return sb.toString();
     }
 }

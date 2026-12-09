@@ -42,6 +42,7 @@ public final class ReadText extends TextView {
     private final int longPressMs;
     private final Claim claim;
     private Runnable onTake;
+    private Runnable onSelected;
 
     private int downX;
     private int downY;
@@ -49,6 +50,8 @@ public final class ReadText extends TextView {
     private int drag = DRAG_NONE;
     private boolean moved;
     private boolean longFired;
+    /** True after Select all: the whole text is shown as selected, with no caret and no handles. */
+    private boolean whole;
 
     private final Runnable longPress = new Runnable() {
         @Override
@@ -56,6 +59,7 @@ public final class ReadText extends TextView {
             if (moved) return;
             longFired = true;
             drag = DRAG_WORD;
+            whole = false;
             String s = getText().toString();
             caret.select(WordText.wordStart(s, downOffset), WordText.wordEnd(s, downOffset), s.length());
             takeCaret();
@@ -82,10 +86,46 @@ public final class ReadText extends TextView {
         onTake = r;
     }
 
+    /** Runs after a long press or a drag of the selection has ended with some text selected: the Word view opens its dropdown. */
+    public void setOnSelected(Runnable r) {
+        onSelected = r;
+    }
+
     /** Drops the caret and selection shown here. */
     public void clearCaret() {
         caret.clear();
+        whole = false;
         invalidate();
+    }
+
+    /** Selects the whole text, for Select all. Only the selection is shown: no caret and no handles. */
+    public void selectWhole() {
+        int n = textLength();
+        if (n == 0) {
+            clearCaret();
+            return;
+        }
+        caret.select(0, n, n);
+        whole = true;
+        invalidate();
+    }
+
+    /** True when some of this text is selected. */
+    public boolean hasSelection() {
+        return caret.hasSelection();
+    }
+
+    /** The selected text, or an empty text when nothing is selected. */
+    public String selectedText() {
+        if (!caret.hasSelection() || getText() == null) return "";
+        return getText().toString().substring(caret.selectionFrom(), caret.selectionTo());
+    }
+
+    /** The offsets an insert or a paste takes: the selection, else the caret, else the end of the text. Both are equal without a selection. */
+    public int[] insertRange() {
+        if (caret.hasSelection()) return new int[] {caret.selectionFrom(), caret.selectionTo()};
+        int at = caret.hasCaret() ? caret.caret() : textLength();
+        return new int[] {at, at};
     }
 
     private void takeCaret() {
@@ -120,7 +160,7 @@ public final class ReadText extends TextView {
 
     /** The handle the point touches, 0 for the start, 1 for the end, or -1. Only a selection has handles. */
     private int handleAt(int x, int y) {
-        if (!caret.hasSelection() || getLayout() == null) return -1;
+        if (whole || !caret.hasSelection() || getLayout() == null) return -1;
         float reach = 24 * density;
         float[] a = pointAt(caret.selectionFrom());
         float[] b = pointAt(caret.selectionTo());
@@ -173,10 +213,13 @@ public final class ReadText extends TextView {
             case MotionEvent.ACTION_UP: {
                 removeCallbacks(longPress);
                 if (drag == DRAG_NONE && !moved && !longFired) {
+                    whole = false;
                     caret.tap(downOffset, textLength());
                     takeCaret();
                 }
+                boolean chose = drag != DRAG_NONE;
                 finishDrag();
+                if (chose && caret.hasSelection() && onSelected != null) onSelected.run();
                 return true;
             }
             case MotionEvent.ACTION_CANCEL: {
@@ -206,7 +249,7 @@ public final class ReadText extends TextView {
             canvas.restore();
         }
         super.onDraw(canvas);
-        if (l == null || !caret.hasCaret()) return;
+        if (l == null || !caret.hasCaret() || whole) return;
         float[] p = pointAt(caret.caret());
         canvas.drawLine(p[0], p[2], p[0], p[3], caretPaint);
         if (caret.hasSelection()) {

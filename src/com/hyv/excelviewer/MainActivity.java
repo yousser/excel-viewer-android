@@ -6,6 +6,7 @@ import android.app.Dialog;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
@@ -43,6 +44,7 @@ import android.webkit.WebViewClient;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -205,6 +207,8 @@ public class MainActivity extends Activity implements GridView.Listener {
     private boolean wordFit;
     /** The text of the Word view that holds the caret or selection now; the others drop theirs. Never changes the file. */
     private ReadText readActive;
+    /** Select all is on: every text of the Word view shows its whole text as selected. */
+    private boolean wordAllSelected;
     /** The view of each block of the read-only Word view, by block index; null for a block cut from the view. */
     private final List<View> readBlocks = new ArrayList<>();
     private View tabsBar, valueBar, checkBtn, shareBtn;
@@ -958,6 +962,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         wordText.addView(wordTitle(name));
         readBlocks.clear();
         readActive = null;
+        wordAllSelected = false;
         int contentDp = wordContentDp(c.page);
         int cells = 0;
         boolean cut = c.truncated;
@@ -976,7 +981,11 @@ public class MainActivity extends Activity implements GridView.Listener {
                 // A picture-only paragraph has no text line above the picture; its picture sits where the paragraph sits.
                 boolean bare = (b.text == null || b.text.isEmpty()) && (b.listMarker == null || b.listMarker.isEmpty())
                         && b.pictures != null && !b.pictures.isEmpty();
-                if (!bare) box.addView(wordParagraph(b.text, b));
+                if (!bare) {
+                    ReadText pv = wordParagraph(b.text, b);
+                    pv.setOnSelected(() -> showWordMenu(pv, -1, -1, -1));
+                    box.addView(pv);
+                }
                 addWordPictures(box, b.pictures, contentDp, b.align);
                 readBlocks.add(box);
                 continue;
@@ -1081,6 +1090,7 @@ public class MainActivity extends Activity implements GridView.Listener {
         wordText.removeAllViews();
         wordText.addView(wordTitle(name));
         readActive = null;
+        wordAllSelected = false;
         if (edit == null) return;
         keepTargetInFile();
         int n = edit.blockCount();
@@ -1108,6 +1118,7 @@ public class MainActivity extends Activity implements GridView.Listener {
                 }
                 ReadText pv = wordParagraph(text, f);
                 pv.setOnTake(() -> pickBlock(block, -1, -1));
+                pv.setOnSelected(() -> showWordMenu(pv, block, -1, -1));
                 box.addView(pv);
                 if (f != null) addWordPictures(box, f.pictures, contentDp, f.align);
             } else {
@@ -1245,10 +1256,133 @@ public class MainActivity extends Activity implements GridView.Listener {
         return WordLayout.columnDp(tw, contentDp, 40, cols);
     }
 
-    /** A text of the Word view took the caret: the text that had it before drops its caret. */
+    /** A text of the Word view took the caret: the text that had it before drops its caret, and so does every text after Select all. */
     private void claimRead(ReadText who) {
+        if (wordAllSelected) {
+            wordAllSelected = false;
+            List<ReadText> texts = new ArrayList<>();
+            collectWordTexts(wordText, texts);
+            for (ReadText t : texts) {
+                if (t != who) t.clearCaret();
+            }
+        }
         if (readActive != null && readActive != who) readActive.clearCaret();
         readActive = who;
+    }
+
+    /** Every text of the Word view, in reading order, the texts inside tables included. */
+    private void collectWordTexts(View v, List<ReadText> out) {
+        if (v instanceof ReadText) out.add((ReadText) v);
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) collectWordTexts(g.getChildAt(i), out);
+        }
+    }
+
+    /**
+     * The dropdown of a selection in the Word view: copy, paste (editable copy only) and select all. Copy and select all
+     * re-open it on the same selection; paste re-draws the view, which clears the selection.
+     */
+    private void showWordMenu(final ReadText anchor, final int block, final int row, final int col) {
+        if (anchor == null || !anchor.hasSelection()) return;
+        final List<WordMenu.Item> items = WordMenu.items(edit != null, clipboardText() != null);
+        PopupMenu menu = new PopupMenu(this, anchor);
+        for (int i = 0; i < items.size(); i++) {
+            MenuItem mi = menu.getMenu().add(Menu.NONE, i, i, items.get(i).label);
+            mi.setEnabled(items.get(i).enabled);
+        }
+        menu.setOnMenuItemClickListener(picked -> {
+            WordMenu.Item item = items.get(picked.getItemId());
+            switch (item.action) {
+                case COPY:
+                    copyWordSelection();
+                    ui.post(() -> showWordMenu(anchor, block, row, col));
+                    break;
+                case PASTE:
+                    pasteWordText(anchor, block, row, col);
+                    break;
+                case SELECT_ALL:
+                    selectAllWordText();
+                    ui.post(() -> showWordMenu(anchor, block, row, col));
+                    break;
+                default:
+                    break;
+            }
+            return true;
+        });
+        menu.show();
+    }
+
+    /** Copies the selected Word text to the clipboard: every selected part, one per line. Never changes the file. */
+    private void copyWordSelection() {
+        List<ReadText> texts = new ArrayList<>();
+        collectWordTexts(wordText, texts);
+        List<String> parts = new ArrayList<>();
+        for (ReadText t : texts) {
+            if (t.hasSelection()) parts.add(t.selectedText());
+        }
+        String s = WordText.joinParts(parts);
+        if (s.isEmpty()) {
+            showWordError(WordMenu.NOTHING_SELECTED);
+            return;
+        }
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm == null) {
+            showWordError("تعذر الوصول إلى الحافظة.");
+            return;
+        }
+        cm.setPrimaryClip(ClipData.newPlainText("word", s));
+        Toast.makeText(this, WordMenu.COPIED, Toast.LENGTH_SHORT).show();
+    }
+
+    /** The text on the clipboard, or null when it holds no text. */
+    private String clipboardText() {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm == null || !cm.hasPrimaryClip()) return null;
+        ClipData cd = cm.getPrimaryClip();
+        if (cd == null || cd.getItemCount() == 0) return null;
+        CharSequence cs = cd.getItemAt(0).coerceToText(this);
+        return cs == null || cs.length() == 0 ? null : cs.toString();
+    }
+
+    /** Select all: every text of the Word view is shown as selected. The next tap or long press clears it. */
+    private void selectAllWordText() {
+        List<ReadText> texts = new ArrayList<>();
+        collectWordTexts(wordText, texts);
+        for (ReadText t : texts) t.selectWhole();
+        readActive = null;
+        wordAllSelected = true;
+    }
+
+    /**
+     * Paste into the editable copy: the clipboard text replaces the selected part of the paragraph or cell where the
+     * dropdown opened, or goes in at the caret. With Select all, only that paragraph or cell is replaced.
+     */
+    private void pasteWordText(ReadText anchor, int block, int row, int col) {
+        if (edit == null) return;
+        String clip = clipboardText();
+        if (clip == null) {
+            showWordError(WordMenu.CLIPBOARD_EMPTY);
+            return;
+        }
+        int[] r = anchor.insertRange();
+        try {
+            if (row < 0) {
+                String body = edit.paragraphText(block);
+                // The shown text starts with the list marker, which is not in the file: the offsets shift by its length.
+                int shift = Math.max(0, anchor.getText().length() - body.length());
+                edit.setParagraphText(block, WordText.replaceRange(body, r[0] - shift, r[1] - shift, clip));
+            } else {
+                String cur = edit.tableRows(block).get(row).get(col);
+                edit.setCellText(block, row, col, WordText.replaceRange(cur, r[0], r[1], clip));
+            }
+            wordChanged();
+            Toast.makeText(this, WordMenu.PASTED, Toast.LENGTH_SHORT).show();
+        } catch (DocxEdit.EditException e) {
+            showWordError(e.getMessage());
+        } catch (IndexOutOfBoundsException e) {
+            showWordError("لا يمكن تعديل هذه الخلية هنا.");
+        }
     }
 
     /** Shows a plain reason for a Word change that did not work. */
@@ -1549,6 +1683,7 @@ public class MainActivity extends Activity implements GridView.Listener {
                 ReadText cell = new ReadText(this, this::claimRead);
                 cell.setText(i < r.size() ? r.get(i) : "");
                 if (tbl >= 0) cell.setOnTake(() -> pickBlock(tbl, row, col));
+                cell.setOnSelected(() -> showWordMenu(cell, tbl, row, col));
                 cell.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
                 cell.setTextColor(wordInk());
                 cell.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);

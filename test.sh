@@ -47,10 +47,13 @@ trap 'rm -rf "$OUT"' EXIT
     "$HERE/src/com/hyv/excelviewer/WordCaret.java" \
     "$HERE/src/com/hyv/excelviewer/WordBar.java" \
     "$HERE/src/com/hyv/excelviewer/WordFit.java" \
+    "$HERE/src/com/hyv/excelviewer/WordMenu.java" \
     "$HERE/test/com/hyv/excelviewer/WordDirectionTest.java" \
     "$HERE/test/com/hyv/excelviewer/WordCaretTest.java" \
     "$HERE/test/com/hyv/excelviewer/WordBarTest.java" \
     "$HERE/test/com/hyv/excelviewer/WordFitTest.java" \
+    "$HERE/test/com/hyv/excelviewer/WordMenuTest.java" \
+    "$HERE/test/com/hyv/excelviewer/WordTextSelectTest.java" \
     "$HERE/test/com/hyv/excelviewer/MenuTest.java" \
     "$HERE/test/com/hyv/excelviewer/RecentListTest.java" \
     "$HERE/test/com/hyv/excelviewer/RecentMenuTest.java" \
@@ -143,6 +146,8 @@ trap 'rm -rf "$OUT"' EXIT
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.WordCaretTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.WordBarTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.WordFitTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.WordMenuTest
+"$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.WordTextSelectTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.ListNumbersTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.docx.DocxLayoutTest
 "$JDK/bin/java" -cp "$OUT" com.hyv.excelviewer.xlsx.ValueDisplayTest
