@@ -32,6 +32,13 @@ public final class ToolsPanelTest {
                 "tab indexes");
         for (int i = 0; i < ToolsPanel.TABS.length; i++) check(ToolsPanel.tabSupported(i), "tab " + i + " opens");
         check(!ToolsPanel.tabSupported(-1) && !ToolsPanel.tabSupported(ToolsPanel.TABS.length), "outside tabs do not open");
+        // A Word file shows the review tab greyed where the data tab is; the sheet's data tab is unchanged.
+        check(ToolsPanel.tabLabel(ToolsPanel.DATA_TAB, true).equals("مراجعة"), "Word review tab label");
+        check(!ToolsPanel.tabSupportedFor(ToolsPanel.DATA_TAB, true), "Word review tab is greyed");
+        check(ToolsPanel.tabSupportedFor(ToolsPanel.INSERT_TAB, true) && ToolsPanel.tabSupportedFor(ToolsPanel.HOME_TAB, true)
+                && ToolsPanel.tabSupportedFor(ToolsPanel.VIEW_TAB, true), "other Word tabs open");
+        check(ToolsPanel.tabLabel(ToolsPanel.DATA_TAB, false).equals("البيانات") && ToolsPanel.tabSupportedFor(ToolsPanel.DATA_TAB, false),
+                "sheet data tab unchanged");
 
         // Sections of the Home tab in the reference order.
         String[] want = {"تنسيق الخط", "نسخ التنسيق", "لون التعبئة", "محاذاة النص", "حدود",

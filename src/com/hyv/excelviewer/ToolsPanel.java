@@ -169,4 +169,20 @@ public final class ToolsPanel {
     public static boolean tabSupported(int index) {
         return index >= 0 && index < TABS.length;
     }
+
+    /** The first tab of a Word file: the review tab, shown greyed because the Word copy has no review tools yet. */
+    public static final String WORD_REVIEW_TAB = "مراجعة";
+
+    /** The line shown when the greyed review tab of a Word file is tapped. */
+    public static final String WORD_REVIEW_REASON = "تبويب المراجعة غير متاح لملفات وورد بعد";
+
+    /** The label of a tab for the open file: a Word file shows the review tab where the data tab is. */
+    public static String tabLabel(int index, boolean word) {
+        return word && index == DATA_TAB ? WORD_REVIEW_TAB : TABS[index];
+    }
+
+    /** True when a tab can be opened for the open file: the review tab of a Word file cannot. */
+    public static boolean tabSupportedFor(int index, boolean word) {
+        return tabSupported(index) && !(word && index == DATA_TAB);
+    }
 }

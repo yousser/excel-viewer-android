@@ -104,6 +104,10 @@ public class MainActivity extends Activity implements GridView.Listener {
     private static final String DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     /** The one line in the tools panel of a Word file, on the Home and View tabs. */
     private static final String WORD_PANEL_LABEL = "هذا ملف وورد، والتعديل يتم في النسخة فقط";
+    /** The blue of the Word copy: the line under its open tab, and its blue icons. */
+    private static final int WORD_BLUE = 0xFF185ABD;
+    /** The light grey of the chevrons in the Word cards. */
+    private static final int PANEL_CHEVRON = 0xFF9A9A9A;
     // The most bytes read from a picked file; a bigger file is refused.
     private static final int MAX_FILE_BYTES = 100 * 1024 * 1024;
     private static final int REQ_OPEN = 1, REQ_SAVE = 2, REQ_PDF = 3;
@@ -2953,10 +2957,17 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** A row in a card: items share the width equally. A thin line separates it from the row above. */
     private LinearLayout toolRow(LinearLayout card) {
+        return toolRow(card, 0);
+    }
+
+    /** A row in a card; its line above stops short of the right edge by the given width, where the icon column is. */
+    private LinearLayout toolRow(LinearLayout card, int lineInsetRightPx) {
         if (card.getChildCount() > 0) {
             View line = new View(this);
             line.setBackgroundColor(tone(0xFFE6E6E6));
-            card.addView(line, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
+            lp.rightMargin = lineInsetRightPx;
+            card.addView(line, lp);
         }
         LinearLayout row = new LinearLayout(this);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -3062,19 +3073,25 @@ public class MainActivity extends Activity implements GridView.Listener {
         LinearLayout row = new LinearLayout(this);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        final boolean word = wordNow();
         for (int i = 0; i < ToolsPanel.TABS.length; i++) {
             final int index = i;
             boolean open = i == current;
+            boolean works = ToolsPanel.tabSupportedFor(index, word);
+            // The open tab of a sheet is green; a Word file marks it in ink with a blue line, as its own copy does.
+            boolean marked = open && works;
             TextView t = new TextView(this);
-            t.setText(ToolsPanel.TABS[i]);
+            t.setText(ToolsPanel.tabLabel(index, word));
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             t.setGravity(Gravity.CENTER);
             t.setPadding(dp(10), dp(12), dp(10), dp(8));
-            t.setTextColor(open ? tone(PANEL_GREEN) : tone(PANEL_INK));
-            t.setTypeface(open ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            t.setContentDescription(ToolsPanel.TABS[i]);
+            t.setTextColor(!works ? tone(PANEL_GREYED) : marked && !word ? tone(PANEL_GREEN) : tone(PANEL_INK));
+            t.setTypeface(marked ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            t.setContentDescription(ToolsPanel.tabLabel(index, word));
             t.setOnClickListener(v -> {
-                if (!open && ToolsPanel.tabSupported(index)) {
+                if (!works) {
+                    Toast.makeText(this, ToolsPanel.WORD_REVIEW_REASON, Toast.LENGTH_SHORT).show();
+                } else if (!open) {
                     sheet.dismiss();
                     showTools(index);
                 }
@@ -3083,7 +3100,7 @@ public class MainActivity extends Activity implements GridView.Listener {
             tab.setOrientation(LinearLayout.VERTICAL);
             tab.addView(t, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             View bar = new View(this);
-            bar.setBackgroundColor(open ? tone(PANEL_GREEN) : Color.TRANSPARENT);
+            bar.setBackgroundColor(marked ? tone(word ? WORD_BLUE : PANEL_GREEN) : Color.TRANSPARENT);
             tab.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(3)));
             row.addView(tab, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
@@ -3096,6 +3113,11 @@ public class MainActivity extends Activity implements GridView.Listener {
 
     /** A tile of a tab: a white rounded card with an icon above its label, greyed when the app cannot do it yet. */
     private LinearLayout toolTile(final Dialog sheet, final ToolsPanel.Control c, int res, String label, final Runnable act) {
+        return toolTile(sheet, c, res, label, act, false);
+    }
+
+    /** A tile; the Word copy's tiles are a little smaller, as in its reference. */
+    private LinearLayout toolTile(final Dialog sheet, final ToolsPanel.Control c, int res, String label, final Runnable act, boolean word) {
         boolean on = ToolsPanel.supportedFor(c, wordNow());
         LinearLayout tile = new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
@@ -3104,18 +3126,19 @@ public class MainActivity extends Activity implements GridView.Listener {
         bg.setColor(tone(Color.WHITE));
         bg.setCornerRadius(dp(12));
         tile.setBackground(bg);
-        tile.setPadding(dp(4), dp(12), dp(4), dp(10));
+        tile.setPadding(dp(4), dp(word ? 8 : 12), dp(4), dp(word ? 8 : 10));
         ImageView icon = new ImageView(this);
         icon.setImageDrawable(glyph(res, on ? tone(PANEL_INK) : tone(PANEL_GREYED)));
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        tile.addView(icon, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        int iconDp = word ? 24 : 30;
+        tile.addView(icon, new LinearLayout.LayoutParams(dp(iconDp), dp(iconDp)));
         TextView t = new TextView(this);
         t.setText(label);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         t.setTextColor(on ? tone(PANEL_INK) : tone(PANEL_GREYED));
         t.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        tl.setMargins(0, dp(6), 0, 0);
+        tl.setMargins(0, dp(word ? 4 : 6), 0, 0);
         tile.addView(t, tl);
         tile.setContentDescription(on ? label : label + ", " + ToolsPanel.reasonFor(c, wordNow()));
         tile.setOnClickListener(x -> toolTap(sheet, c, act));
@@ -3144,8 +3167,17 @@ public class MainActivity extends Activity implements GridView.Listener {
      */
     private void toolListRow(final Dialog sheet, LinearLayout card, final ToolsPanel.Control c, String label, int res,
                              final Runnable act, int kind, boolean on) {
+        toolListRowLook(sheet, card, c, label, null, res, act, kind, on, false);
+    }
+
+    /**
+     * A row of a Word card, as in its reference: the line above stops before the icon column, the chevron is light grey,
+     * the label is larger, and a row may carry a greyed sub-label between its chevron and its label.
+     */
+    private void toolListRowLook(final Dialog sheet, LinearLayout card, final ToolsPanel.Control c, String label, String sub, int res,
+                             final Runnable act, int kind, boolean on, boolean word) {
         final boolean works = ToolsPanel.supportedFor(c, wordNow());
-        LinearLayout row = toolRow(card);
+        LinearLayout row = toolRow(card, word ? dp(PhoneFit.TOUCH_DP) : 0);
         final android.widget.Switch sw = kind == KIND_SWITCH ? new android.widget.Switch(this) : null;
         if (sw != null) {
             sw.setChecked(on);
@@ -3154,14 +3186,26 @@ public class MainActivity extends Activity implements GridView.Listener {
             sw.setFocusable(false);
             row.addView(sw, new LinearLayout.LayoutParams(dp(60), LinearLayout.LayoutParams.WRAP_CONTENT));
         } else if (kind == KIND_CHEVRON) {
-            ImageView chev = toolDecor(R.drawable.tb_chevron_right, works ? tone(PANEL_INK) : tone(PANEL_GREYED), label);
+            ImageView chev = toolDecor(R.drawable.tb_chevron_right, works ? tone(word ? PANEL_CHEVRON : PANEL_INK) : tone(PANEL_GREYED), label);
             toolFixed(row, chev, dp(PhoneFit.TOUCH_DP));
         } else {
             toolFixed(row, new View(this), dp(PhoneFit.TOUCH_DP));
         }
+        if (sub != null) {
+            TextView s = new TextView(this);
+            s.setText(sub);
+            s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            s.setTextColor(tone(PANEL_GREYED));
+            s.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+            s.setSingleLine(true);
+            s.setPadding(dp(6), 0, dp(6), 0);
+            toolAdd(row, s);
+        }
         TextView t = toolLabel(label);
         t.setTextColor(works ? tone(PANEL_INK) : tone(PANEL_GREYED));
-        toolAdd(row, t);
+        if (word) t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        if (sub != null) row.addView(t, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        else toolAdd(row, t);
         toolFixed(row, toolDecor(res, works ? tone(PANEL_INK) : tone(PANEL_GREYED), label), dp(PhoneFit.TOUCH_DP));
         row.setOnClickListener(x -> {
             if (!works) {
@@ -4447,60 +4491,28 @@ public class MainActivity extends Activity implements GridView.Listener {
      */
     private void toolsWordInsert(final Dialog sheet, LinearLayout body) {
         body.addView(toolLabel(WORD_PANEL_LABEL));
+        // The row runs left to right, so the first tile of the reference (picture) is added last, at the right end.
         toolTiles(body,
-                toolTile(sheet, ToolsPanel.Control.WORD_PICTURE, R.drawable.tb_photo, "صورة", null),
-                toolTile(sheet, ToolsPanel.Control.WORD_BLANK_PAGE, R.drawable.tb_file_word, "صفحة فارغة", null),
-                toolTile(sheet, ToolsPanel.Control.WORD_TABLE, R.drawable.tb_layout_grid, "الجدول", null),
-                toolTile(sheet, ToolsPanel.Control.WORD_NOTE, R.drawable.tb_pencil, "ملاحظة", null));
+                toolTile(sheet, ToolsPanel.Control.WORD_NOTE, R.drawable.tb_note_plus, "ملاحظة", null, true),
+                toolTile(sheet, ToolsPanel.Control.WORD_TABLE, R.drawable.tb_layout_grid, "الجدول", null, true),
+                toolTile(sheet, ToolsPanel.Control.WORD_BLANK_PAGE, R.drawable.tb_file_minus, "صفحة فارغة", null, true),
+                toolTile(sheet, ToolsPanel.Control.WORD_PICTURE, R.drawable.tb_photo, "صورة", null, true));
 
         LinearLayout card = toolCard(body);
-        toolListRow(sheet, card, ToolsPanel.Control.WORD_SHAPE, "شكل", R.drawable.tb_circle_square, null, KIND_CHEVRON, false);
-        toolListRow(sheet, card, ToolsPanel.Control.WORD_TEXTBOX, "مربع نص", R.drawable.tb_text_box, null, KIND_PLAIN, false);
-        toolListRow(sheet, card, ToolsPanel.Control.WORD_SCAN, "مسح النص وإدراجه", R.drawable.tb_search, null, KIND_CHEVRON, false);
+        toolListRowLook(sheet, card, ToolsPanel.Control.WORD_SHAPE, "شكل", null, R.drawable.tb_circle_square, null, KIND_CHEVRON, false, true);
+        toolListRowLook(sheet, card, ToolsPanel.Control.WORD_TEXTBOX, "مربع نص", null, R.drawable.tb_text_dashed, null, KIND_PLAIN, false, true);
+        toolListRowLook(sheet, card, ToolsPanel.Control.WORD_SCAN, "مسح النص", "استخراج النص وإدراجه", R.drawable.tb_text_box, null, KIND_CHEVRON, false, true);
 
         LinearLayout pages = toolCard(body);
-        toolListRow(sheet, pages, ToolsPanel.Control.WORD_BLANK_PORTRAIT, "صفحة فارغة عمودية", R.drawable.tb_file_word, null, KIND_PLAIN, false);
-        toolListRow(sheet, pages, ToolsPanel.Control.WORD_BLANK_LANDSCAPE, "صفحة فارغة تخطيط أفقي", R.drawable.tb_file_word, null, KIND_PLAIN, false);
-        toolListRow(sheet, pages, ToolsPanel.Control.WORD_BREAKS, "فواصل", R.drawable.tb_layout_align_middle, null, KIND_CHEVRON, false);
-        toolListRow(sheet, pages, ToolsPanel.Control.WORD_PAGE_NUMBER, "رقم الصفحة", R.drawable.tb_number_123, null, KIND_PLAIN, false);
-        toolListRow(sheet, pages, ToolsPanel.Control.WORD_HEADER_FOOTER, "رأس وتذييل الصفحة", R.drawable.tb_layout_rows, null, KIND_CHEVRON, false);
-        toolListRow(sheet, pages, ToolsPanel.Control.WORD_FOOTNOTE, "الحاشية السفلية", R.drawable.tb_letter_a, null, KIND_PLAIN, false);
-        toolListRow(sheet, pages, ToolsPanel.Control.WORD_ENDNOTE, "التعليق الختامي", R.drawable.tb_checklist, null, KIND_PLAIN, false);
+        toolListRowLook(sheet, pages, ToolsPanel.Control.WORD_BLANK_PORTRAIT, "صفحة فارغة عمودية", null, R.drawable.tb_file_plain, null, KIND_PLAIN, false, true);
+        toolListRowLook(sheet, pages, ToolsPanel.Control.WORD_BLANK_LANDSCAPE, "صفحة فارغة تخطيط أفقي", null, R.drawable.tb_file_landscape, null, KIND_PLAIN, false, true);
+        toolListRowLook(sheet, pages, ToolsPanel.Control.WORD_BREAKS, "فواصل", null, R.drawable.tb_section_break, null, KIND_PLAIN, false, true);
+        toolListRowLook(sheet, pages, ToolsPanel.Control.WORD_PAGE_NUMBER, "رقم الصفحة", null, R.drawable.tb_file_hash, null, KIND_PLAIN, false, true);
+        toolListRowLook(sheet, pages, ToolsPanel.Control.WORD_HEADER_FOOTER, "رأس وتذييل الصفحة", null, R.drawable.tb_header_footer, null, KIND_PLAIN, false, true);
+        toolListRowLook(sheet, pages, ToolsPanel.Control.WORD_FOOTNOTE, "الحاشية السفلية", null, R.drawable.tb_footnote, null, KIND_PLAIN, false, true);
+        toolListRowLook(sheet, pages, ToolsPanel.Control.WORD_ENDNOTE, "التعليق الختامي", null, R.drawable.tb_endnote, null, KIND_PLAIN, false, true);
     }
 
-    /**
-     * The tools panel for a Word file. The changes go to a copy only, so the sheet controls are shown greyed out with the reason
-     * when tapped; only Close and the tabs work (see ToolsPanel.supportedFor).
-     */
-    private void toolsWord(final Dialog sheet, LinearLayout body, int tab) {
-        body.addView(toolLabel(WORD_PANEL_LABEL));
-        ToolsPanel.Control[] ctl;
-        String[] labels;
-        switch (tab) {
-            case ToolsPanel.VIEW_TAB:
-                ctl = new ToolsPanel.Control[]{ToolsPanel.Control.VIEW_SEARCH, ToolsPanel.Control.VIEW_GO_TO,
-                        ToolsPanel.Control.VIEW_FREEZE, ToolsPanel.Control.VIEW_HIDE_GRID, ToolsPanel.Control.VIEW_HIDE_HEADINGS,
-                        ToolsPanel.Control.VIEW_DARK_MODE, ToolsPanel.Control.VIEW_ROTATE, ToolsPanel.Control.VIEW_FULL_SCREEN};
-                labels = new String[]{"بحث", "الانتقال إلى", "تجميد الأجزاء", "إخفاء الشبكة", "إخفاء العناوين",
-                        "الوضع الداكن", "تدوير الشاشة", "ملء الشاشة"};
-                break;
-            default:
-                ctl = new ToolsPanel.Control[]{ToolsPanel.Control.SORT_ASC, ToolsPanel.Control.SORT_DESC,
-                        ToolsPanel.Control.TABLE_FILTER, ToolsPanel.Control.DUPLICATES, ToolsPanel.Control.AUTO_SUM,
-                        ToolsPanel.Control.EXPORT_PDF};
-                labels = new String[]{"فرز تصاعدي", "فرز تنازلي", "تصفية", "التكرارات", "المجموع التلقائي", "تصدير PDF"};
-                break;
-        }
-        LinearLayout card = toolCard(body);
-        for (int i = 0; i < ctl.length; i += 3) {
-            LinearLayout row = toolRow(card);
-            for (int j = i; j < Math.min(i + 3, ctl.length); j++) {
-                toolAdd(row, toolText(sheet, ctl[j], labels[j], wordAct(ctl[j])));
-            }
-        }
-    }
-
-    /** What a control does in a Word file. Only the controls the Word copy can take do anything; the others are greyed. */
     private Runnable wordAct(ToolsPanel.Control c) {
         switch (c) {
             case WORD_PICTURE: return this::pickWordPicture;
